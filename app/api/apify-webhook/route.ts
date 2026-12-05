@@ -1,0 +1,29 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { taramayiIsle } from '@/lib/scan';
+import { db } from '@/lib/db';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
+
+// Apify çalıştırması bitince burayı çağırır.
+export async function POST(req: NextRequest) {
+  const p = req.nextUrl.searchParams;
+  const secret = process.env.CRON_SECRET;
+  if (!secret || p.get('secret') !== secret) return NextResponse.json({ hata: 'yetkisiz' }, { status: 401 });
+  const tarama = Number(p.get('tarama'));
+  const ulke = (p.get('ulke') || 'DE').toUpperCase();
+  const govde = await req.json().catch(() => ({}));
+  let runId: string | undefined = govde?.resource?.id || govde?.eventData?.actorRunId;
+  if (!runId && tarama) {
+    const { data } = await db().from('taramalar').select('apify_run_id').eq('id', tarama).single();
+    runId = data?.apify_run_id || undefined;
+  }
+  if (!tarama || !runId) return NextResponse.json({ hata: 'tarama veya run bulunamadı' }, { status: 400 });
+  try {
+    const ozet = await taramayiIsle(tarama, ulke, runId);
+    return NextResponse.json({ ok: true, ozet });
+  } catch (e: any) {
+    await db().from('taramalar').update({ durum: 'hata', hata: String(e?.message || e).slice(0, 500), bitti: new Date().toISOString() }).eq('id', tarama);
+    return NextResponse.json({ hata: String(e?.message || e) }, { status: 500 });
+  }
+}
