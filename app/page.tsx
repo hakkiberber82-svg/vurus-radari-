@@ -13,7 +13,10 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const ulke = (sp.ulke || ulkeler[0]?.kod || 'DE').toUpperCase();
   const asama = sp.asama || 'aktif';
   const kuralDisiGoster = sp.kural === '1';
-  const d = db();
+  let d: ReturnType<typeof db>;
+  try { d = db(); } catch (e: any) {
+    return <div className="pn"><p className="uyari">{String(e?.message || e)}</p></div>;
+  }
 
   const { data: hepsi } = await d.from('urunler').select('*').eq('ulke', ulke).order('puan', { ascending: false }).limit(400);
   const urunler = (hepsi || []).filter((u: any) => kuralDisiGoster || !u.kural_disi);

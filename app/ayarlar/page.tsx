@@ -10,8 +10,11 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const ulkeler = aktifUlkeler();
   const ulke = (sp.ulke || ulkeler[0]?.kod || 'DE').toUpperCase();
-  const d = db();
-  const [{ data: mg }, { data: kl }, { data: tr }, harcama] = await Promise.all([
+  let d: ReturnType<typeof db>;
+  try { d = db(); } catch (e: any) {
+    return <><h1>Ayarlar</h1><p className="uyari">{String(e?.message || e)}</p></>;
+  }
+  const [{ data: mg, error: mgHata }, { data: kl }, { data: tr }, harcama] = await Promise.all([
     d.from('magazalar').select('*').eq('ulke', ulke).order('aktif', { ascending: false }).order('eklendi', { ascending: false }),
     d.from('kelimeler').select('*').eq('ulke', ulke).order('tur'),
     d.from('taramalar').select('*').eq('ulke', ulke).order('basladi', { ascending: false }).limit(15),
@@ -23,6 +26,7 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
     <>
       <h1>Ayarlar · {ulke}</h1>
       {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
+      {mgHata && <p className="uyari">Veritabanı hatası: {mgHata.message}. Supabase anahtarını ve SQL kurulumunu kontrol et.</p>}
 
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>Bütçe ve tarama</h2>
