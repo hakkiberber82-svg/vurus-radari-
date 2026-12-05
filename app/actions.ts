@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { OTURUM_CEREZI, oturumDegeri } from '@/lib/oturum';
-import { taramayiBaslat } from '@/lib/scan';
+import { taramayiBaslat, tiktokBaslat } from '@/lib/scan';
 
 export async function girisYap(form: FormData) {
   const sifre = String(form.get('sifre') || '');
@@ -21,6 +21,12 @@ export async function cikisYap() {
 export async function simdiTara(form: FormData) {
   const ulke = String(form.get('ulke') || 'DE');
   const r = await taramayiBaslat(ulke);
+  redirect('/ayarlar?mesaj=' + encodeURIComponent(r.mesaj));
+}
+
+export async function tiktokTara(form: FormData) {
+  const ulke = String(form.get('ulke') || 'DE');
+  const r = await tiktokBaslat(ulke);
   redirect('/ayarlar?mesaj=' + encodeURIComponent(r.mesaj));
 }
 

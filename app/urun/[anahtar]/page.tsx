@@ -56,12 +56,12 @@ export default async function UrunSayfasi({ params }: { params: Promise<{ anahta
 
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>Reklamlar ({reklamlar?.length || 0})</h2>
-        <table><thead><tr><th>Başladı</th><th>Mağaza</th><th>Durum</th><th>Kopya</th><th>Erişim</th><th>Metin</th><th></th></tr></thead>
+        <table><thead><tr><th>Başladı</th><th>Kanal</th><th>Mağaza</th><th>Durum</th><th>Kopya</th><th>Erişim</th><th>Metin</th><th></th></tr></thead>
           <tbody>{(reklamlar || []).map((r: any) => (
             <tr key={r.ad_archive_id}>
-              <td>{tarih(r.start_date)}</td><td>{r.page_name}</td><td>{r.aktif ? 'Aktif' : 'Kapandı'}</td><td>{r.kopya_sayisi}</td><td>{sayiYaz(r.eu_erisim)}</td>
+              <td>{tarih(r.start_date)}</td><td>{r.platform === 'tiktok' ? 'TikTok' : 'Meta'}</td><td>{r.page_name}</td><td>{r.aktif ? 'Aktif' : 'Kapandı'}</td><td>{r.kopya_sayisi}</td><td>{sayiYaz(r.eu_erisim)}</td>
               <td className="sm">{(r.metin || r.baslik || '').slice(0, 140)}</td>
-              <td><a href={`https://www.facebook.com/ads/library/?id=${r.ad_archive_id}`} target="_blank" rel="noopener noreferrer">Gör</a>{r.video_url ? <> · <a href={r.video_url} target="_blank" rel="noopener noreferrer">Video</a></> : null}</td>
+              <td><a href={r.platform === 'tiktok' ? `https://library.tiktok.com/ads/detail/?ad_id=${String(r.ad_archive_id).replace(/^tt_/, '')}` : `https://www.facebook.com/ads/library/?id=${r.ad_archive_id}`} target="_blank" rel="noopener noreferrer">Gör</a>{r.video_url ? <> · <a href={r.video_url} target="_blank" rel="noopener noreferrer">Video</a></> : null}</td>
             </tr>))}</tbody>
         </table>
         <p className="sm mu">Rakibin videosunu, fotoğrafını ve metnini kendi reklamında kullanma; açıyı ve kancayı incele, kendi çekimini yap.</p>

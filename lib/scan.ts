@@ -5,6 +5,7 @@ import { shopifyMi, urunDetayi, sinirli } from './shopify';
 import { normalize, buyukMarkaMi, funnelMi, grupla, puanla, sinyalMi, Reklam, UrunDetay, Onceki } from './score';
 import { BUTCE, ESIK, ULKELER } from './config';
 import { telegramGonder } from './bildirim';
+import { tiktokCalistir, tiktokNormalize } from './tiktok';
 
 const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
 
@@ -43,24 +44,11 @@ export async function taramayiBaslat(ulke: string): Promise<{ ok: boolean; mesaj
   }
 }
 
-export async function taramayiIsle(taramaId: number, ulke: string, runId: string): Promise<string> {
+
+// Shopify kontrolü yapar, uygun reklamları kaydeder (Meta ve TikTok ortak)
+export async function reklamlariKaydet(ulke: string, kucuk: Reklam[], bugun: string): Promise<{ kayit: Reklam[]; elenenShopify: Set<string> }> {
   const d = db();
-  const bugun = bugunStr();
-  await d.from('taramalar').update({ durum: 'isleniyor' }).eq('id', taramaId);
-  const bilgi = await calistirmaBilgisi(runId);
-  if (bilgi.durum !== 'SUCCEEDED') {
-    await d.from('taramalar').update({ durum: 'hata', hata: `Apify durumu: ${bilgi.durum}`, bitti: new Date().toISOString(), maliyet_usd: bilgi.usd ?? 0 }).eq('id', taramaId);
-    return `Apify çalıştırması başarısız: ${bilgi.durum}`;
-  }
-  const ham = await veriCek(bilgi.datasetId);
-  const maliyet = bilgi.usd ?? BUTCE.calistirmaUsd + ham.length * BUTCE.reklamBasinaUsd;
-
-  // 1) Normalleştir, büyük markaları ele
-  const tum = ham.map(r => normalize(r, ulke)).filter((r): r is Reklam => !!r && !!r.alanAdi);
-  const elenenMarka = new Set<string>();
-  const kucuk = tum.filter(r => { if (buyukMarkaMi(r)) { elenenMarka.add(r.pageName); return false; } return true; });
-
-  // 2) Shopify kontrolü (önbellekli)
+  // Shopify kontrolü (önbellekli)
   // Önce çok reklamı olan alan adları kontrol edilir (izlenen mağazalar doğal olarak öne çıkar)
   const alanSay = new Map<string, number>();
   for (const r of kucuk) if (!funnelMi(r.linkUrl)) alanSay.set(r.alanAdi, (alanSay.get(r.alanAdi) || 0) + r.kopya);
@@ -86,10 +74,34 @@ export async function taramayiIsle(taramaId: number, ulke: string, runId: string
     await d.from('reklamlar').upsert(parca.map(r => ({
       ad_archive_id: r.id, ulke, page_id: r.pageId, page_name: r.pageName, page_likes: r.pageLikes, link_url: r.linkUrl, alan_adi: r.alanAdi,
       handle: r.handle, baslik: r.baslik, metin: r.metin, gorsel_url: r.gorsel, video_url: r.video, start_date: r.startDate,
-      aktif: r.aktif, kopya_sayisi: r.kopya, eu_erisim: r.euErisim, son_goruldu: simdi,
+      aktif: r.aktif, kopya_sayisi: r.kopya, eu_erisim: r.euErisim, son_goruldu: simdi, platform: r.platform,
     })), { onConflict: 'ad_archive_id', ignoreDuplicates: false });
     await d.from('reklam_gecmisi').upsert(parca.map(r => ({ ad_archive_id: r.id, tarih: bugun, aktif: r.aktif, eu_erisim: r.euErisim })));
   }
+  return { kayit, elenenShopify };
+}
+
+export async function taramayiIsle(taramaId: number, ulke: string, runId: string): Promise<string> {
+  const d = db();
+  const bugun = bugunStr();
+  await d.from('taramalar').update({ durum: 'isleniyor' }).eq('id', taramaId);
+  const bilgi = await calistirmaBilgisi(runId);
+  if (bilgi.durum !== 'SUCCEEDED') {
+    await d.from('taramalar').update({ durum: 'hata', hata: `Apify durumu: ${bilgi.durum}`, bitti: new Date().toISOString(), maliyet_usd: bilgi.usd ?? 0 }).eq('id', taramaId);
+    return `Apify çalıştırması başarısız: ${bilgi.durum}`;
+  }
+  const ham = await veriCek(bilgi.datasetId);
+  const maliyet = bilgi.usd ?? BUTCE.calistirmaUsd + ham.length * BUTCE.reklamBasinaUsd;
+
+  // 1) Normalleştir, büyük markaları ele
+  const tum = ham.map(r => normalize(r, ulke)).filter((r): r is Reklam => !!r && !!r.alanAdi);
+  const elenenMarka = new Set<string>();
+  const kucuk = tum.filter(r => { if (buyukMarkaMi(r)) { elenenMarka.add(r.pageName); return false; } return true; });
+
+  // 2–3) Shopify kontrolü ve kayıt
+  const { kayit, elenenShopify } = await reklamlariKaydet(ulke, kucuk, bugun);
+  const simdi = new Date().toISOString();
+
   // 3 gündür görülmeyen reklam artık aktif sayılmaz
   const sinir = new Date(Date.now() - 3 * 86_400_000).toISOString();
   await d.from('reklamlar').update({ aktif: false }).eq('ulke', ulke).lt('son_goruldu', sinir).eq('aktif', true);
@@ -100,7 +112,7 @@ export async function taramayiIsle(taramaId: number, ulke: string, runId: string
   const reklamlar: Reklam[] = (aktifRows || []).map((x: any) => ({
     id: x.ad_archive_id, ulke, pageId: x.page_id, pageName: x.page_name, pageLikes: x.page_likes, linkUrl: x.link_url, alanAdi: x.alan_adi,
     handle: x.handle, baslik: x.baslik || '', metin: x.metin || '', startDate: x.start_date, aktif: true, kopya: x.kopya_sayisi || 1,
-    euErisim: x.eu_erisim, gorsel: x.gorsel_url, video: x.video_url,
+    euErisim: x.eu_erisim, gorsel: x.gorsel_url, video: x.video_url, platform: x.platform === 'tiktok' ? 'tiktok' : 'meta',
   }));
 
   // 5) Rakip ürün sayfası bilgisi (fiyat, eklenme günü, SKU) – günde en fazla 60 yeni sayfa
@@ -152,7 +164,7 @@ export async function taramayiIsle(taramaId: number, ulke: string, runId: string
       fiyat: det?.fiyat ?? null, eski_fiyat: det?.eskiFiyat ?? null, eklendi: det?.eklendi ?? null,
       magazalar: u.magazalar, magaza_sayisi: u.magazalar.length, aktif_reklam: u.aktifReklam, son7: u.son7, ilk_reklam: u.ilkReklam,
       toplam_erisim: u.toplamErisim, erisim_artis_yuzde: u.erisimArtisYuzde, reklam_artis: u.reklamArtis,
-      puan: u.puan, puan_detay: u.detay, asama: u.asama, kural_disi: u.kuralDisi, guncellendi: simdi,
+      puan: u.puan, puan_detay: u.detay, asama: u.asama, kural_disi: u.kuralDisi, platformlar: u.platformlar, guncellendi: simdi,
     };
   });
   for (let i = 0; i < urunSatirlari.length; i += 200) await d.from('urunler').upsert(urunSatirlari.slice(i, i + 200));
@@ -214,4 +226,61 @@ export async function taramayiIsle(taramaId: number, ulke: string, runId: string
   satirlar.push(`Maliyet: ${maliyet.toFixed(2)} $ · ${uygulamaUrl()}`);
   await telegramGonder(satirlar.join('\n'));
   return satirlar.join('\n');
+}
+
+// ---------- TikTok ----------
+// Her sabah Meta taramasından önce çalışır; sadece reklamları kaydeder.
+// Ürün puanları Meta taramasının işlenmesinde iki platform birlikte hesaplanır.
+export async function tiktokBaslat(ulke: string): Promise<{ ok: boolean; mesaj: string }> {
+  const ayar = ULKELER[ulke];
+  if (!ayar?.tiktok) return { ok: false, mesaj: `${ulke} için TikTok reklam kütüphanesi yok (sadece AB, İsviçre, İngiltere).` };
+  if (process.env.TIKTOK_KAPALI === '1') return { ok: false, mesaj: 'TikTok taraması kapalı (TIKTOK_KAPALI=1).' };
+  const url = uygulamaUrl();
+  if (!url) return { ok: false, mesaj: 'APP_URL ortam değişkeni eksik.' };
+  const harcama = await buAyHarcama();
+  const tahmin = BUTCE.tiktokMaksKelime * BUTCE.tiktokSayfa * 12 * BUTCE.tiktokReklamUsd;
+  if (harcama + tahmin > BUTCE.aylikLimitUsd) return { ok: false, mesaj: `Aylık bütçe doldu (${harcama.toFixed(2)} $). TikTok taraması yapılmadı.` };
+  const d = db();
+  const { data: kl } = await d.from('kelimeler').select('kelime').eq('ulke', ulke).eq('aktif', true).order('tur', { ascending: false }).limit(BUTCE.tiktokMaksKelime);
+  const kelimeler = (kl || []).map((k: any) => k.kelime);
+  if (!kelimeler.length) return { ok: false, mesaj: 'TikTok için kelime yok.' };
+  let basladi = 0; const hatalar: string[] = [];
+  for (const kelime of kelimeler) {
+    const { data: t } = await d.from('taramalar').insert({ ulke, durum: 'basladi', platform: 'tiktok', ozet: { kelime } }).select('id').single();
+    if (!t) continue;
+    const webhook = `${url}/api/apify-webhook?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&tarama=${t.id}&ulke=${ulke}&tur=tiktok`;
+    try {
+      const { runId } = await tiktokCalistir(kelime, ulke, BUTCE.tiktokSayfa, webhook);
+      await d.from('taramalar').update({ apify_run_id: runId }).eq('id', t.id);
+      basladi++;
+    } catch (e: any) {
+      hatalar.push(String(e?.message || e));
+      await d.from('taramalar').update({ durum: 'hata', hata: String(e?.message || e).slice(0, 500), bitti: new Date().toISOString() }).eq('id', t.id);
+    }
+  }
+  return { ok: basladi > 0, mesaj: `TikTok: ${basladi}/${kelimeler.length} kelime taraması başladı.${hatalar.length ? ' Hata: ' + hatalar[0] : ''}` };
+}
+
+export async function tiktokIsle(taramaId: number, ulke: string, runId: string): Promise<string> {
+  const d = db();
+  const bugun = bugunStr();
+  const bilgi = await calistirmaBilgisi(runId);
+  if (bilgi.durum !== 'SUCCEEDED') {
+    await d.from('taramalar').update({ durum: 'hata', hata: `Apify durumu: ${bilgi.durum}`, bitti: new Date().toISOString(), maliyet_usd: bilgi.usd ?? 0 }).eq('id', taramaId);
+    return `TikTok çalıştırması başarısız: ${bilgi.durum}`;
+  }
+  const ham = await veriCek(bilgi.datasetId);
+  const maliyet = bilgi.usd ?? ham.length * BUTCE.tiktokReklamUsd;
+  const tum = ham.map(r => tiktokNormalize(r, ulke)).filter((r): r is Reklam => !!r && !!r.alanAdi);
+  const kucuk = tum.filter(r => !buyukMarkaMi(r));
+  const { kayit } = await reklamlariKaydet(ulke, kucuk, bugun);
+  const { data: eski } = await d.from('taramalar').select('ozet').eq('id', taramaId).single();
+  const ozet = {
+    ...(eski?.ozet || {}),
+    reklam: ham.length, linkli: tum.length, shopify_reklam: kayit.length,
+    // İlk kayıttaki alan adları: aktör çıktısı değişirse düzeltmek için
+    ornek_alanlar: ham[0] ? Object.keys(ham[0]).slice(0, 40) : [],
+  };
+  await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number(maliyet.toFixed(3)), ozet }).eq('id', taramaId);
+  return `TikTok: ${ham.length} reklam, ${tum.length} linkli, ${kayit.length} Shopify`;
 }

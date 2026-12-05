@@ -34,7 +34,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const seri = new Map<string, number[]>();
   for (const g of gecmis || []) (seri.get(g.anahtar) || seri.set(g.anahtar, []).get(g.anahtar)!).push(g.aktif_reklam);
 
-  const { data: son } = await d.from('taramalar').select('*').eq('ulke', ulke).order('basladi', { ascending: false }).limit(1);
+  const { data: son } = await d.from('taramalar').select('*').eq('ulke', ulke).eq('platform', 'meta').order('basladi', { ascending: false }).limit(1);
   const t = son?.[0];
   const link = (a: string) => `/?ulke=${ulke}&asama=${a}${kuralDisiGoster ? '&kural=1' : ''}`;
 
@@ -72,7 +72,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
               <PuanCubugu d={u.puan_detay} />
               <dl className="dl">
                 <dt>Mağaza</dt><dd>{u.magaza_sayisi} · {(u.magazalar || []).join(', ')}</dd>
-                <dt>Aktif reklam</dt><dd>{u.aktif_reklam} (son 7 gün: {u.son7}){u.reklam_artis != null && u.reklam_artis !== 0 ? ` · ${u.reklam_artis > 0 ? '+' : ''}${u.reklam_artis} dünden` : ''}</dd>
+                <dt>Aktif reklam</dt><dd>{u.aktif_reklam}{u.platformlar?.tiktok ? ` (Meta ${u.platformlar.meta || 0} · TikTok ${u.platformlar.tiktok})` : ''} (son 7 gün: {u.son7}){u.reklam_artis != null && u.reklam_artis !== 0 ? ` · ${u.reklam_artis > 0 ? '+' : ''}${u.reklam_artis} dünden` : ''}</dd>
                 <dt>İlk reklam</dt><dd>{tarih(u.ilk_reklam)}{u.eklendi ? ` · mağazaya eklendi ${tarih(u.eklendi)}` : ''}</dd>
                 <dt>Rakip fiyatı</dt><dd>{para(u.fiyat)}{u.eski_fiyat ? <span className="mu"> (üstü çizili {para(u.eski_fiyat)})</span> : null}</dd>
                 <dt>AB erişimi</dt><dd>{sayiYaz(u.toplam_erisim)}{u.erisim_artis_yuzde != null ? ` · ${u.erisim_artis_yuzde > 0 ? '+' : ''}${u.erisim_artis_yuzde}%` : ''}</dd>

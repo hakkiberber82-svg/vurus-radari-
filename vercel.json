@@ -1,5 +1,12 @@
 {
   "crons": [
-    { "path": "/api/cron", "schedule": "41 5 * * *" }
+    {
+      "path": "/api/cron?tur=tiktok",
+      "schedule": "11 5 * * *"
+    },
+    {
+      "path": "/api/cron",
+      "schedule": "41 5 * * *"
+    }
   ]
 }

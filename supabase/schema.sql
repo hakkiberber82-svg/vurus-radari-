@@ -166,3 +166,8 @@ insert into alan_adlari (alan_adi, shopify) values
   ('miloapet.de',true),('kisbe.de',true),('feelkokoro.de',true),
   ('connectput.com',false),('m.freudeshaus.de',false),('m.kaufjoy.de',false)
 on conflict do nothing;
+
+-- TikTok (v2)
+alter table reklamlar add column if not exists platform text not null default 'meta';
+alter table urunler add column if not exists platformlar jsonb;
+alter table taramalar add column if not exists platform text not null default 'meta';

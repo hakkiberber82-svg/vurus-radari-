@@ -18,6 +18,7 @@ export type Reklam = {
   euErisim: number | null;
   gorsel: string | null;
   video: string | null;
+  platform: 'meta' | 'tiktok';
 };
 
 export type UrunDetay = { baslik?: string | null; skuKok?: string | null; fiyat?: number | null; eskiFiyat?: number | null; eklendi?: string | null; gorsel?: string | null };
@@ -45,6 +46,7 @@ export type UrunSonuc = {
   asama: Asama;
   kuralDisi: string | null;
   reklamIdleri: string[];
+  platformlar: { meta: number; tiktok: number };
 };
 
 const sayi = (v: unknown): number | null => {
@@ -96,6 +98,7 @@ export function normalize(raw: any, ulke: string): Reklam | null {
     euErisim: euErisimBul(raw.adDetails) ?? sayi(raw.reachEstimate),
     gorsel: arr(raw.imageUrls)[0] || arr(raw.videoPreviewUrls)[0] || null,
     video: arr(raw.videoUrls)[0] || null,
+    platform: 'meta',
   };
 }
 
@@ -185,7 +188,9 @@ export function puanla(anahtar: string, rs: Reklam[], detay: UrunDetay | undefin
   // 1) Dayanıklılık: kimse zarar eden reklamı haftalarca açık tutmaz
   const dayaniklilik = yas == null ? 0 : yas <= 3 ? 5 : yas <= 6 ? 15 : yas <= 21 ? 30 : yas <= 45 ? 20 : 10;
   // 2) Çoğalma: satıcı bütçeyi büyütüyor mu
-  const cogalma = Math.min(25, aktifReklam * 1.5 + son7 * 1.5 + Math.max(0, reklamArtis || 0) * 3);
+  const ikiPlatform = aktifler.some(r => r.platform === 'tiktok') && aktifler.some(r => r.platform !== 'tiktok');
+  // İki platformda birden reklam veriliyorsa (Meta + TikTok) satıcı ürüne güveniyor: +5
+  const cogalma = Math.min(25, aktifReklam * 1.5 + son7 * 1.5 + Math.max(0, reklamArtis || 0) * 3 + (ikiPlatform ? 5 : 0));
   // 3) Erişim: AB'de Meta'nın yayınladığı gerçek erişim ve artışı
   let erisim = 0;
   if (toplamErisim != null && toplamErisim > 0) erisim = Math.min(18, Math.log10(toplamErisim) * 3.6);
@@ -223,6 +228,7 @@ export function puanla(anahtar: string, rs: Reklam[], detay: UrunDetay | undefin
     asama,
     kuralDisi: kuralDisi(metin),
     reklamIdleri: rs.map(r => r.id),
+    platformlar: { meta: aktifler.filter(r => r.platform !== 'tiktok').length, tiktok: aktifler.filter(r => r.platform === 'tiktok').length },
   };
 }
 

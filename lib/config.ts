@@ -8,20 +8,21 @@ export type UlkeAyar = {
   paraBirimi: string;
   kesifKelimeleri: string[]; // dropshipping mağazalarının sık kullandığı ifadeler
   euErisim: boolean;      // Meta bu ülkede erişim (reach) yayınlıyor mu (AB = evet)
+  tiktok?: boolean;       // TikTok reklam kütüphanesi bu ülkeyi kapsıyor mu (AB + CH + GB)
 };
 
 export const ULKELER: Record<string, UlkeAyar> = {
-  DE: { kod: 'DE', ad: 'Almanya', dil: 'de', paraBirimi: 'EUR', euErisim: true,
+  DE: { tiktok: true, kod: 'DE', ad: 'Almanya', dil: 'de', paraBirimi: 'EUR', euErisim: true,
     kesifKelimeleri: ['Befristetes Angebot', 'Versand in 24 Stunden', '50 % Rabatt', 'Nur heute', 'Jetzt bestellen'] },
-  AT: { kod: 'AT', ad: 'Avusturya', dil: 'de', paraBirimi: 'EUR', euErisim: true,
+  AT: { tiktok: true, kod: 'AT', ad: 'Avusturya', dil: 'de', paraBirimi: 'EUR', euErisim: true,
     kesifKelimeleri: ['Befristetes Angebot', 'Gratis Versand', '50 % Rabatt'] },
-  CH: { kod: 'CH', ad: 'İsviçre', dil: 'de', paraBirimi: 'CHF', euErisim: false,
+  CH: { tiktok: true, kod: 'CH', ad: 'İsviçre', dil: 'de', paraBirimi: 'CHF', euErisim: false,
     kesifKelimeleri: ['Gratis Versand', '50 % Rabatt', 'Nur heute'] },
-  NL: { kod: 'NL', ad: 'Hollanda', dil: 'nl', paraBirimi: 'EUR', euErisim: true,
+  NL: { tiktok: true, kod: 'NL', ad: 'Hollanda', dil: 'nl', paraBirimi: 'EUR', euErisim: true,
     kesifKelimeleri: ['Gratis verzending', '50% korting', 'Alleen vandaag'] },
-  FR: { kod: 'FR', ad: 'Fransa', dil: 'fr', paraBirimi: 'EUR', euErisim: true,
+  FR: { tiktok: true, kod: 'FR', ad: 'Fransa', dil: 'fr', paraBirimi: 'EUR', euErisim: true,
     kesifKelimeleri: ['Livraison gratuite', '50% de réduction', "Aujourd'hui seulement"] },
-  GB: { kod: 'GB', ad: 'İngiltere', dil: 'en', paraBirimi: 'GBP', euErisim: false,
+  GB: { tiktok: true, kod: 'GB', ad: 'İngiltere', dil: 'en', paraBirimi: 'GBP', euErisim: false,
     kesifKelimeleri: ['Free shipping', '50% off', 'Today only'] },
   US: { kod: 'US', ad: 'ABD', dil: 'en', paraBirimi: 'USD', euErisim: false,
     kesifKelimeleri: ['Free shipping', '50% off', 'Limited time offer'] },
@@ -44,6 +45,10 @@ export const BUTCE = {
   maksMagaza: 10,       // Apify tek çalıştırmada en fazla 20 görev kabul ediyor
   maksKelime: 8,
   aylikLimitUsd: Number(process.env.AYLIK_LIMIT_USD || 10),
+  // TikTok (lexis-solutions/tiktok-ads-scraper): 0,00049 $/reklam, sayfa başı 12 reklam
+  tiktokReklamUsd: 0.00049,
+  tiktokSayfa: 2,       // kelime başına 2 sayfa = en fazla 24 reklam
+  tiktokMaksKelime: 8,
 };
 
 // Büyük marka / pazar yeri elemesi

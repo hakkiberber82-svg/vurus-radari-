@@ -2,7 +2,7 @@ import { db } from '@/lib/db';
 import { aktifUlkeler, BUTCE } from '@/lib/config';
 import { buAyHarcama } from '@/lib/scan';
 import { tarih } from '@/components/Ufak';
-import { cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara } from '../actions';
+import { cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +17,7 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
   const [{ data: mg, error: mgHata }, { data: kl }, { data: tr }, harcama] = await Promise.all([
     d.from('magazalar').select('*').eq('ulke', ulke).order('aktif', { ascending: false }).order('eklendi', { ascending: false }),
     d.from('kelimeler').select('*').eq('ulke', ulke).order('tur'),
-    d.from('taramalar').select('*').eq('ulke', ulke).order('basladi', { ascending: false }).limit(15),
+    d.from('taramalar').select('*').eq('ulke', ulke).order('basladi', { ascending: false }).limit(25),
     buAyHarcama(),
   ]);
   const aktifMagaza = (mg || []).filter((m: any) => m.aktif).length;
@@ -32,7 +32,8 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
         <h2 style={{ marginTop: 0 }}>Bütçe ve tarama</h2>
         <p className="sm">Bu ay Apify harcaması: <b>{harcama.toFixed(2)} $</b> / {BUTCE.aylikLimitUsd} $ limit. Otomatik tarama her gün 06:41'de (kış saati; yaz saatinde 07:41).</p>
         <p className="sm mu">Bir taramada en fazla {BUTCE.maksMagaza} mağaza ve {BUTCE.maksKelime} kelime, her biri için {BUTCE.magazaBasinaReklam} reklam çekilir (≈ 0,25 $).</p>
-        <form action={simdiTara} className="satir"><input type="hidden" name="ulke" value={ulke} /><button>Şimdi tara</button></form>
+        <form action={simdiTara} className="satir"><input type="hidden" name="ulke" value={ulke} /><button>Şimdi tara (Meta)</button></form>
+        <form action={tiktokTara} className="satir"><input type="hidden" name="ulke" value={ulke} /><button>TikTok'u şimdi tara</button></form>
       </div>
 
       <div className="pn">
@@ -73,9 +74,9 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
 
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>Son taramalar</h2>
-        <table><thead><tr><th>Tarih</th><th>Durum</th><th>Reklam</th><th>Peron / Isınan</th><th>Maliyet</th><th>Not</th></tr></thead>
+        <table><thead><tr><th>Tarih</th><th>Kanal</th><th>Durum</th><th>Reklam</th><th>Peron / Isınan</th><th>Maliyet</th><th>Not</th></tr></thead>
           <tbody>{(tr || []).map((t: any) => (
-            <tr key={t.id}><td>{tarih(t.basladi)}</td><td>{t.durum}</td><td>{t.reklam_sayisi}</td><td>{t.ozet ? `${t.ozet.peron} / ${t.ozet.isiniyor}` : '–'}</td><td>{Number(t.maliyet_usd || 0).toFixed(2)} $</td>
+            <tr key={t.id}><td>{tarih(t.basladi)}</td><td>{t.platform === 'tiktok' ? 'TikTok' : 'Meta'}</td><td>{t.durum}</td><td>{t.reklam_sayisi}</td><td>{t.platform === 'tiktok' ? (t.ozet?.kelime ? `„${t.ozet.kelime}” · Shopify ${t.ozet.shopify_reklam ?? '–'}` : '–') : t.ozet ? `${t.ozet.peron} / ${t.ozet.isiniyor}` : '–'}</td><td>{Number(t.maliyet_usd || 0).toFixed(2)} $</td>
               <td className="sm">{t.hata || (t.ozet?.yeni_magaza?.length ? 'Yeni mağaza: ' + t.ozet.yeni_magaza.join(', ') : '')}</td></tr>))}</tbody>
         </table>
       </div>
