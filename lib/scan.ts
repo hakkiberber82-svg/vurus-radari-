@@ -224,6 +224,7 @@ export async function taramayiIsle(taramaId: number, ulke: string, runId: string
   if (bitenler.length) satirlar.push(`⚫ Testi kaybeden: ${bitenler.slice(0, 5).map((x: any) => x.ad).join(' · ')}`);
   if (eklenecek.length) satirlar.push(`➕ Yeni izlenen mağaza: ${eklenecek.map(([, v]) => v.ad).join(', ')}`);
   satirlar.push(`Maliyet: ${maliyet.toFixed(2)} $ · ${uygulamaUrl()}`);
+  try { await siradakiTiktok(ulke); } catch { /* yoksay */ }
   await telegramGonder(satirlar.join('\n'));
   return satirlar.join('\n');
 }
@@ -244,21 +245,39 @@ export async function tiktokBaslat(ulke: string): Promise<{ ok: boolean; mesaj: 
   const { data: kl } = await d.from('kelimeler').select('kelime').eq('ulke', ulke).eq('aktif', true).order('tur', { ascending: false }).limit(BUTCE.tiktokMaksKelime);
   const kelimeler = (kl || []).map((k: any) => k.kelime);
   if (!kelimeler.length) return { ok: false, mesaj: 'TikTok için kelime yok.' };
-  let basladi = 0; const hatalar: string[] = [];
-  for (const kelime of kelimeler) {
-    const { data: t } = await d.from('taramalar').insert({ ulke, durum: 'basladi', platform: 'tiktok', ozet: { kelime } }).select('id').single();
-    if (!t) continue;
-    const webhook = `${url}/api/apify-webhook?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&tarama=${t.id}&ulke=${ulke}&tur=tiktok`;
-    try {
-      const { runId } = await tiktokCalistir(kelime, ulke, BUTCE.tiktokSayfa, webhook);
-      await d.from('taramalar').update({ apify_run_id: runId }).eq('id', t.id);
-      basladi++;
-    } catch (e: any) {
-      hatalar.push(String(e?.message || e));
-      await d.from('taramalar').update({ durum: 'hata', hata: String(e?.message || e).slice(0, 500), bitti: new Date().toISOString() }).eq('id', t.id);
-    }
+  // Ücretsiz Apify planı aynı anda en fazla 5 çalıştırmaya izin veriyor:
+  // kelimeleri sıraya koy, birer birer çalıştır (biri bitince webhook sıradakini başlatır).
+  await d.from('taramalar').update({ durum: 'hata', hata: 'Sırada çok bekledi', bitti: new Date().toISOString() })
+    .eq('platform', 'tiktok').eq('durum', 'sirada').lt('basladi', new Date(Date.now() - 20 * 3_600_000).toISOString());
+  const { data: bekleyen } = await d.from('taramalar').select('id').eq('ulke', ulke).eq('platform', 'tiktok').in('durum', ['sirada', 'basladi']).limit(1);
+  if (bekleyen?.length) return { ok: false, mesaj: 'TikTok taraması zaten sürüyor; birkaç dakika sonra sayfayı yenile.' };
+  await d.from('taramalar').insert(kelimeler.map((kelime: string) => ({ ulke, durum: 'sirada', platform: 'tiktok', ozet: { kelime } })));
+  const r = await siradakiTiktok(ulke);
+  return { ok: true, mesaj: `TikTok: ${kelimeler.length} kelime sıraya alındı, tek tek taranacak (her biri ~1-2 dk). ${r}` };
+}
+
+// Sıradaki TikTok kelimesini başlatır. Aynı anda sadece 1 TikTok çalıştırması olur.
+export async function siradakiTiktok(ulke: string): Promise<string> {
+  const d = db();
+  const url = uygulamaUrl();
+  const { data: calisan } = await d.from('taramalar').select('id').eq('ulke', ulke).eq('platform', 'tiktok').eq('durum', 'basladi').limit(1);
+  if (calisan?.length) return '';
+  const { data: s } = await d.from('taramalar').select('id,ozet').eq('ulke', ulke).eq('platform', 'tiktok').eq('durum', 'sirada').order('id').limit(1);
+  const t = s?.[0];
+  if (!t) return '';
+  const kelime = String(t.ozet?.kelime || '');
+  const webhook = `${url}/api/apify-webhook?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&tarama=${t.id}&ulke=${ulke}&tur=tiktok`;
+  try {
+    const { runId } = await tiktokCalistir(kelime, ulke, BUTCE.tiktokSayfa, webhook);
+    await d.from('taramalar').update({ durum: 'basladi', apify_run_id: runId, basladi: new Date().toISOString() }).eq('id', t.id);
+    return `„${kelime}” başladı.`;
+  } catch (e: any) {
+    const m = String(e?.message || e);
+    // Eşzamanlı limit: sırada bırak, bir sonraki webhook (Meta ya da TikTok) tekrar dener
+    if (/concurrent|402/.test(m)) return 'Apify şu an meşgul, biraz sonra devam edecek.';
+    await d.from('taramalar').update({ durum: 'hata', hata: m.slice(0, 500), bitti: new Date().toISOString() }).eq('id', t.id);
+    return siradakiTiktok(ulke);
   }
-  return { ok: basladi > 0, mesaj: `TikTok: ${basladi}/${kelimeler.length} kelime taraması başladı.${hatalar.length ? ' Hata: ' + hatalar[0] : ''}` };
 }
 
 export async function tiktokIsle(taramaId: number, ulke: string, runId: string): Promise<string> {
@@ -267,6 +286,7 @@ export async function tiktokIsle(taramaId: number, ulke: string, runId: string):
   const bilgi = await calistirmaBilgisi(runId);
   if (bilgi.durum !== 'SUCCEEDED') {
     await d.from('taramalar').update({ durum: 'hata', hata: `Apify durumu: ${bilgi.durum}`, bitti: new Date().toISOString(), maliyet_usd: bilgi.usd ?? 0 }).eq('id', taramaId);
+    await siradakiTiktok(ulke);
     return `TikTok çalıştırması başarısız: ${bilgi.durum}`;
   }
   const ham = await veriCek(bilgi.datasetId);
@@ -282,5 +302,6 @@ export async function tiktokIsle(taramaId: number, ulke: string, runId: string):
     ornek_alanlar: ham[0] ? Object.keys(ham[0]).slice(0, 40) : [],
   };
   await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number(maliyet.toFixed(3)), ozet }).eq('id', taramaId);
+  await siradakiTiktok(ulke);
   return `TikTok: ${ham.length} reklam, ${tum.length} linkli, ${kayit.length} Shopify`;
 }
