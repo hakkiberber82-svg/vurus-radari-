@@ -65,20 +65,24 @@ export async function tedarikIsle(taramaId: number, anahtar: string, runId: stri
   }
   const ham = await veriCek(bilgi.datasetId);
   const satirlar = ham.map((x: any, i: number) => {
-    const fiyat = fiyatSayi(ilk(x, ['price', 'priceMin', 'salePrice', 'minPrice', 'price.min', 'prices.min', 'priceRange.min', 'originalPrice']));
-    const para = String(ilk(x, ['currency', 'priceCurrency', 'price.currency']) || 'USD').toUpperCase();
-    const link = ilk(x, ['url', 'productUrl', 'link', 'detailUrl', 'itemUrl']);
+    let fiyat = fiyatSayi(ilk(x, ['price_min', 'price', 'priceMin', 'salePrice', 'minPrice', 'price.min', 'prices.min', 'priceRange.min']));
+    // AliExpress "yeni kullanıcı / Dollar Express" fiyatları (%50+ indirim) gerçek alış fiyatı değildir: normal fiyatı al
+    const indirim = Number(ilk(x, ['price_discount_pct', 'raw.price_discount'])) || 0;
+    const normal = fiyatSayi(ilk(x, ['price_original_min'])) ?? (Number(ilk(x, ['raw.raw.utLogMap.originPriceAmount'])) / 100 || null);
+    if (indirim >= 50 && normal) fiyat = normal;
+    const para = String(ilk(x, ['currency_code', 'priceCurrency', 'price.currency', 'currency']) || 'USD').toUpperCase().replace('$', 'USD');
+    const link = ilk(x, ['product_url', 'url', 'productUrl', 'link', 'detailUrl', 'itemUrl']);
     if (!link) return null;
     const eur = fiyat == null ? null : para === 'EUR' ? fiyat : para === 'USD' ? fiyat * USD_EUR : null;
     return {
-      urun_anahtari: anahtar, kaynak: String(ilk(x, ['marketplace', 'target', 'source']) || 'aliexpress'),
+      urun_anahtari: anahtar, kaynak: String(ilk(x, ['provider', 'marketplace', 'target']) || 'aliexpress'),
       baslik: String(ilk(x, ['title', 'name', 'productTitle']) || '').slice(0, 300),
       fiyat, para, fiyat_eur: eur == null ? null : Math.round(eur * 100) / 100,
-      link: String(link), gorsel: ilk(x, ['image', 'imageUrl', 'mainImage', 'images.0', 'thumbnail']) || null,
-      satis: Number(String(ilk(x, ['orders', 'sold', 'sales', 'tradeCount', 'salesCount']) ?? '').replace(/\D/g, '')) || null,
+      link: String(link), gorsel: ilk(x, ['image_url', 'image', 'imageUrl', 'mainImage', 'images.0', 'thumbnail']) || null,
+      satis: Number(String(ilk(x, ['sold_count', 'orders', 'sold', 'sales', 'tradeCount', 'salesCount']) ?? '').replace(/\D/g, '')) || null,
       puan: fiyatSayi(ilk(x, ['rating', 'averageRating', 'starRating'])),
-      sira: Number(ilk(x, ['matchRank', 'rank'])) || i + 1,
-      benzerlik: fiyatSayi(ilk(x, ['similarity', 'score', 'similarityScore'])),
+      sira: Number(ilk(x, ['image_rank', 'matchRank', 'rank'])) || i + 1,
+      benzerlik: fiyatSayi(ilk(x, ['similarity_score', 'similarity', 'score'])),
     };
   }).filter(Boolean) as any[];
   await d.from('tedarikci').delete().eq('urun_anahtari', anahtar);
