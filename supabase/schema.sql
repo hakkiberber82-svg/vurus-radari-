@@ -258,3 +258,8 @@ grant all on all sequences in schema public to service_role;
 -- AI görselleri için herkese açık depolama kovası (Shopify görselleri buradan çeker)
 insert into storage.buckets (id, name, public) values ('urun-gorselleri', 'urun-gorselleri', true)
 on conflict (id) do update set public = true;
+-- v7: tek tuşla mağazaya ekleme
+alter table urunler add column if not exists otomatik_ekle boolean default false;
+alter table urunler add column if not exists otomatik_yayinla boolean default true;
+alter table urunler add column if not exists son_islem text;
+alter table ai_taslak add column if not exists durum text;

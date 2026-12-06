@@ -1,0 +1,58 @@
+// Tek tuşla mağazaya ekle: tedarikçi fotoğrafı → AI sayfa metni + görseller → Shopify ürünü (+ koleksiyon, yayın).
+import { db } from './db';
+import { aiEksik, sayfaHtml, urunGorselleriUret, urunMetniUret } from './ai';
+import { shopifyEksik, taslakOlustur } from './shopifyAdmin';
+
+const dokuzDokuz = (n: number) => Math.max(4.99, Math.round(n) - 0.01);
+
+export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj: string }> {
+  const eksik = aiEksik();
+  if (eksik) return { ok: false, mesaj: eksik };
+  const d = db();
+  const { data: u } = await d.from('urunler').select('*').eq('anahtar', anahtar).maybeSingle();
+  if (!u) return { ok: false, mesaj: 'Ürün bulunamadı.' };
+  const { data: td } = await d.from('tedarikci').select('*').eq('urun_anahtari', anahtar).order('sira').limit(5);
+  const ref = (td || []).find((t: any) => t.gorsel);
+  if (!ref) return { ok: false, mesaj: 'Tedarikçi fotoğrafı yok. Önce tedarikçi bulunmalı (görseller rakibin değil, tedarikçinin fotoğrafından üretilir).' };
+  const { data: rk } = await d.from('reklamlar').select('metin').eq('urun_anahtari', anahtar).not('metin', 'is', null).limit(6);
+  const alis = u.alis != null ? Number(u.alis) : ref.fiyat_eur != null ? Number(ref.fiyat_eur) : null;
+  const m = await urunMetniUret({
+    ad: u.ad, rakipBaslik: u.ad, tedarikBaslik: ref.baslik, fiyat: u.satis_fiyat ? Number(u.satis_fiyat) : u.fiyat ? Number(u.fiyat) : null,
+    alis, notlar: u.not_metni, reklamMetinleri: (rk || []).map((x: any) => String(x.metin)),
+  });
+  const sahneler = m.gorsel_sahneleri?.length ? m.gorsel_sahneleri : ['clean white studio packshot with soft shadow', 'lifestyle in a modern German home', 'close-up detail of the main benefit'];
+  const gorseller = await urunGorselleriUret(ref.gorsel, sahneler, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`);
+  m.aciklama_html = sayfaHtml(m, gorseller);
+  const fiyat = Number(u.satis_fiyat) || (m.onerilen_fiyat ? dokuzDokuz(Number(m.onerilen_fiyat)) : 0) || (u.fiyat ? Number(u.fiyat) : 0) || (alis ? dokuzDokuz(alis * 3.5) : 0);
+  await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString(), shopify_id: null, shopify_url: null }, { onConflict: 'anahtar' });
+  if (!u.satis_fiyat && fiyat) await d.from('urunler').update({ satis_fiyat: fiyat }).eq('anahtar', anahtar);
+  return { ok: true, mesaj: 'Ürün sayfası hazır.' };
+}
+
+export async function shopifyaGonder(anahtar: string, yayinla: boolean): Promise<{ ok: boolean; mesaj: string; url?: string }> {
+  const eksik = shopifyEksik();
+  if (eksik) return { ok: false, mesaj: eksik };
+  const d = db();
+  const [{ data: u }, { data: t }] = await Promise.all([
+    d.from('urunler').select('*').eq('anahtar', anahtar).maybeSingle(),
+    d.from('ai_taslak').select('*').eq('anahtar', anahtar).maybeSingle(),
+  ]);
+  if (!u || !t) return { ok: false, mesaj: 'Önce ürün sayfası üretilmeli.' };
+  const fiyat = Number(u.satis_fiyat || u.fiyat || 0);
+  if (!fiyat) return { ok: false, mesaj: 'Satış fiyatı yok; kâr hesabı kutusuna gir.' };
+  const m = t.metin;
+  const s = await taslakOlustur({
+    baslik: m.baslik, aciklamaHtml: m.aciklama_html, fiyat, etiketler: m.etiketler || [], urunTipi: m.urun_tipi,
+    seoBaslik: m.seo_baslik, seoAciklama: m.seo_aciklama, gorseller: t.gorseller || [], yayinla, koleksiyon: m.koleksiyon || null,
+  });
+  await d.from('ai_taslak').update({ shopify_id: s.id, shopify_url: s.adminUrl, durum: yayinla ? 'yayinda' : 'taslak' }).eq('anahtar', anahtar);
+  const ek = s.uyari.length ? ` (Not: ${s.uyari.join(' | ')})` : '';
+  return { ok: true, url: s.adminUrl, mesaj: (yayinla ? 'Ürün mağazanda yayında' : 'Ürün Shopify\'a taslak olarak eklendi') + ` – ${fiyat.toFixed(2).replace('.', ',')} €, koleksiyon: ${m.koleksiyon || '–'}.${ek}` };
+}
+
+// Tüm akış. Tedarikçi yoksa false döner (çağıran tedarikçi aramasını başlatır).
+export async function magazayaEkle(anahtar: string, yayinla: boolean): Promise<{ ok: boolean; mesaj: string }> {
+  const t = await taslakUret(anahtar);
+  if (!t.ok) return t;
+  return shopifyaGonder(anahtar, yayinla);
+}

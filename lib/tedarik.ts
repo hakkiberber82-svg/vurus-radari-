@@ -1,6 +1,7 @@
 // Tedarikçi bulma (ürün fotoğrafıyla AliExpress görsel araması) ve kâr hesabı.
 import { db } from './db';
 import { calistirmaBilgisi, veriCek } from './apify';
+import { magazayaEkle } from './magazaya';
 
 const AKTOR = 'devcake~scraper-by-image';
 const API = 'https://api.apify.com/v2';
@@ -90,6 +91,15 @@ export async function tedarikIsle(taramaId: number, anahtar: string, runId: stri
     durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number((bilgi.usd ?? TEDARIK_USD).toFixed(3)),
     ozet: { kelime: 'Tedarikçi', anahtar, sonuc: satirlar.length, ornek_alanlar: ham[0] ? Object.keys(ham[0]).slice(0, 40) : [] },
   }).eq('id', taramaId);
+  // Tek tuş akışı: kullanıcı "mağazama ekle" dediyse şimdi devam et
+  const { data: oto } = await d.from('urunler').select('otomatik_ekle,otomatik_yayinla').eq('anahtar', anahtar).maybeSingle();
+  if (oto?.otomatik_ekle) {
+    await d.from('urunler').update({ otomatik_ekle: false }).eq('anahtar', anahtar);
+    let m: string;
+    try { m = (await magazayaEkle(anahtar, oto.otomatik_yayinla !== false)).mesaj; } catch (e: any) { m = 'Otomatik ekleme hatası: ' + String(e?.message || e).slice(0, 300); }
+    await d.from('urunler').update({ son_islem: m.slice(0, 500) }).eq('anahtar', anahtar);
+    return `Tedarik: ${satirlar.length} sonuç; ${m}`;
+  }
   return `Tedarik: ${satirlar.length} sonuç`;
 }
 

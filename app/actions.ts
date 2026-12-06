@@ -9,8 +9,9 @@ import { podBaslat } from '@/lib/pod';
 import { topBaslat } from '@/lib/tiktokTop';
 import { casusCalistir } from '@/lib/casus';
 import { tedarikciAra } from '@/lib/tedarik';
-import { aiEksik, podBrifiUret, tasarimGorseliUret, urunGorselleriUret, urunMetniUret } from '@/lib/ai';
-import { shopifyEksik, taslakOlustur } from '@/lib/shopifyAdmin';
+import { aiEksik, podBrifiUret, tasarimGorseliUret } from '@/lib/ai';
+import { shopifyEksik } from '@/lib/shopifyAdmin';
+import { magazayaEkle, shopifyaGonder, taslakUret } from '@/lib/magazaya';
 import { temaReklamlari } from '@/lib/pod';
 
 export async function girisYap(form: FormData) {
@@ -118,49 +119,41 @@ export async function karKaydet(form: FormData) {
 
 export async function aiTaslakUret(form: FormData) {
   const anahtar = String(form.get('anahtar'));
-  const git = (m: string) => redirect(`${urunYolu(anahtar)}?mesaj=${encodeURIComponent(m)}#ai`);
-  const eksik = aiEksik();
-  if (eksik) git(eksik);
-  const d = db();
-  const { data: u } = await d.from('urunler').select('*').eq('anahtar', anahtar).maybeSingle();
-  if (!u) git('Ürün bulunamadı.');
-  const { data: td } = await d.from('tedarikci').select('*').eq('urun_anahtari', anahtar).order('sira').limit(5);
-  const ref = (td || []).find((t: any) => t.gorsel);
-  if (!ref) git('Önce "Tedarikçi bul" ile tedarikçi fotoğrafı al. Görseller tedarikçinin fotoğrafından üretilir; rakibin fotoğrafı kullanılmaz.');
-  let mesaj = 'Taslak hazır. Kontrol et, beğenirsen Shopify\'a gönder.';
-  try {
-    const fiyat = Number(u.satis_fiyat || u.fiyat || 0) || null;
-    const metin = await urunMetniUret({ ad: u.ad, rakipBaslik: u.ad, tedarikBaslik: ref.baslik, fiyat, notlar: u.not_metni });
-    const gorseller = await urunGorselleriUret(ref.gorsel, metin.gorsel_sahneleri?.length ? metin.gorsel_sahneleri : ['clean white studio packshot', 'lifestyle in a modern German home', 'close-up in use'], `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`);
-    await d.from('ai_taslak').upsert({ anahtar, metin, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });
-  } catch (e: any) { mesaj = 'Üretim hatası: ' + String(e?.message || e).slice(0, 300); }
-  git(mesaj);
+  let mesaj: string;
+  try { mesaj = (await taslakUret(anahtar)).mesaj; } catch (e: any) { mesaj = 'Üretim hatası: ' + String(e?.message || e).slice(0, 300); }
+  redirect(`${urunYolu(anahtar)}?mesaj=${encodeURIComponent(mesaj)}#ai`);
 }
 
 export async function shopifyGonder(form: FormData) {
   const anahtar = String(form.get('anahtar'));
-  const git = (m: string) => redirect(`${urunYolu(anahtar)}?mesaj=${encodeURIComponent(m)}#ai`);
-  const eksik = shopifyEksik();
-  if (eksik) git(eksik);
+  const yayinla = form.get('yayinla') === '1';
+  let mesaj: string;
+  try { mesaj = (await shopifyaGonder(anahtar, yayinla)).mesaj; } catch (e: any) { mesaj = 'Shopify hatası: ' + String(e?.message || e).slice(0, 300); }
+  redirect(`${urunYolu(anahtar)}?mesaj=${encodeURIComponent(mesaj)}#ai`);
+}
+
+// Tek tuş: tedarikçi varsa hemen sayfayı üretip yayınlar; yoksa tedarikçi aramasını başlatır, arama bitince otomatik devam eder.
+export async function tekTusEkle(form: FormData) {
+  const anahtar = String(form.get('anahtar'));
+  const yayinla = form.get('yayinla') !== '0';
+  const geri = String(form.get('geri') || urunYolu(anahtar));
   const d = db();
-  const [{ data: u }, { data: t }] = await Promise.all([
-    d.from('urunler').select('*').eq('anahtar', anahtar).maybeSingle(),
-    d.from('ai_taslak').select('*').eq('anahtar', anahtar).maybeSingle(),
-  ]);
-  if (!u || !t) git('Önce AI taslağını üret.');
-  const fiyat = Number(u.satis_fiyat || u.fiyat || 0);
-  if (!fiyat) git('Satış fiyatını kâr hesabı kutusuna gir.');
   let mesaj: string;
   try {
-    const m = t.metin;
-    const s = await taslakOlustur({
-      baslik: m.baslik, aciklamaHtml: m.aciklama_html, fiyat, eskiFiyat: u.eski_fiyat && u.eski_fiyat > fiyat ? u.eski_fiyat : null,
-      etiketler: m.etiketler || [], urunTipi: m.urun_tipi, seoBaslik: m.seo_baslik, seoAciklama: m.seo_aciklama, gorseller: t.gorseller || [],
-    });
-    await d.from('ai_taslak').update({ shopify_id: s.id, shopify_url: s.adminUrl }).eq('anahtar', anahtar);
-    mesaj = 'Shopify\'a taslak olarak eklendi. Mağazanda kontrol edip yayınla.';
-  } catch (e: any) { mesaj = 'Shopify hatası: ' + String(e?.message || e).slice(0, 300); }
-  git(mesaj);
+    const { data: td } = await d.from('tedarikci').select('id').eq('urun_anahtari', anahtar).not('gorsel', 'is', null).limit(1);
+    if (td?.length) {
+      mesaj = (await magazayaEkle(anahtar, yayinla)).mesaj;
+    } else {
+      const eksik = aiEksik() || shopifyEksik();
+      if (eksik) mesaj = eksik;
+      else {
+        await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: yayinla }).eq('anahtar', anahtar);
+        const r = await tedarikciAra(anahtar);
+        mesaj = r.ok ? 'Tedarikçi aranıyor; bulununca sayfa üretilip mağazana otomatik eklenecek (3–5 dakika). Sonra bu sayfayı yenile.' : r.mesaj;
+      }
+    }
+  } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(mesaj)}`);
 }
 
 export async function podBrifUret(form: FormData) {

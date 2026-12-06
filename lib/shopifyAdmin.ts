@@ -38,15 +38,16 @@ async function gql<T = any>(sorgu: string, degiskenler: object): Promise<T> {
 
 export async function taslakOlustur(o: {
   baslik: string; aciklamaHtml: string; fiyat: number; eskiFiyat?: number | null; etiketler: string[]; urunTipi?: string;
-  seoBaslik?: string; seoAciklama?: string; gorseller: string[];
-}): Promise<{ id: string; adminUrl: string }> {
+  seoBaslik?: string; seoAciklama?: string; gorseller: string[]; yayinla?: boolean; koleksiyon?: string | null;
+}): Promise<{ id: string; adminUrl: string; handle: string; uyari: string[] }> {
+  const uyari: string[] = [];
   const d = await gql(`mutation($product: ProductCreateInput!, $media: [CreateMediaInput!]) {
     productCreate(product: $product, media: $media) {
       product { id handle variants(first: 1) { nodes { id } } }
       userErrors { field message }
     } }`, {
     product: {
-      title: o.baslik, descriptionHtml: o.aciklamaHtml, status: 'DRAFT', tags: o.etiketler, productType: o.urunTipi || undefined,
+      title: o.baslik, descriptionHtml: o.aciklamaHtml, status: o.yayinla ? 'ACTIVE' : 'DRAFT', tags: o.etiketler, productType: o.urunTipi || undefined,
       seo: { title: o.seoBaslik || o.baslik, description: o.seoAciklama || undefined },
     },
     media: o.gorseller.map(src => ({ originalSource: src, mediaContentType: 'IMAGE', alt: o.baslik })),
@@ -64,6 +65,35 @@ export async function taslakOlustur(o: {
     const ue = v.productVariantsBulkUpdate?.userErrors;
     if (ue?.length) throw new Error('Fiyat ayarlanamadı: ' + ue.map((e: any) => e.message).join('; '));
   }
+  // Genel mağaza: ürünü kategorisinin koleksiyonuna koy (yoksa oluştur)
+  if (o.koleksiyon) {
+    try { await koleksiyonaEkle(id, o.koleksiyon); } catch (e: any) { uyari.push('Koleksiyon: ' + String(e?.message || e).slice(0, 120)); }
+  }
+  // Online mağazada yayınla (write_publications yetkisi gerekir)
+  if (o.yayinla) {
+    try { await onlineMagazadaYayinla(id); } catch (e: any) { uyari.push('Yayınlama: ' + String(e?.message || e).slice(0, 160)); }
+  }
   const sayi = id.split('/').pop();
-  return { id, adminUrl: `https://${magaza()}/admin/products/${sayi}` };
+  return { id, adminUrl: `https://${magaza()}/admin/products/${sayi}`, handle: pc.product.handle, uyari };
+}
+
+async function koleksiyonaEkle(urunId: string, baslik: string) {
+  const ara = await gql(`query($q: String!) { collections(first: 5, query: $q) { nodes { id title } } }`, { q: `title:"${baslik.replace(/"/g, '')}"` });
+  let kid: string | undefined = ara.collections.nodes.find((c: any) => c.title.toLowerCase() === baslik.toLowerCase())?.id;
+  if (!kid) {
+    const c = await gql(`mutation($input: CollectionInput!) { collectionCreate(input: $input) { collection { id } userErrors { message } } }`, { input: { title: baslik } });
+    if (c.collectionCreate.userErrors?.length) throw new Error(c.collectionCreate.userErrors[0].message);
+    kid = c.collectionCreate.collection.id;
+    try { await onlineMagazadaYayinla(kid!); } catch { /* koleksiyon yayınlanamazsa ürün yine eklenir */ }
+  }
+  const e = await gql(`mutation($id: ID!, $productIds: [ID!]!) { collectionAddProducts(id: $id, productIds: $productIds) { userErrors { message } } }`, { id: kid, productIds: [urunId] });
+  if (e.collectionAddProducts.userErrors?.length) throw new Error(e.collectionAddProducts.userErrors[0].message);
+}
+
+async function onlineMagazadaYayinla(id: string) {
+  const p = await gql(`{ publications(first: 20) { nodes { id name } } }`, {});
+  const pub = p.publications.nodes.find((x: any) => /online store|onlineshop|online-shop|onlineshop/i.test(x.name)) || p.publications.nodes[0];
+  if (!pub) throw new Error('Satış kanalı bulunamadı');
+  const r = await gql(`mutation($id: ID!, $input: [PublicationInput!]!) { publishablePublish(id: $id, input: $input) { userErrors { message } } }`, { id, input: [{ publicationId: pub.id }] });
+  if (r.publishablePublish.userErrors?.length) throw new Error(r.publishablePublish.userErrors[0].message);
 }

@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { ASAMA, PuanCubugu, kutuphaneAra, para, sayiYaz, tarih } from '@/components/Ufak';
-import { aiTaslakUret, karKaydet, notKaydet, shopifyGonder, tedarikBul } from '../../actions';
+import { aiTaslakUret, karKaydet, notKaydet, shopifyGonder, tedarikBul, tekTusEkle } from '../../actions';
 import { karHesapla } from '@/lib/tedarik';
 
 export const maxDuration = 300;
@@ -105,8 +105,13 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
       </div>
 
       <div className="pn" id="ai">
-        <h2 style={{ marginTop: 0 }}>AI ile mağazama ekle</h2>
-        <p className="sm mu">1) Tedarikçi bul, 2) AI Almanca metni ve tedarikçi fotoğrafından yeni ürün görsellerini üretir, 3) kontrol edip Shopify'a taslak olarak gönderirsin. Rakibin fotoğrafı ve metni kullanılmaz.</p>
+        <h2 style={{ marginTop: 0 }}>Mağazama ekle</h2>
+        <p className="sm mu">Tek tuş: tedarikçiyi bulur, Claude Fable ile satış odaklı Almanca ürün sayfası yazar, tedarikçi fotoğrafından 3 yeni görsel üretir, ürünü doğru koleksiyona koyup mağazanda yayınlar. Rakibin fotoğrafı ve metni kullanılmaz.</p>
+        {u.son_islem && <p className="bilgi">{u.son_islem}</p>}
+        <div className="satir" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
+          <form action={tekTusEkle}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><button style={{ background: 'var(--ok)', fontSize: 19, padding: '12px 18px' }}>🚀 Tek tuşla mağazama ekle</button></form>
+          <form action={tekTusEkle}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="0" /><button className="ghost">Taslak olarak ekle</button></form>
+        </div>
         {taslak ? (
           <div style={{ marginTop: 10 }}>
             <div className="liste" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(160px,1fr))', gap: 10 }}>
@@ -120,11 +125,11 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
           </div>
         ) : null}
         <div className="satir" style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <form action={aiTaslakUret}><input type="hidden" name="anahtar" value={u.anahtar} /><button className={taslak ? 'ghost' : ''}>{taslak ? 'Yeniden üret' : 'AI taslağı üret'} (~0,15 $)</button></form>
-          {taslak && <form action={shopifyGonder}><input type="hidden" name="anahtar" value={u.anahtar} /><button>{taslak.shopify_id ? 'Shopify\'a tekrar gönder' : 'Shopify\'a taslak gönder'}</button></form>}
+          <form action={aiTaslakUret}><input type="hidden" name="anahtar" value={u.anahtar} /><button className={taslak ? 'ghost' : ''}>{taslak ? 'Sayfayı yeniden üret' : 'Sadece sayfayı üret (önizleme)'} (~0,20 $)</button></form>
+          {taslak && !taslak.shopify_id && <form action={shopifyGonder}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><button>Bu sayfayı yayınla</button></form>}
           {taslak?.shopify_url && <a href={taslak.shopify_url} target="_blank" rel="noopener noreferrer" style={{ alignSelf: 'center', fontWeight: 600 }}>Shopify'da aç ↗</a>}
         </div>
-        <p className="sm mu">Üretim 1–2 dakika sürer, sayfa bu sırada yükleniyor görünür. Ürün Shopify'a TASLAK olarak gider; yayınlamadan önce metni, fiyatı ve görselleri kontrol et.</p>
+        <p className="sm mu">Üretim 1–3 dakika sürer, sayfa bu sırada yükleniyor görünür. Sahte yorum, sahte indirim ve sahte geri sayım kullanılmaz (Almanya'da Abmahnung riski). Yayından sonra mağazanda bir kez kontrol et.</p>
       </div>
 
       <div className="pn">

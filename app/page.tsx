@@ -1,9 +1,10 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { favoriDegistir } from './actions';
+import { favoriDegistir, tekTusEkle } from './actions';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
 
 const SIRA = ['peron', 'isiniyor', 'izleniyor', 'kalkti', 'bitti'];
 const ASAMA_AD: Record<string, string> = { peron: 'Peronda', isiniyor: 'Isınıyor', izleniyor: 'İzleniyor', kalkti: 'Kalktı', bitti: 'Test bitti' };
@@ -11,7 +12,7 @@ const HIZ: Record<string, string> = { hizlaniyor: '🚀 Satış hızlanıyor', s
 const gunOnce = (s?: string | null) => (s ? Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 86_400_000)) : null);
 const bg = (u?: string | null) => (u ? { backgroundImage: `url("${u.replace(/"/g, '%22')}")` } : undefined);
 
-export default async function Radar({ searchParams }: { searchParams: Promise<{ ulke?: string; asama?: string; kural?: string }> }) {
+export default async function Radar({ searchParams }: { searchParams: Promise<{ ulke?: string; asama?: string; kural?: string; mesaj?: string }> }) {
   const sp = await searchParams;
   const ulkeler = aktifUlkeler();
   const ulke = (sp.ulke || ulkeler[0]?.kod || 'DE').toUpperCase();
@@ -68,6 +69,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
         )}
       </div>
 
+      {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
       <section className="tablo" aria-label="Peronda bekleyen ürünler">
         <div className="tablo-bas">
           <h2>Kalkışa hazır</h2>
@@ -131,10 +133,16 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                     {u.ornek_link && <a href={u.ornek_link} target="_blank" rel="noopener noreferrer">Rakip sayfası ↗</a>}
                     <a href={`/urun/${encodeURIComponent(u.anahtar)}`}>Detay</a>
                   </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                  <form action={tekTusEkle}>
+                    <input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=${asama}`} />
+                    <button className="yildiz" title="Tek tuşla mağazama ekle" aria-label="Mağazama ekle">🚀</button>
+                  </form>
                   <form action={favoriDegistir}>
                     <input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="favori" value={u.favori ? '0' : '1'} />
                     <button className={`yildiz${u.favori ? ' on' : ''}`} aria-label={u.favori ? 'Favoriden çıkar' : 'Favoriye ekle'}>{u.favori ? '★' : '☆'}</button>
                   </form>
+                  </div>
                 </div>
               </div>
             </article>

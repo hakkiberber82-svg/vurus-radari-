@@ -2,7 +2,8 @@
 // Anahtarlar Vercel ortam değişkenlerinde: ANTHROPIC_API_KEY, OPENAI_API_KEY.
 import { db } from './db';
 
-const CLAUDE_MODEL = () => process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5';
+// Ürün sayfaları için en güçlü model (Claude Fable); ANTHROPIC_MODEL ile değiştirilebilir.
+const CLAUDE_MODEL = () => process.env.ANTHROPIC_MODEL || 'claude-fable-5-2';
 const GORSEL_MODEL = () => process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1';
 export const KOVA = 'urun-gorselleri';
 
@@ -32,37 +33,86 @@ function jsonAl<T>(metin: string): T {
   return JSON.parse((m ? m[1] : metin).trim());
 }
 
-// ---------- Ürün metni ----------
+// ---------- Dönüşüm odaklı ürün sayfası ----------
 export type UrunMetni = {
   baslik: string; alt_baslik: string; aciklama_html: string; maddeler: string[]; etiketler: string[];
-  seo_baslik: string; seo_aciklama: string; urun_tipi: string; reklam_kancalari: string[]; gorsel_sahneleri: string[];
+  seo_baslik: string; seo_aciklama: string; urun_tipi: string; koleksiyon: string; reklam_kancalari: string[]; gorsel_sahneleri: string[];
+  problem: string; cozum: string;
+  ozellikler: { ikon: string; baslik: string; metin: string }[];
+  adimlar: string[];
+  karsilastirma: { ozellik: string; biz: string; klasik: string }[];
+  sss: { soru: string; cevap: string }[];
+  kutu_icerigi: string[];
+  onerilen_fiyat?: number;
 };
 
-export async function urunMetniUret(o: { ad: string; rakipBaslik?: string | null; tedarikBaslik?: string | null; fiyat?: number | null; notlar?: string | null }): Promise<UrunMetni> {
-  const sistem = `Sen Almanya pazarı için çalışan deneyimli bir Shopify metin yazarısın. Kurallar:
-- Tüm müşteri metinleri akıcı, doğal Almanca (Sie-Form değil, samimi du-Form), abartısız ve dürüst.
-- Rakip metnini veya marka adlarını KOPYALAMA; tamamen özgün yaz. Başka markaların adını kullanma.
-- Sağlık, tıbbi veya garanti edilemeyecek iddialar yok (UWG ve HWG'ye uy). "Testsieger", "Nr. 1" gibi kanıtsız ifadeler yok.
-- Teslimat süresi, iade ve garanti hakkında söz verme (mağaza politikası belirler).
+const kac = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// Temadan bağımsız görünen, satır içi stilli açıklama HTML'i. Sahte yorum, sahte sayaç, sahte stok yok.
+export function sayfaHtml(m: UrunMetni, gorseller: string[]): string {
+  const img = (u?: string) => (u ? `<p><img src="${kac(u)}" alt="${kac(m.baslik)}" style="width:100%;border-radius:14px;margin:8px 0"></p>` : '');
+  const kutu = 'border:1px solid #e6e8ec;border-radius:14px;padding:18px;margin:18px 0';
+  const ozellik = (m.ozellikler || []).slice(0, 6).map(o =>
+    `<div style="flex:1 1 200px;background:#f6f8fb;border-radius:12px;padding:14px"><div style="font-size:26px;line-height:1">${kac(o.ikon)}</div><strong style="display:block;margin:8px 0 4px">${kac(o.baslik)}</strong><span style="color:#4a5568">${kac(o.metin)}</span></div>`).join('');
+  const adimlar = (m.adimlar || []).slice(0, 4).map((s, i) =>
+    `<li style="display:flex;gap:12px;align-items:flex-start;margin:10px 0"><span style="flex:none;width:28px;height:28px;border-radius:50%;background:#111827;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700">${i + 1}</span><span>${kac(s)}</span></li>`).join('');
+  const tablo = (m.karsilastirma || []).slice(0, 6).map(k =>
+    `<tr><td style="padding:10px;border-bottom:1px solid #e6e8ec">${kac(k.ozellik)}</td><td style="padding:10px;border-bottom:1px solid #e6e8ec;text-align:center;font-weight:600;color:#0f7a43">${kac(k.biz)}</td><td style="padding:10px;border-bottom:1px solid #e6e8ec;text-align:center;color:#6b7280">${kac(k.klasik)}</td></tr>`).join('');
+  const sss = (m.sss || []).slice(0, 6).map(q =>
+    `<details style="border-bottom:1px solid #e6e8ec;padding:12px 0"><summary style="cursor:pointer;font-weight:600">${kac(q.soru)}</summary><p style="margin:8px 0 0;color:#4a5568">${kac(q.cevap)}</p></details>`).join('');
+  return [
+    `<p style="font-size:1.15em;font-weight:600;margin:0 0 10px">${kac(m.alt_baslik)}</p>`,
+    `<ul style="list-style:none;padding:0;margin:0 0 14px">${(m.maddeler || []).slice(0, 5).map(x => `<li style="margin:6px 0">✅ ${kac(x)}</li>`).join('')}</ul>`,
+    img(gorseller[1]),
+    m.problem ? `<div style="${kutu}"><h3 style="margin:0 0 6px">Kennst du das?</h3><p style="margin:0;color:#4a5568">${kac(m.problem)}</p><h3 style="margin:14px 0 6px">Die Lösung</h3><p style="margin:0">${kac(m.cozum)}</p></div>` : '',
+    ozellik ? `<h3>Darum lohnt es sich</h3><div style="display:flex;flex-wrap:wrap;gap:12px;margin:10px 0 18px">${ozellik}</div>` : '',
+    img(gorseller[2]),
+    adimlar ? `<h3>So einfach geht's</h3><ol style="list-style:none;padding:0;margin:0 0 18px">${adimlar}</ol>` : '',
+    tablo ? `<h3>Im Vergleich</h3><table style="width:100%;border-collapse:collapse;margin:8px 0 18px"><thead><tr><th style="text-align:left;padding:10px;border-bottom:2px solid #111827"></th><th style="padding:10px;border-bottom:2px solid #111827">Unsere Lösung</th><th style="padding:10px;border-bottom:2px solid #111827;color:#6b7280">Herkömmlich</th></tr></thead><tbody>${tablo}</tbody></table>` : '',
+    (m.kutu_icerigi || []).length ? `<div style="${kutu}"><h3 style="margin:0 0 6px">Lieferumfang</h3><ul style="margin:0;padding-left:18px">${m.kutu_icerigi.map(x => `<li>${kac(x)}</li>`).join('')}</ul></div>` : '',
+    sss ? `<h3>Häufige Fragen</h3>${sss}` : '',
+    `<p style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center;color:#4a5568;margin-top:22px">🔒 Sichere Bezahlung &nbsp; ↩️ 14 Tage Widerrufsrecht &nbsp; 💬 Persönlicher Kundenservice</p>`,
+  ].filter(Boolean).join('\n');
+}
+
+export async function urunMetniUret(o: { ad: string; rakipBaslik?: string | null; tedarikBaslik?: string | null; fiyat?: number | null; alis?: number | null; notlar?: string | null; reklamMetinleri?: string[] }): Promise<UrunMetni> {
+  const sistem = `Sen Almanya'da dönüşüm oranı yüksek Shopify ürün sayfaları yazan uzman bir e-ticaret metin yazarısın (CRO uzmanı).
+Hedef: ziyaretçiyi 5 saniyede ikna eden, net, güven veren, mobilde kolay okunan bir sayfa.
+Kurallar:
+- Müşteri metinleri doğal Almanca, samimi "du" hitabıyla. Kısa cümleler, somut fayda, duygusal + mantıksal ikna.
+- Rakip metnini, marka adlarını ve rakip reklam cümlelerini KOPYALAMA; tamamen özgün yaz. Rakip reklam metinleri sadece müşterinin hangi derdine dokunulduğunu anlaman için.
+- Almanya hukuku: kanıtsız iddia yok (UWG), sağlık/tıbbi vaat yok (HWG), "Testsieger/Nr. 1/klinisch getestet" yok, sahte müşteri yorumu, sahte geri sayım, sahte stok azlığı, sahte indirim (Streichpreis) YOK. Teslimat süresi ve garanti vaadi verme.
+- Karşılaştırma tablosu başka bir markayı değil "herkömmliche Lösungen" genel alternatifini karşılaştırır ve dürüst olur.
 - Sadece istenen JSON'u döndür.`;
   const istek = `Ürün: ${o.ad}
-Rakip sayfa başlığı (sadece ne olduğunu anlamak için, kopyalama): ${o.rakipBaslik || '-'}
+Rakip sayfa başlığı (anlamak için): ${o.rakipBaslik || '-'}
 Tedarikçi başlığı: ${o.tedarikBaslik || '-'}
-Hedef satış fiyatı: ${o.fiyat ? o.fiyat.toFixed(2) + ' €' : '-'}
+Alış fiyatı: ${o.alis ? o.alis.toFixed(2) + ' €' : '-'}  Planlanan satış fiyatı: ${o.fiyat ? o.fiyat.toFixed(2) + ' €' : '-'}
+Rakip reklamlardan örnekler (kopyalama, sadece müşterinin derdini anla):
+${(o.reklamMetinleri || []).slice(0, 5).map((x, i) => `${i + 1}. ${x.slice(0, 220)}`).join('\n') || '-'}
 Notlar: ${o.notlar || '-'}
 
-Şu JSON'u üret:
-{"baslik": "Almanca ürün adı, en fazla 60 karakter, marka yok",
- "alt_baslik": "tek cümlelik fayda vaadi",
- "aciklama_html": "<p>…</p><ul><li>…</li></ul> biçiminde 120-200 kelimelik Almanca açıklama; sorun → çözüm → kullanım → ne kutudan çıkar",
- "maddeler": ["5 kısa fayda maddesi"],
- "etiketler": ["6-10 Almanca Shopify etiketi"],
- "seo_baslik": "en fazla 60 karakter",
- "seo_aciklama": "en fazla 155 karakter",
- "urun_tipi": "Almanca kategori",
- "reklam_kancalari": ["TikTok/Reels için 5 Almanca ilk-3-saniye kancası"],
- "gorsel_sahneleri": ["3 İngilizce görsel sahne tarifi: 1) clean white studio packshot, 2) lifestyle in a modern German home, 3) close-up in use"]}`;
-  return jsonAl<UrunMetni>(await claude(sistem, istek));
+JSON:
+{"baslik":"Almanca ürün adı, en fazla 60 karakter, marka yok, ana fayda içersin",
+ "alt_baslik":"tek cümlelik güçlü fayda vaadi",
+ "maddeler":["5 kısa fayda maddesi (en fazla 8 kelime)"],
+ "problem":"müşterinin yaşadığı sorun, 2 cümle",
+ "cozum":"ürün bunu nasıl çözüyor, 2 cümle",
+ "ozellikler":[{"ikon":"tek emoji","baslik":"2-4 kelime","metin":"1 cümle"}],
+ "adimlar":["3 kullanım adımı"],
+ "karsilastirma":[{"ozellik":"kriter","biz":"✔ kısa","klasik":"✘ kısa"}],
+ "sss":[{"soru":"gerçek satın alma itirazı","cevap":"dürüst kısa cevap"}],
+ "kutu_icerigi":["kutudan çıkanlar"],
+ "etiketler":["6-10 Almanca etiket"],
+ "seo_baslik":"en fazla 60 karakter","seo_aciklama":"en fazla 155 karakter",
+ "urun_tipi":"Almanca ürün tipi","koleksiyon":"genel mağaza için Almanca ana kategori, şu listeden biri: Haushalt & Küche, Wohnen & Deko, Garten & Outdoor, Auto & Werkzeug, Haustier, Beauty & Pflege, Fitness & Sport, Baby & Kind, Elektronik & Gadgets, Mode & Accessoires, Geschenke",
+ "onerilen_fiyat": "alış fiyatına ve rakip fiyatına göre önerdiğin satış fiyatı (sayı, .99 ile biten)",
+ "reklam_kancalari":["TikTok/Reels için 5 Almanca ilk-3-saniye kancası"],
+ "gorsel_sahneleri":["3 İngilizce sahne: 1) clean white studio packshot with soft shadow, 2) lifestyle scene in a modern German home showing the product in use, 3) close-up detail highlighting the main benefit"]}
+Özellikler 4-6, karşılaştırma 4-5 satır, SSS 4-5 soru.`;
+  const m = jsonAl<UrunMetni>(await claude(sistem, istek, 4000));
+  m.aciklama_html = sayfaHtml(m, []);
+  return m;
 }
 
 // ---------- POD tasarım brifi ----------
