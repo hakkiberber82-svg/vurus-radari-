@@ -65,7 +65,7 @@ export function aralikAlt(v: any): number | null {
 }
 
 function linkBul(raw: any): string {
-  const aday = bul(raw, ['landingPageUrl', 'landingUrl', 'landingPage', 'destinationUrl', 'clickUrl', 'link', 'url', 'websiteUrl']);
+  const aday = bul(raw, ['adLandingUrl', 'landingPageUrl', 'landingUrl', 'landingPage', 'destinationUrl', 'clickUrl', 'link', 'url', 'websiteUrl']);
   const s = typeof aday === 'string' ? aday : Array.isArray(aday) ? String(aday[0] || '') : '';
   if (/^https?:\/\//.test(s) && !/tiktok\.com|tiktokcdn|byteoversea|ibyteimg/.test(s)) return s;
   // metin içinde geçen bir mağaza linki
@@ -77,11 +77,11 @@ export function tiktokNormalize(raw: any, ulke: string): Reklam | null {
   const id = bul(raw, ['adId', 'ad_id', 'id']);
   if (id == null) return null;
   const link = linkBul(raw);
-  const video = bul(raw, ['videoUrl', 'video_url', 'playUrl', 'videoLink']);
-  const gorsel = bul(raw, ['coverUrl', 'cover', 'coverImage', 'coverImageUrl', 'imageUrl', 'thumbnail', 'posterUrl']);
-  const bas = bul(raw, ['firstShownDate', 'first_shown_date', 'adStartDate', 'startDate', 'createTime', 'create_time']);
+  const video = bul(raw, ['adVideoUrl', 'videoUrl', 'video_url', 'playUrl', 'videoLink']);
+  const gorsel = bul(raw, ['adVideoCover', 'coverUrl', 'cover', 'coverImage', 'coverImageUrl', 'imageUrl', 'thumbnail', 'posterUrl']);
+  const bas = bul(raw, ['adStartDate', 'firstShownDate', 'first_shown_date', 'adStartDate', 'startDate', 'createTime', 'create_time']);
   const durum = String(bul(raw, ['status', 'adStatus', 'auditStatus']) ?? '').toLowerCase();
-  const erisim = aralikAlt(bul(raw, ['uniqueUsersSeen', 'uniqueUsers', 'reachRange', 'reach', 'estimatedAudience', 'impression', 'impressions']));
+  const erisim = aralikAlt(bul(raw, ['uniqueUsersSeen', 'uniqueUsers', 'reachRange', 'reach', 'adImpressions', 'estimatedAudience', 'impression', 'impressions']));
   return {
     id: 'tt_' + String(id),
     ulke,
@@ -91,7 +91,7 @@ export function tiktokNormalize(raw: any, ulke: string): Reklam | null {
     linkUrl: link,
     alanAdi: alanAdi(link),
     handle: handleAl(link),
-    baslik: String(bul(raw, ['adTitle', 'title', 'callToAction', 'cta']) ?? '').slice(0, 300),
+    baslik: String(bul(raw, ['adText', 'adTitle', 'title']) ?? '').slice(0, 300),
     metin: String(bul(raw, ['caption', 'adText', 'adCaption', 'text', 'description']) ?? '').slice(0, 2000),
     startDate: tarihStr(bas),
     aktif: !/inactive|removed|ended|stopped|reject/.test(durum),
