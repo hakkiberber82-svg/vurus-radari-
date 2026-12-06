@@ -7,6 +7,7 @@ import { BUTCE, ESIK, ULKELER, limit } from './config';
 import { telegramGonder } from './bildirim';
 import { tiktokCalistir, tiktokNormalize } from './tiktok';
 import { yorumlariGuncelle } from './yorum';
+import { casusCalistir } from './casus';
 
 const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
 
@@ -190,6 +191,8 @@ export async function taramayiIsle(taramaId: number, ulke: string, runId: string
   // 6b) Satış hızı: yorum sayısı artışı (en iyi 40 ürün, ücretsiz)
   let yorumOkunan = 0;
   try { yorumOkunan = await yorumlariGuncelle(ulke, 40); } catch { /* yorumlar opsiyonel */ }
+  // 6c) Rakip mağaza casusu: yeni eklenen ürünler (sadece DE; AT/CH aynı mağazalar)
+  if (ulke === 'DE') { try { await casusCalistir('DE'); } catch { /* opsiyonel */ } }
 
   // 7) Testi kaybedenler: dün ısınıyor/peron olup bugün listede olmayanlar
   const birlesenSil = [...birlesen].filter(a => !sonuc.some(u => u.anahtar === a));

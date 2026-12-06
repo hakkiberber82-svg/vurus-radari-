@@ -1,8 +1,9 @@
 import { KATEGORI_AD, Kategori, TemaSatiri, temaIstatistikleri, temaReklamlari } from '@/lib/pod';
 import { tarih } from '@/components/Ufak';
-import { podTara } from '../actions';
+import { podBrifUret, podTara } from '../actions';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 120;
 
 const DURUM: Record<TemaSatiri['durum'], string> = {
   yukseliyor: '🔥 Yükseliyor', kanitli: '✅ Kanıtlı', yeni: '🆕 Yeni', izleniyor: '👀 İzleniyor',
@@ -45,6 +46,7 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
         <p><a href={filtre(tip)}>← POD Radarı</a></p>
         <h1>👕 {ad}</h1>
         <p className="sm mu">{reklamlar.length} aktif reklam · {mag.size} mağaza{tip ? ` · sadece ${tip}` : ''}</p>
+        <form action={podBrifUret} className="satir" style={{ margin: '8px 0 12px' }}><input type="hidden" name="tema" value={sp.tema} /><input type="hidden" name="tip" value={tip || ''} /><button>Bu niş için tasarım brifi üret</button></form>
         <p className="uyari sm">Bu reklamlar TEMA kanıtıdır. Tasarımları, sözleri ve fotoğrafları kopyalama; aynı kitleye kendi özgün tasarımını yap.</p>
         <div className="pn">
           <table>
@@ -115,7 +117,10 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
                     ))}
                   </ul>
                 )}
-                <a className="sm" style={{ fontWeight: 600 }} href={`/pod?tema=${encodeURIComponent(f.anahtar)}${tip ? `&tip=${tip}` : ''}`}>Bu nişteki reklamları gör</a>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <form action={podBrifUret}><input type="hidden" name="tema" value={f.anahtar} /><input type="hidden" name="tip" value={tip || ''} /><button>Tasarım brifi üret</button></form>
+                  <a className="sm" style={{ fontWeight: 600 }} href={`/pod?tema=${encodeURIComponent(f.anahtar)}${tip ? `&tip=${tip}` : ''}`}>Reklamları gör</a>
+                </div>
               </div>
             </article>
           );

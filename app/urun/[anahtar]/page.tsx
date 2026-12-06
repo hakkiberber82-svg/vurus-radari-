@@ -1,17 +1,30 @@
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { ASAMA, PuanCubugu, kutuphaneAra, para, sayiYaz, tarih } from '@/components/Ufak';
-import { notKaydet } from '../../actions';
+import { aiTaslakUret, karKaydet, notKaydet, shopifyGonder, tedarikBul } from '../../actions';
+import { karHesapla } from '@/lib/tedarik';
+
+export const maxDuration = 300;
 
 export const dynamic = 'force-dynamic';
 
-export default async function UrunSayfasi({ params }: { params: Promise<{ anahtar: string }> }) {
+export default async function UrunSayfasi({ params, searchParams }: { params: Promise<{ anahtar: string }>; searchParams: Promise<{ mesaj?: string }> }) {
   const anahtar = decodeURIComponent((await params).anahtar);
+  const sp = await searchParams;
   const d = db();
   const { data: u } = await d.from('urunler').select('*').eq('anahtar', anahtar).maybeSingle();
   if (!u) notFound();
   const { data: gecmis } = await d.from('urun_gecmisi').select('*').eq('anahtar', anahtar).order('tarih', { ascending: false }).limit(60);
   const { data: reklamlar } = await d.from('reklamlar').select('*').eq('urun_anahtari', anahtar).order('start_date', { ascending: false }).limit(100);
+  const [{ data: tedarik }, { data: taslak }] = await Promise.all([
+    d.from('tedarikci').select('*').eq('urun_anahtari', anahtar).order('sira').limit(6),
+    d.from('ai_taslak').select('*').eq('anahtar', anahtar).maybeSingle(),
+  ]);
+  const satis = Number(u.satis_fiyat || u.fiyat || 0);
+  const kargo = u.kargo ?? 4.5;
+  const cpa = u.cpa ?? Math.round(satis * 0.35 * 100) / 100;
+  const kar = satis && u.alis != null ? karHesapla({ satis, alis: Number(u.alis), kargo: Number(kargo), cpa: Number(cpa) }) : null;
+  const KARAR: Record<string, [string, string]> = { kar: ['Kâr eder', 't-ok'], ince: ['İnce marj', 't-est'], zarar: ['Zarar eder', 't-bad'] };
   const [ad, cls] = ASAMA[u.asama] || ['?', ''];
   const aramaKelimesi = (u.ad || '').split(' ').slice(0, 4).join(' ');
 
@@ -38,6 +51,80 @@ export default async function UrunSayfasi({ params }: { params: Promise<{ anahta
           <a href={`https://www.aliexpress.com/wholesale?SearchText=${encodeURIComponent(aramaKelimesi)}`} target="_blank" rel="noopener noreferrer">AliExpress'te ara</a>
           <a href={`https://www.amazon.de/s?k=${encodeURIComponent(aramaKelimesi)}`} target="_blank" rel="noopener noreferrer">Amazon.de'de ara</a>
         </div>
+      </div>
+
+
+      {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
+
+      <div className="pn" id="kar">
+        <h2 style={{ marginTop: 0 }}>Kâr hesabı ve tedarikçi</h2>
+        <form action={karKaydet} className="satir" style={{ alignItems: 'flex-end' }}>
+          <input type="hidden" name="anahtar" value={u.anahtar} />
+          <label className="sm">Satış fiyatın (€)<br /><input name="satis" defaultValue={satis || ''} inputMode="decimal" style={{ width: 110 }} /></label>
+          <label className="sm">Alış (€)<br /><input name="alis" defaultValue={u.alis ?? ''} inputMode="decimal" style={{ width: 100 }} /></label>
+          <label className="sm">Kargo (€)<br /><input name="kargo" defaultValue={kargo} inputMode="decimal" style={{ width: 90 }} /></label>
+          <label className="sm">Reklam / satış (€)<br /><input name="cpa" defaultValue={cpa || ''} inputMode="decimal" style={{ width: 110 }} /></label>
+          <button>Hesapla</button>
+        </form>
+        {kar ? (
+          <div style={{ marginTop: 14 }}>
+            <span className={`tag ${KARAR[kar.karar][1]}`} style={{ fontSize: 15 }}>{KARAR[kar.karar][0]}</span>
+            <div className="olcu" style={{ gridTemplateColumns: 'repeat(4,1fr)', marginTop: 8 }}>
+              <div><b>{para(kar.kar)}</b><span>sipariş başı net kâr</span></div>
+              <div><b>%{kar.marj}</b><span>marj</span></div>
+              <div><b>{kar.basabasRoas ?? '–'}</b><span>başabaş ROAS</span></div>
+              <div><b>{para(kar.maliyet)}</b><span>alış + kargo</span></div>
+            </div>
+            <p className="sm mu" style={{ marginTop: 8 }}>
+              {para(satis)} satıştan: KDV %19 {para(kar.kdv)}, ödeme ücreti {para(kar.odeme)}, ürün ve kargo {para(kar.maliyet)}, reklam {para(Number(cpa))}.
+              Başabaş ROAS: reklama harcadığın her 1 € için en az bu kadar ciro gerekir.
+            </p>
+          </div>
+        ) : <p className="sm mu" style={{ marginTop: 10 }}>Alış fiyatını gir ya da aşağıdan tedarikçi bul; kâr otomatik hesaplanır.</p>}
+
+        <h3 style={{ marginTop: 18 }}>Tedarikçiler (AliExpress, fotoğrafla arama)</h3>
+        {tedarik?.length ? (
+          <div className="liste" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(170px,1fr))', gap: 12, marginTop: 10 }}>
+            {tedarik.map((t: any) => (
+              <a key={t.id} href={t.link} target="_blank" rel="noopener noreferrer" className="kart" style={{ color: 'var(--tx)' }}>
+                <span className="kart-g" style={{ aspectRatio: '1/1', ...(t.gorsel ? { backgroundImage: `url("${String(t.gorsel).replace(/"/g, '%22')}")` } : {}) }} />
+                <span className="kart-ic" style={{ padding: 10, gap: 4 }}>
+                  <b style={{ fontSize: 20, fontFamily: 'var(--display)' }}>{t.fiyat_eur != null ? para(t.fiyat_eur) : `${t.fiyat ?? '–'} ${t.para || ''}`}</b>
+                  <span className="sm" style={{ overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const }}>{t.baslik}</span>
+                  <span className="sm mu">{t.satis ? `${sayiYaz(t.satis)} satış` : ''}{t.puan ? ` · ${t.puan}★` : ''}</span>
+                </span>
+              </a>
+            ))}
+          </div>
+        ) : <p className="sm mu">Henüz arama yapılmadı.</p>}
+        <form action={tedarikBul} className="satir" style={{ marginTop: 12 }}>
+          <input type="hidden" name="anahtar" value={u.anahtar} />
+          <button className="ghost">{tedarik?.length ? 'Tedarikçileri yenile' : 'Tedarikçi bul'} (~0,03 $)</button>
+        </form>
+        <p className="sm mu">Fiyatlar yaklaşık € (USD × 0,92). Siparişten önce tedarikçi sayfasında kargo süresi, varyant fiyatı ve yorumları kontrol et.</p>
+      </div>
+
+      <div className="pn" id="ai">
+        <h2 style={{ marginTop: 0 }}>AI ile mağazama ekle</h2>
+        <p className="sm mu">1) Tedarikçi bul, 2) AI Almanca metni ve tedarikçi fotoğrafından yeni ürün görsellerini üretir, 3) kontrol edip Shopify'a taslak olarak gönderirsin. Rakibin fotoğrafı ve metni kullanılmaz.</p>
+        {taslak ? (
+          <div style={{ marginTop: 10 }}>
+            <div className="liste" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(160px,1fr))', gap: 10 }}>
+              {(taslak.gorseller || []).map((g: string) => <a key={g} href={g} target="_blank" rel="noopener noreferrer"><img src={g} alt="" style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover', borderRadius: 10 }} /></a>)}
+            </div>
+            <h3 style={{ marginTop: 14 }}>{taslak.metin?.baslik}</h3>
+            <p style={{ margin: '4px 0 8px' }}>{taslak.metin?.alt_baslik}</p>
+            <div className="sm" style={{ background: '#F6F8FB', borderRadius: 10, padding: 12 }} dangerouslySetInnerHTML={{ __html: String(taslak.metin?.aciklama_html || '').replace(/<(script|iframe|style)[\s\S]*?<\/\1>/gi, '').replace(/ on\w+="[^"]*"/gi, '') }} />
+            {taslak.metin?.reklam_kancalari?.length ? <p className="sm" style={{ marginTop: 10 }}><b>Video kancaları:</b> {taslak.metin.reklam_kancalari.join(' | ')}</p> : null}
+            <p className="sm mu">Etiketler: {(taslak.metin?.etiketler || []).join(', ')}</p>
+          </div>
+        ) : null}
+        <div className="satir" style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <form action={aiTaslakUret}><input type="hidden" name="anahtar" value={u.anahtar} /><button className={taslak ? 'ghost' : ''}>{taslak ? 'Yeniden üret' : 'AI taslağı üret'} (~0,15 $)</button></form>
+          {taslak && <form action={shopifyGonder}><input type="hidden" name="anahtar" value={u.anahtar} /><button>{taslak.shopify_id ? 'Shopify\'a tekrar gönder' : 'Shopify\'a taslak gönder'}</button></form>}
+          {taslak?.shopify_url && <a href={taslak.shopify_url} target="_blank" rel="noopener noreferrer" style={{ alignSelf: 'center', fontWeight: 600 }}>Shopify'da aç ↗</a>}
+        </div>
+        <p className="sm mu">Üretim 1–2 dakika sürer, sayfa bu sırada yükleniyor görünür. Ürün Shopify'a TASLAK olarak gider; yayınlamadan önce metni, fiyatı ve görselleri kontrol et.</p>
       </div>
 
       <div className="pn">

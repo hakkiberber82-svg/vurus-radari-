@@ -7,6 +7,11 @@ import { OTURUM_CEREZI, oturumDegeri } from '@/lib/oturum';
 import { taramayiBaslat, tiktokBaslat } from '@/lib/scan';
 import { podBaslat } from '@/lib/pod';
 import { topBaslat } from '@/lib/tiktokTop';
+import { casusCalistir } from '@/lib/casus';
+import { tedarikciAra } from '@/lib/tedarik';
+import { aiEksik, podBrifiUret, tasarimGorseliUret, urunGorselleriUret, urunMetniUret } from '@/lib/ai';
+import { shopifyEksik, taslakOlustur } from '@/lib/shopifyAdmin';
+import { temaReklamlari } from '@/lib/pod';
 
 export async function girisYap(form: FormData) {
   const sifre = String(form.get('sifre') || '');
@@ -40,6 +45,12 @@ export async function podTara() {
 export async function topTara() {
   const r = await topBaslat('DE', true);
   redirect('/tiktok?mesaj=' + encodeURIComponent(r.mesaj));
+}
+
+export async function casusTara() {
+  let m: string;
+  try { m = await casusCalistir('DE'); } catch (e: any) { m = String(e?.message || e); }
+  redirect('/casus?mesaj=' + encodeURIComponent(m));
 }
 
 export async function magazaEkle(form: FormData) {
@@ -81,4 +92,105 @@ export async function notKaydet(form: FormData) {
   const anahtar = String(form.get('anahtar'));
   await db().from('urunler').update({ not_metni: String(form.get('not') || '').slice(0, 2000) }).eq('anahtar', anahtar);
   revalidatePath('/urun/' + encodeURIComponent(anahtar));
+}
+
+// ---------- Tedarikçi, kâr, AI ve Shopify ----------
+const urunYolu = (a: string) => '/urun/' + encodeURIComponent(a);
+const sayiAl = (v: FormDataEntryValue | null): number | null => {
+  const s = String(v ?? '').trim().replace(',', '.');
+  return s === '' || isNaN(Number(s)) ? null : Number(s);
+};
+
+export async function tedarikBul(form: FormData) {
+  const anahtar = String(form.get('anahtar'));
+  const r = await tedarikciAra(anahtar);
+  redirect(`${urunYolu(anahtar)}?mesaj=${encodeURIComponent(r.mesaj)}#kar`);
+}
+
+export async function karKaydet(form: FormData) {
+  const anahtar = String(form.get('anahtar'));
+  const alis = sayiAl(form.get('alis'));
+  await db().from('urunler').update({
+    satis_fiyat: sayiAl(form.get('satis')), alis, alis_elle: alis != null, kargo: sayiAl(form.get('kargo')), cpa: sayiAl(form.get('cpa')),
+  }).eq('anahtar', anahtar);
+  redirect(`${urunYolu(anahtar)}#kar`);
+}
+
+export async function aiTaslakUret(form: FormData) {
+  const anahtar = String(form.get('anahtar'));
+  const git = (m: string) => redirect(`${urunYolu(anahtar)}?mesaj=${encodeURIComponent(m)}#ai`);
+  const eksik = aiEksik();
+  if (eksik) git(eksik);
+  const d = db();
+  const { data: u } = await d.from('urunler').select('*').eq('anahtar', anahtar).maybeSingle();
+  if (!u) git('Ürün bulunamadı.');
+  const { data: td } = await d.from('tedarikci').select('*').eq('urun_anahtari', anahtar).order('sira').limit(5);
+  const ref = (td || []).find((t: any) => t.gorsel);
+  if (!ref) git('Önce "Tedarikçi bul" ile tedarikçi fotoğrafı al. Görseller tedarikçinin fotoğrafından üretilir; rakibin fotoğrafı kullanılmaz.');
+  let mesaj = 'Taslak hazır. Kontrol et, beğenirsen Shopify\'a gönder.';
+  try {
+    const fiyat = Number(u.satis_fiyat || u.fiyat || 0) || null;
+    const metin = await urunMetniUret({ ad: u.ad, rakipBaslik: u.ad, tedarikBaslik: ref.baslik, fiyat, notlar: u.not_metni });
+    const gorseller = await urunGorselleriUret(ref.gorsel, metin.gorsel_sahneleri?.length ? metin.gorsel_sahneleri : ['clean white studio packshot', 'lifestyle in a modern German home', 'close-up in use'], `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`);
+    await d.from('ai_taslak').upsert({ anahtar, metin, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });
+  } catch (e: any) { mesaj = 'Üretim hatası: ' + String(e?.message || e).slice(0, 300); }
+  git(mesaj);
+}
+
+export async function shopifyGonder(form: FormData) {
+  const anahtar = String(form.get('anahtar'));
+  const git = (m: string) => redirect(`${urunYolu(anahtar)}?mesaj=${encodeURIComponent(m)}#ai`);
+  const eksik = shopifyEksik();
+  if (eksik) git(eksik);
+  const d = db();
+  const [{ data: u }, { data: t }] = await Promise.all([
+    d.from('urunler').select('*').eq('anahtar', anahtar).maybeSingle(),
+    d.from('ai_taslak').select('*').eq('anahtar', anahtar).maybeSingle(),
+  ]);
+  if (!u || !t) git('Önce AI taslağını üret.');
+  const fiyat = Number(u.satis_fiyat || u.fiyat || 0);
+  if (!fiyat) git('Satış fiyatını kâr hesabı kutusuna gir.');
+  let mesaj: string;
+  try {
+    const m = t.metin;
+    const s = await taslakOlustur({
+      baslik: m.baslik, aciklamaHtml: m.aciklama_html, fiyat, eskiFiyat: u.eski_fiyat && u.eski_fiyat > fiyat ? u.eski_fiyat : null,
+      etiketler: m.etiketler || [], urunTipi: m.urun_tipi, seoBaslik: m.seo_baslik, seoAciklama: m.seo_aciklama, gorseller: t.gorseller || [],
+    });
+    await d.from('ai_taslak').update({ shopify_id: s.id, shopify_url: s.adminUrl }).eq('anahtar', anahtar);
+    mesaj = 'Shopify\'a taslak olarak eklendi. Mağazanda kontrol edip yayınla.';
+  } catch (e: any) { mesaj = 'Shopify hatası: ' + String(e?.message || e).slice(0, 300); }
+  git(mesaj);
+}
+
+export async function podBrifUret(form: FormData) {
+  const tema = String(form.get('tema'));
+  const tip = String(form.get('tip') || '') || null;
+  const eksik = aiEksik();
+  if (eksik && !process.env.ANTHROPIC_API_KEY) redirect('/pod/brif?mesaj=' + encodeURIComponent(eksik));
+  let id: number | null = null; let mesaj = '';
+  try {
+    const reklamlar = await temaReklamlari('DE', tema, tip);
+    const ornekler = reklamlar.map((r: any) => String(r.metin || r.baslik || '')).filter(Boolean);
+    const ad = tema.includes(':') ? tema.split(':')[1] : tema;
+    const fikirler = await podBrifiUret({ tema: ad, ornekler, tip });
+    const { data } = await db().from('pod_brif').insert({ tema, tip, fikirler }).select('id').single();
+    id = data?.id ?? null;
+  } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }
+  redirect(`/pod/brif?${id ? `id=${id}` : ''}${mesaj ? `&mesaj=${encodeURIComponent(mesaj)}` : ''}`);
+}
+
+export async function podGorselUret(form: FormData) {
+  const id = Number(form.get('id')); const i = Number(form.get('i'));
+  const git = (m?: string) => redirect(`/pod/brif?id=${id}${m ? `&mesaj=${encodeURIComponent(m)}` : ''}#f${i}`);
+  if (!process.env.OPENAI_API_KEY) git("Vercel'de OPENAI_API_KEY eksik.");
+  const d = db();
+  const { data: b } = await d.from('pod_brif').select('*').eq('id', id).maybeSingle();
+  const f = b?.fikirler?.[i];
+  if (!f) git('Fikir bulunamadı.');
+  try {
+    const url = await tasarimGorseliUret(f.gorsel_istemi, `pod/${id}`);
+    await d.from('pod_brif').update({ gorseller: { ...(b.gorseller || {}), [i]: url } }).eq('id', id);
+  } catch (e: any) { git('Görsel hatası: ' + String(e?.message || e).slice(0, 300)); }
+  git();
 }

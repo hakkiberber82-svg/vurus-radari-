@@ -1,0 +1,117 @@
+// Tedarikçi bulma (ürün fotoğrafıyla AliExpress görsel araması) ve kâr hesabı.
+import { db } from './db';
+import { calistirmaBilgisi, veriCek } from './apify';
+
+const AKTOR = 'devcake~scraper-by-image';
+const API = 'https://api.apify.com/v2';
+export const TEDARIK_ADET = 6;
+export const TEDARIK_USD = 0.005 * TEDARIK_ADET + 0.001;
+export const USD_EUR = 0.92; // yaklaşık kur; kesin hesap için tedarikçi sayfasındaki € fiyatına bak
+
+const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
+
+export async function tedarikciAra(anahtar: string): Promise<{ ok: boolean; mesaj: string }> {
+  const t = process.env.APIFY_TOKEN;
+  if (!t) return { ok: false, mesaj: 'APIFY_TOKEN eksik.' };
+  const d = db();
+  const { data: u } = await d.from('urunler').select('anahtar,ulke,gorsel_url,ad').eq('anahtar', anahtar).maybeSingle();
+  if (!u) return { ok: false, mesaj: 'Ürün bulunamadı.' };
+  if (!u.gorsel_url) return { ok: false, mesaj: 'Ürünün fotoğrafı yok; görselle arama yapılamıyor.' };
+  const ay = new Date(); ay.setUTCDate(1); ay.setUTCHours(0, 0, 0, 0);
+  const { data: h } = await d.from('taramalar').select('maliyet_usd').gte('basladi', ay.toISOString());
+  const harcama = (h || []).reduce((s: number, x: any) => s + Number(x.maliyet_usd || 0), 0);
+  if (harcama + TEDARIK_USD > Number(process.env.AYLIK_LIMIT_USD || 10)) return { ok: false, mesaj: `Aylık bütçe doldu (${harcama.toFixed(2)} $).` };
+  const { data: tr } = await d.from('taramalar').insert({ ulke: u.ulke, durum: 'basladi', platform: 'tedarik', ozet: { kelime: u.ad, anahtar } }).select('id').single();
+  if (!tr) return { ok: false, mesaj: 'Kayıt açılamadı.' };
+  const webhook = `${uygulamaUrl()}/api/apify-webhook?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&tarama=${tr.id}&ulke=${u.ulke}&tur=tedarik&anahtar=${encodeURIComponent(anahtar)}`;
+  const webhooks = Buffer.from(JSON.stringify([{ eventTypes: ['ACTOR.RUN.SUCCEEDED', 'ACTOR.RUN.FAILED', 'ACTOR.RUN.TIMED_OUT', 'ACTOR.RUN.ABORTED'], requestUrl: webhook }])).toString('base64');
+  try {
+    const r = await fetch(`${API}/acts/${AKTOR}/runs?token=${encodeURIComponent(t)}&timeout=300&webhooks=${encodeURIComponent(webhooks)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageUrls: [u.gorsel_url], targets: ['aliexpress'], maxProducts: TEDARIK_ADET, maxRetries: 1 }),
+    });
+    if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 300)}`);
+    const j = await r.json();
+    await d.from('taramalar').update({ apify_run_id: j.data.id }).eq('id', tr.id);
+    return { ok: true, mesaj: 'Tedarikçi araması başladı; 1–3 dakika sonra sayfayı yenile.' };
+  } catch (e: any) {
+    await d.from('taramalar').update({ durum: 'hata', hata: String(e?.message || e).slice(0, 500), bitti: new Date().toISOString() }).eq('id', tr.id);
+    return { ok: false, mesaj: String(e?.message || e) };
+  }
+}
+
+const ilk = (o: any, ks: string[]): any => {
+  for (const k of ks) {
+    const v = k.split('.').reduce((a: any, p) => (a == null ? a : a[p]), o);
+    if (v != null && v !== '') return v;
+  }
+  return null;
+};
+const fiyatSayi = (v: any): number | null => {
+  if (v == null) return null;
+  if (typeof v === 'number') return v;
+  if (typeof v === 'object') return fiyatSayi(v.min ?? v.value ?? v.amount ?? v.price ?? null);
+  const m = String(v).replace(/\s/g, '').match(/(\d+(?:[.,]\d{1,2})?)/);
+  return m ? Number(m[1].replace(',', '.')) : null;
+};
+
+export async function tedarikIsle(taramaId: number, anahtar: string, runId: string): Promise<string> {
+  const d = db();
+  const bilgi = await calistirmaBilgisi(runId);
+  if (bilgi.durum !== 'SUCCEEDED') {
+    await d.from('taramalar').update({ durum: 'hata', hata: `Apify durumu: ${bilgi.durum}`, bitti: new Date().toISOString(), maliyet_usd: bilgi.usd ?? 0 }).eq('id', taramaId);
+    return 'Tedarik araması başarısız';
+  }
+  const ham = await veriCek(bilgi.datasetId);
+  const satirlar = ham.map((x: any, i: number) => {
+    const fiyat = fiyatSayi(ilk(x, ['price', 'priceMin', 'salePrice', 'minPrice', 'price.min', 'prices.min', 'priceRange.min', 'originalPrice']));
+    const para = String(ilk(x, ['currency', 'priceCurrency', 'price.currency']) || 'USD').toUpperCase();
+    const link = ilk(x, ['url', 'productUrl', 'link', 'detailUrl', 'itemUrl']);
+    if (!link) return null;
+    const eur = fiyat == null ? null : para === 'EUR' ? fiyat : para === 'USD' ? fiyat * USD_EUR : null;
+    return {
+      urun_anahtari: anahtar, kaynak: String(ilk(x, ['marketplace', 'target', 'source']) || 'aliexpress'),
+      baslik: String(ilk(x, ['title', 'name', 'productTitle']) || '').slice(0, 300),
+      fiyat, para, fiyat_eur: eur == null ? null : Math.round(eur * 100) / 100,
+      link: String(link), gorsel: ilk(x, ['image', 'imageUrl', 'mainImage', 'images.0', 'thumbnail']) || null,
+      satis: Number(String(ilk(x, ['orders', 'sold', 'sales', 'tradeCount', 'salesCount']) ?? '').replace(/\D/g, '')) || null,
+      puan: fiyatSayi(ilk(x, ['rating', 'averageRating', 'starRating'])),
+      sira: Number(ilk(x, ['matchRank', 'rank'])) || i + 1,
+      benzerlik: fiyatSayi(ilk(x, ['similarity', 'score', 'similarityScore'])),
+    };
+  }).filter(Boolean) as any[];
+  await d.from('tedarikci').delete().eq('urun_anahtari', anahtar);
+  if (satirlar.length) await d.from('tedarikci').insert(satirlar);
+  // Alış fiyatı önerisi: en benzer ilk 3 sonuçtan en ucuz € fiyatı (kullanıcı değiştirmediyse)
+  const ilk3 = satirlar.sort((a, b) => a.sira - b.sira).slice(0, 3).map(s => s.fiyat_eur).filter((v): v is number => v != null && v > 0);
+  const { data: u } = await d.from('urunler').select('alis_elle').eq('anahtar', anahtar).maybeSingle();
+  if (ilk3.length && !u?.alis_elle) await d.from('urunler').update({ alis: Math.min(...ilk3) }).eq('anahtar', anahtar);
+  await d.from('taramalar').update({
+    durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number((bilgi.usd ?? TEDARIK_USD).toFixed(3)),
+    ozet: { kelime: 'Tedarikçi', anahtar, sonuc: satirlar.length, ornek_alanlar: ham[0] ? Object.keys(ham[0]).slice(0, 40) : [] },
+  }).eq('id', taramaId);
+  return `Tedarik: ${satirlar.length} sonuç`;
+}
+
+// ---------- Kâr hesabı (Almanya, KDV dahil satış fiyatı) ----------
+export type KarGirdi = { satis: number; alis: number; kargo: number; cpa: number };
+export type KarSonuc = {
+  netSatis: number; kdv: number; odeme: number; maliyet: number; kar: number; marj: number; basabasRoas: number | null;
+  karar: 'kar' | 'ince' | 'zarar';
+};
+export const KDV = 0.19;
+export const ODEME_ORAN = 0.021, ODEME_SABIT = 0.25; // Shopify Payments, AB kartları (Basic plan)
+
+export function karHesapla(g: KarGirdi): KarSonuc {
+  const netSatis = g.satis / (1 + KDV);
+  const kdv = g.satis - netSatis;
+  const odeme = g.satis * ODEME_ORAN + ODEME_SABIT;
+  const maliyet = g.alis + g.kargo;
+  const katki = netSatis - odeme - maliyet; // reklam öncesi kalan
+  const kar = katki - g.cpa;
+  const marj = g.satis > 0 ? kar / g.satis : 0;
+  const basabasRoas = katki > 0 ? g.satis / katki : null;
+  const karar = kar >= 8 && marj >= 0.15 ? 'kar' : kar > 0 ? 'ince' : 'zarar';
+  const r = (n: number) => Math.round(n * 100) / 100;
+  return { netSatis: r(netSatis), kdv: r(kdv), odeme: r(odeme), maliyet: r(maliyet), kar: r(kar), marj: Math.round(marj * 1000) / 10, basabasRoas: basabasRoas ? Math.round(basabasRoas * 100) / 100 : null, karar };
+}
