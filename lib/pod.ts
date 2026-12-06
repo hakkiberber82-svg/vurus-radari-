@@ -166,10 +166,24 @@ export async function podIsle(taramaId: number, ulke: string, runId: string): Pr
 export type TemaSatiri = {
   anahtar: string; ad: string; kat: Kategori; magaza: number; aktif: number; yeni7: number;
   enEskiGun: number; durum: 'yukseliyor' | 'kanitli' | 'yeni' | 'izleniyor'; puan: number; magazalar: string[];
+  firsat: number; karar: 'simdi' | 'kanitli' | 'kalabalik' | 'izle';
+  tipEn: string | null; stilEn: string | null; vesileEn: string | null; ornekGorsel: string | null;
 };
 
-export async function temaIstatistikleri(ulke: string, tip: string | null): Promise<{ temalar: TemaSatiri[]; kombolar: TemaSatiri[]; toplam: number; sonTarih: string | null }> {
-  let q = db().from('pod_reklamlar').select('ad_archive_id,page_name,alan_adi,start_date,ilk_goruldu,son_goruldu,aktif,temalar,urun_tipi').eq('ulke', ulke).eq('aktif', true);
+export const KARAR_AD: Record<TemaSatiri['karar'], string> = {
+  simdi: '🟢 Şimdi gir', kanitli: '🔵 Kanıtlı, gir', kalabalik: '🔴 Kalabalık', izle: '⚪ İzle',
+};
+
+const enCok = (xs: (string | null | undefined)[]): string | null => {
+  const m = new Map<string, number>();
+  for (const x of xs) if (x) m.set(x, (m.get(x) || 0) + 1);
+  let en: string | null = null, n = 0;
+  for (const [k, v] of m) if (v > n) { en = k; n = v; }
+  return en;
+};
+
+export async function temaIstatistikleri(ulke: string, tip: string | null): Promise<{ temalar: TemaSatiri[]; kombolar: TemaSatiri[]; firsatlar: TemaSatiri[]; toplam: number; sonTarih: string | null }> {
+  let q = db().from('pod_reklamlar').select('ad_archive_id,page_name,alan_adi,start_date,ilk_goruldu,son_goruldu,aktif,temalar,urun_tipi,gorsel_url').eq('ulke', ulke).eq('aktif', true);
   if (tip) q = q.eq('urun_tipi', tip);
   const rs: any[] = await hepsiniCek((a, b) => q.range(a, b), 5000);
   const bugun = Date.now();
@@ -189,7 +203,20 @@ export async function temaIstatistikleri(ulke: string, tip: string | null): Prom
         enEskiGun <= 14 ? 'yeni' : 'izleniyor';
       const puan = Math.round(Math.min(30, mag.length * 5) + Math.min(30, yeni7 * 4) + Math.min(25, enEskiGun / 6) + Math.min(15, liste.length));
       const [kat, ad] = anahtar.includes(' + ') ? ['kisi', anahtar] : anahtar.split(':');
-      out.push({ anahtar, ad: anahtar.includes(' + ') ? anahtar : ad, kat: kat as Kategori, magaza: mag.length, aktif: liste.length, yeni7, enEskiGun, durum, puan, magazalar: mag.slice(0, 8) });
+      // Fırsat = kanıtlanmış talep + yükseliş − rekabet. Tatlı nokta: 2–6 mağaza.
+      const m = mag.length;
+      const rekabet = m <= 1 ? -15 : m <= 6 ? 20 : m <= 9 ? 0 : -25;
+      const firsat = Math.round(Math.min(35, enEskiGun / 3) + Math.min(30, yeni7 * 6) + rekabet + Math.min(15, liste.length * 1.5));
+      const karar: TemaSatiri['karar'] = m >= 10 ? 'kalabalik' : yeni7 >= 2 && m >= 2 ? 'simdi' : enEskiGun >= 30 && m >= 2 ? 'kanitli' : 'izle';
+      const tumT = liste.flatMap(r => (r.temalar || []) as string[]);
+      out.push({
+        anahtar, ad: anahtar.includes(' + ') ? anahtar : ad, kat: kat as Kategori, magaza: m, aktif: liste.length, yeni7, enEskiGun, durum, puan, magazalar: mag.slice(0, 8),
+        firsat, karar,
+        tipEn: enCok(liste.map(r => r.urun_tipi)),
+        stilEn: enCok(tumT.filter(t => t.startsWith('stil:')).map(t => t.slice(5))),
+        vesileEn: enCok(tumT.filter(t => t.startsWith('vesile:')).map(t => t.slice(7))),
+        ornekGorsel: liste.find(r => r.gorsel_url)?.gorsel_url || null,
+      });
     }
     return out.sort((a, b) => b.puan - a.puan);
   };
@@ -201,8 +228,21 @@ export async function temaIstatistikleri(ulke: string, tip: string | null): Prom
     const ilgi = t.filter(x => x.startsWith('hobi:') || x.startsWith('meslek:')).map(x => x.split(':')[1]);
     return kisi.flatMap(k => ilgi.map(i => `${k} + ${i}`));
   });
+  // Odak listesi: sadece NİŞ olanlar (hobi, meslek, kişi+ilgi). "Anne", "Espri" gibi genel temalar niş değildir.
+  const nisler = [...kombolar, ...temalar.filter(t => t.kat === 'hobi' || t.kat === 'meslek')]
+    .filter(t => t.karar !== 'izle' || t.magaza >= 2)
+    .sort((a, b) => b.firsat - a.firsat);
+  const firsatlar: TemaSatiri[] = [];
+  const kullanilan = new Set<string>();
+  for (const n of nisler) {
+    const ilgi = n.ad.includes(' + ') ? n.ad.split(' + ')[1] : n.ad;
+    if (n.karar === 'kalabalik' || kullanilan.has(ilgi)) continue; // aynı hobiyi iki kez gösterme
+    kullanilan.add(ilgi);
+    firsatlar.push(n);
+    if (firsatlar.length >= 5) break;
+  }
   const sonTarih = rs.reduce((m: string | null, r: any) => (!m || r.son_goruldu > m ? r.son_goruldu : m), null);
-  return { temalar, kombolar, toplam: rs.length, sonTarih };
+  return { temalar, kombolar, firsatlar, toplam: rs.length, sonTarih };
 }
 
 export async function temaReklamlari(ulke: string, anahtar: string, tip: string | null) {

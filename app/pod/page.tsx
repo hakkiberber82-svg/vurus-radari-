@@ -1,4 +1,4 @@
-import { KATEGORI_AD, Kategori, TemaSatiri, temaIstatistikleri, temaReklamlari } from '@/lib/pod';
+import { KARAR_AD, KATEGORI_AD, Kategori, TemaSatiri, temaIstatistikleri, temaReklamlari } from '@/lib/pod';
 import { tarih } from '@/components/Ufak';
 import { podTara } from '../actions';
 
@@ -66,40 +66,53 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
   }
 
   const katlar: Kategori[] = ['hobi', 'meslek', 'kisi', 'vesile', 'stil'];
-  const yukselen = [...veri.temalar, ...veri.kombolar].filter(t => t.durum === 'yukseliyor').sort((a, b) => b.yeni7 - a.yeni7).slice(0, 8);
+  const kalabalik = [...veri.kombolar, ...veri.temalar.filter(t => t.kat === 'hobi' || t.kat === 'meslek')].filter(t => t.karar === 'kalabalik').slice(0, 5);
   return (
     <>
-      <h1>👕 POD Radarı · DE</h1>
+      <h1>👕 POD Fırsatları · DE</h1>
       {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
-      <p className="sm mu">
-        Tişört, hoodie ve tasa reklamlarından hangi TEMALARIN satıldığını gösterir. {veri.toplam} aktif POD reklamı
-        {veri.sonTarih ? ` · son tarama ${tarih(veri.sonTarih)}` : ''}.
-      </p>
       <p className="sm">
         Ürün: <a href={filtre(null)} style={{ fontWeight: tip ? 400 : 700 }}>Hepsi</a>
         {TIPLER.map(t => <a key={t} href={filtre(t)} style={{ marginLeft: 10, fontWeight: tip === t ? 700 : 400 }}>{t}</a>)}
+        <span className="mu"> · {veri.toplam} aktif reklam{veri.sonTarih ? `, son tarama ${tarih(veri.sonTarih)}` : ''}</span>
       </p>
-      <form action={podTara} className="satir"><button>POD'u şimdi tara</button></form>
 
-      <div className="pn">
-        <h2 style={{ marginTop: 0 }}>🔥 Şu an yükselenler</h2>
-        <p className="sm mu">Son 7 günde en az 2 mağazada 3+ yeni reklam açılan temalar: tren peronda.</p>
-        <Tablo satirlar={yukselen} tip={tip} limit={8} />
-      </div>
-
-      <div className="pn">
-        <h2 style={{ marginTop: 0 }}>🎯 Kime + ilgi alanı (en değerli)</h2>
-        <p className="sm mu">"Baba + Balıkçılık" gibi kombinasyonlar: dar kitle, net mesaj, ucuz reklam.</p>
-        <Tablo satirlar={veri.kombolar} tip={tip} />
-      </div>
-
-      {katlar.map(k => (
-        <div className="pn" key={k}>
-          <h2 style={{ marginTop: 0 }}>{KATEGORI_AD[k]}</h2>
-          <Tablo satirlar={veri.temalar.filter(t => t.kat === k)} tip={tip} limit={10} />
+      {!veri.firsatlar.length && <div className="pn"><p>Henüz net bir niş fırsatı yok. Birkaç günlük veri birikince burada en iyi 5 niş çıkacak.</p></div>}
+      {veri.firsatlar.map((f, i) => (
+        <div className="pn" key={f.anahtar} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+          {f.ornekGorsel ? <img src={f.ornekGorsel} alt="" width={64} height={64} style={{ objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} /> : null}
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 18, fontWeight: 700 }}>{i + 1}. {f.ad}</div>
+            <div className="sm" style={{ margin: '2px 0 6px' }}>{KARAR_AD[f.karar]} · fırsat puanı {f.firsat}</div>
+            <div className="sm">
+              <b>Kanıt:</b> {f.magaza} mağaza, {f.aktif} aktif reklam, en eskisi {f.enEskiGun} gündür yayında{f.yeni7 ? `, son 7 günde +${f.yeni7} yeni` : ''}.
+            </div>
+            <div className="sm">
+              <b>Ne yap:</b> {f.tipEn || 'T-Shirt'}{f.stilEn ? ` · ${f.stilEn.toLowerCase()}` : ''}{f.vesileEn ? ` · ${f.vesileEn} için` : ''} — kendi özgün tasarımınla.
+            </div>
+            <div className="sm" style={{ marginTop: 4 }}><a href={`/pod?tema=${encodeURIComponent(f.anahtar)}${tip ? `&tip=${tip}` : ''}`}>Rakip reklamları gör →</a></div>
+          </div>
         </div>
       ))}
-      <p className="sm mu">✅ Kanıtlı: 60+ gündür 3+ mağazada yayında (satıyor). 🔥 Yükseliyor: yeni reklamlar açılıyor. 🆕 Yeni: 14 günden genç, henüz test aşamasında.</p>
+
+      {kalabalik.length > 0 && (
+        <p className="sm mu">🔴 Uzak dur (10+ mağaza): {kalabalik.map(k => k.ad).join(', ')}</p>
+      )}
+
+      <details className="pn">
+        <summary style={{ cursor: 'pointer' }}>Tüm temalar ve detaylı tablolar</summary>
+        <h3>🎯 Kime + ilgi alanı</h3>
+        <Tablo satirlar={veri.kombolar} tip={tip} />
+        {katlar.map(k => (
+          <div key={k}>
+            <h3>{KATEGORI_AD[k]}</h3>
+            <Tablo satirlar={veri.temalar.filter(t => t.kat === k)} tip={tip} limit={10} />
+          </div>
+        ))}
+      </details>
+
+      <form action={podTara} className="satir"><button className="ghost">POD'u şimdi tara</button></form>
+      <p className="sm mu">🟢 Şimdi gir: 2+ mağaza son 7 günde yeni reklam açıyor. 🔵 Kanıtlı: 30+ gündür 2+ mağazada yayında, henüz kalabalık değil. Genel temalar (anne, espri, isimli) niş olmadığı için listede yok; onlar tasarım stili olarak "Ne yap" satırında.</p>
     </>
   );
 }
