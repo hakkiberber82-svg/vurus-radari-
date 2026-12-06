@@ -84,6 +84,22 @@ export function urunTipi(metin: string): string | null {
   return null;
 }
 
+// POD kapısı: sadece gerçekten baskılı tişört/hoodie/tasa satan reklamlar.
+// Takviye, gadget, funnel (try./get. alt alan adları) ve sadece "shirt" kelimesi geçen alakasız reklamlar elenir.
+const POD_SINYAL = /\b(personalisier\w*|individuell\w*|bedruck\w*|aufdruck|druck|motiv\w*|spruch|spr(ü|u)che|design\w*|mit (deinem |eurem |ihrem )?namen?|wunschname|wunschtext|unisex|baumwolle|oversize\w*|geschenkidee|r(ü|u)ckendruck|auf dem r(ü|u)cken|frontprint|backprint)\b/i;
+const URUN_YOLU = /\/products\/[^/?#]*(shirt|hoodie|pullover|pulli|sweat|tasse|becher|tee)/i;
+const POD_DEGIL = /\b(kapsel\w*|gummies|tabletten|nahrungserg(ä|a)nzung|libido|potenz|abnehm\w*|di(ä|a)t|stimmung|schlafzimmer|cubes|serum|creme|haarausfall|gelenk\w*|schmerz\w*|stromausfall|powerbank|klima\w*|ventilator|staubsauger|ladeger(ä|a)t)\b/i;
+const FUNNEL_HOST = /^(try|get|go|join|offer|angebot|lp)\./i;
+
+export function podMu(metin: string, link?: string | null): boolean {
+  let host = '', yol = '';
+  try { if (link) { const u = new URL(link); host = u.hostname.replace(/^www\./, ''); yol = u.pathname; } } catch { /* yoksay */ }
+  if (FUNNEL_HOST.test(host)) return false;
+  if (POD_DEGIL.test(metin)) return false;
+  if (URUN_YOLU.test(yol)) return true;
+  return !!urunTipi(metin) && urunTipi(metin) !== 'Diğer' && POD_SINYAL.test(metin);
+}
+
 const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
 
 export async function podKelimeleri(ulke: string): Promise<string[]> {
@@ -132,8 +148,8 @@ export async function podIsle(taramaId: number, ulke: string, runId: string): Pr
     const r = normalize(raw, ulke);
     if (!r || gorulen.has(r.id) || buyukMarkaMi(r)) continue;
     const metin = `${r.baslik} ${r.metin} ${r.linkUrl}`;
-    const tip = urunTipi(metin);
-    if (!tip) continue; // POD ürünü değil (diş kliniği, kurs vb.)
+    if (!podMu(`${r.baslik} ${r.metin}`, r.linkUrl)) continue; // POD değil (takviye, gadget, funnel vb.)
+    const tip = urunTipi(metin) || 'T-Shirt';
     gorulen.add(r.id);
     satirlar.push({
       ad_archive_id: r.id, ulke, page_id: r.pageId, page_name: r.pageName, alan_adi: r.alanAdi || null,
@@ -204,9 +220,9 @@ const enCok = (xs: (string | null | undefined)[]): string | null => {
 };
 
 export async function temaIstatistikleri(ulke: string, tip: string | null): Promise<{ temalar: TemaSatiri[]; kombolar: TemaSatiri[]; firsatlar: TemaSatiri[]; toplam: number; sonTarih: string | null }> {
-  let q = db().from('pod_reklamlar').select('ad_archive_id,page_name,alan_adi,start_date,ilk_goruldu,son_goruldu,aktif,temalar,urun_tipi,gorsel_url,link_url').eq('ulke', ulke).eq('aktif', true);
+  let q = db().from('pod_reklamlar').select('ad_archive_id,page_name,alan_adi,start_date,ilk_goruldu,son_goruldu,aktif,temalar,urun_tipi,gorsel_url,link_url,baslik,metin').eq('ulke', ulke).eq('aktif', true);
   if (tip) q = q.eq('urun_tipi', tip);
-  const rs: any[] = await hepsiniCek((a, b) => q.range(a, b), 5000);
+  const rs: any[] = (await hepsiniCek((a, b) => q.range(a, b), 5000)).filter((r: any) => podMu(`${r.baslik || ''} ${r.metin || ''}`, r.link_url));
   const bugun = Date.now();
   const gun = (s?: string | null) => (s ? Math.floor((bugun - Date.parse(s)) / 86_400_000) : 0);
   const topla = (anahtarlar: (r: any) => string[]) => {
@@ -278,10 +294,10 @@ export async function temaReklamlari(ulke: string, anahtar: string, tip: string 
   if (anahtar.includes(' + ')) {
     const [k, i] = anahtar.split(' + ');
     q = q.contains('temalar', [`kisi:${k}`]);
-    const rs: any[] = await hepsiniCek((a, b) => q.range(a, b), 2000);
+    const rs: any[] = (await hepsiniCek((a, b) => q.range(a, b), 2000)).filter((r: any) => podMu(`${r.baslik || ''} ${r.metin || ''}`, r.link_url));
     return rs.filter(r => (r.temalar || []).some((t: string) => t.endsWith(':' + i) && !t.startsWith('kisi:'))).sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)));
   }
   q = q.contains('temalar', [anahtar]);
-  const rs: any[] = await hepsiniCek((a, b) => q.range(a, b), 2000);
+  const rs: any[] = (await hepsiniCek((a, b) => q.range(a, b), 2000)).filter((r: any) => podMu(`${r.baslik || ''} ${r.metin || ''}`, r.link_url));
   return rs.sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)));
 }
