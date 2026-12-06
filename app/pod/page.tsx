@@ -1,4 +1,4 @@
-import { KARAR_AD, KATEGORI_AD, Kategori, TemaSatiri, temaIstatistikleri, temaReklamlari } from '@/lib/pod';
+import { KATEGORI_AD, Kategori, TemaSatiri, temaIstatistikleri, temaReklamlari } from '@/lib/pod';
 import { tarih } from '@/components/Ufak';
 import { podTara } from '../actions';
 
@@ -67,65 +67,77 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
 
   const katlar: Kategori[] = ['hobi', 'meslek', 'kisi', 'vesile', 'stil'];
   const kalabalik = [...veri.kombolar, ...veri.temalar.filter(t => t.kat === 'hobi' || t.kat === 'meslek')].filter(t => t.karar === 'kalabalik').slice(0, 5);
+  const bg = (u?: string | null) => (u ? { backgroundImage: `url("${u.replace(/"/g, '%22')}")` } : undefined);
+  const KARAR_KISA: Record<string, string> = { simdi: 'Şimdi gir', kanitli: 'Kanıtlı, gir', kalabalik: 'Kalabalık', izle: 'İzle' };
   return (
     <>
-      <h1>👕 POD Fırsatları · DE</h1>
-      {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
-      <p className="sm">
-        Ürün: <a href={filtre(null)} style={{ fontWeight: tip ? 400 : 700 }}>Hepsi</a>
-        {TIPLER.map(t => <a key={t} href={filtre(t)} style={{ marginLeft: 10, fontWeight: tip === t ? 700 : 400 }}>{t}</a>)}
-        <span className="mu"> · {veri.toplam} aktif reklam{veri.sonTarih ? `, son tarama ${tarih(veri.sonTarih)}` : ''}</span>
-      </p>
-
-      {!veri.firsatlar.length && <div className="pn"><p>Henüz net bir niş fırsatı yok. Birkaç günlük veri birikince burada en iyi 5 niş çıkacak.</p></div>}
-      {veri.firsatlar.map((f, i) => (
-        <div className="pn" key={f.anahtar} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-          {f.ornekGorsel ? <img src={f.ornekGorsel} alt="" width={64} height={64} style={{ objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} /> : null}
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>{i + 1}. {f.ad}</div>
-            <div className="sm" style={{ margin: '2px 0 6px' }}>{KARAR_AD[f.karar]} · fırsat puanı {f.firsat}</div>
-            <div className="sm">
-              <b>Kanıt:</b> {f.magaza} mağaza, {f.aktif} aktif reklam, en eskisi {f.enEskiGun} gündür yayında{f.yeni7 ? `, son 7 günde +${f.yeni7} yeni` : ''}.
-            </div>
-            <div className="sm">
-              <b>Ne yap:</b> {f.tipEn || 'T-Shirt'}{f.stilEn ? ` · ${f.stilEn.toLowerCase()}` : ''}{f.vesileEn ? ` · ${f.vesileEn} için` : ''} — kendi özgün tasarımınla.
-            </div>
-            {f.magazaListesi.length > 0 && (
-              <ol className="sm" style={{ margin: '8px 0 4px', paddingLeft: 18 }}>
-                {f.magazaListesi.map(m => (
-                  <li key={m.ad + m.alan} style={{ marginBottom: 3 }}>
-                    {m.link
-                      ? <a href={m.link} target="_blank" rel="noopener noreferrer">{m.alan || m.ad}</a>
-                      : <span>{m.alan || m.ad}</span>}
-                    <span className="mu"> · {m.reklam} reklam · {m.gun} gün</span>
-                    {m.link && /\/products\//.test(m.link) ? <span className="mu"> · ürün sayfası</span> : null}
-                  </li>
-                ))}
-              </ol>
-            )}
-            <div className="sm" style={{ marginTop: 4 }}><a href={`/pod?tema=${encodeURIComponent(f.anahtar)}${tip ? `&tip=${tip}` : ''}`}>Rakip reklamları gör →</a></div>
-          </div>
+      <div className="baslik">
+        <div>
+          <h1>Tişört ve hoodie nişleri</h1>
+          <p>Almanya'da reklamı dönen POD temaları. Uzun süredir satan ama henüz kalabalık olmayan nişler önde.</p>
         </div>
-      ))}
+        <div className="ulke" aria-label="Ürün tipi">
+          <a href={filtre(null)} className={tip ? '' : 'on'}>Hepsi</a>
+          {TIPLER.map(t => <a key={t} href={filtre(t)} className={tip === t ? 'on' : ''}>{t}</a>)}
+        </div>
+      </div>
+      {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
+      <p className="sm mu" style={{ marginTop: -6 }}>{veri.toplam} aktif POD reklamı{veri.sonTarih ? `, son tarama ${tarih(veri.sonTarih)}` : ''}.</p>
 
-      {kalabalik.length > 0 && (
-        <p className="sm mu">🔴 Uzak dur (10+ mağaza): {kalabalik.map(k => k.ad).join(', ')}</p>
-      )}
+      {!veri.firsatlar.length && <div className="pn">Henüz net bir niş yok. Birkaç günlük veri birikince en iyi 5 niş burada çıkar.</div>}
+      <div className="nisler">
+        {veri.firsatlar.map((f, i) => {
+          const g = f.gorseller.length ? f.gorseller : f.ornekGorsel ? [f.ornekGorsel] : [];
+          return (
+            <article className="nis" key={f.anahtar}>
+              <div className={`mozaik${g.length < 2 ? ' tek' : ''}`}>
+                <div style={bg(g[0])} />
+                {g.length >= 2 && <div style={bg(g[1])} />}
+                {g.length >= 2 && <div style={bg(g[2] || g[0])} />}
+                <span className="sira">{i + 1}</span>
+              </div>
+              <div className="nis-ic">
+                <h3 style={{ fontSize: 24 }}>{f.ad}</h3>
+                <span className={`karar ${f.karar}`}>{KARAR_KISA[f.karar]}</span>
+                <div className="olcu">
+                  <div><b>{f.magaza}</b><span>mağaza</span></div>
+                  <div><b>{f.aktif}</b><span>reklam</span>{f.yeni7 ? <div className="art">+{f.yeni7} bu hafta</div> : null}</div>
+                  <div><b>{f.enEskiGun}</b><span>gündür satıyor</span></div>
+                </div>
+                <div className="yap"><b>Ne yap:</b> {f.tipEn || 'T-Shirt'}{f.stilEn ? `, ${f.stilEn.toLowerCase()}` : ''}{f.vesileEn ? `, ${f.vesileEn} için` : ''}. Kendi özgün tasarımınla.</div>
+                {f.magazaListesi.length > 0 && (
+                  <ul className="rakip" aria-label="Rakip mağazalar">
+                    {f.magazaListesi.map(m => (
+                      <li key={m.ad + m.alan}>
+                        {m.link ? <a href={m.link} target="_blank" rel="noopener noreferrer">{m.alan || m.ad} ↗</a> : <b>{m.alan || m.ad}</b>}
+                        <span>{m.reklam} reklam, {m.gun} gün</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <a className="sm" style={{ fontWeight: 600 }} href={`/pod?tema=${encodeURIComponent(f.anahtar)}${tip ? `&tip=${tip}` : ''}`}>Bu nişteki reklamları gör</a>
+              </div>
+            </article>
+          );
+        })}
+      </div>
 
-      <details className="pn">
-        <summary style={{ cursor: 'pointer' }}>Tüm temalar ve detaylı tablolar</summary>
-        <h3>🎯 Kime + ilgi alanı</h3>
+      {kalabalik.length > 0 && <p className="uyari" style={{ marginTop: 18 }}>Uzak dur, 10'dan fazla mağaza var: {kalabalik.map(k => k.ad).join(', ')}</p>}
+
+      <details className="pn" style={{ marginTop: 18 }}>
+        <summary>Tüm temalar ve tablolar</summary>
+        <h2>Kime ve ilgi alanı</h2>
         <Tablo satirlar={veri.kombolar} tip={tip} />
         {katlar.map(k => (
           <div key={k}>
-            <h3>{KATEGORI_AD[k]}</h3>
+            <h2>{KATEGORI_AD[k]}</h2>
             <Tablo satirlar={veri.temalar.filter(t => t.kat === k)} tip={tip} limit={10} />
           </div>
         ))}
       </details>
 
       <form action={podTara} className="satir"><button className="ghost">POD'u şimdi tara</button></form>
-      <p className="sm mu">🟢 Şimdi gir: 2+ mağaza son 7 günde yeni reklam açıyor. 🔵 Kanıtlı: 30+ gündür 2+ mağazada yayında, henüz kalabalık değil. Genel temalar (anne, espri, isimli) niş olmadığı için listede yok; onlar tasarım stili olarak "Ne yap" satırında.</p>
+      <p className="not">Şimdi gir: 2 veya daha fazla mağaza son 7 günde yeni reklam açıyor. Kanıtlı: 30 günden uzun süredir birden fazla mağazada yayında, henüz kalabalık değil. Reklamlar tema kanıtıdır; tasarım, söz ve fotoğraf kopyalanmaz.</p>
     </>
   );
 }

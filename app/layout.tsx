@@ -1,16 +1,22 @@
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
+import { Barlow, Barlow_Condensed } from 'next/font/google';
+
+const barlow = Barlow({ subsets: ['latin', 'latin-ext'], weight: ['400', '500', '600'], variable: '--font-barlow', display: 'swap' });
+const barlowC = Barlow_Condensed({ subsets: ['latin', 'latin-ext'], weight: ['600', '700'], variable: '--font-barlow-c', display: 'swap' });
 
 export const metadata: Metadata = { title: 'Vuruş Radarı', description: 'Yeni kazanmaya başlayan Shopify ürünleri' };
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#0f1412' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#14305E' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="tr">
+    <html lang="tr" className={`${barlow.variable} ${barlowC.variable}`}>
       <body>
         <header className="ust">
-          <a href="/" className="logo">🚂 Vuruş Radarı</a>
-          <nav><a href="/">Radar</a><a href="/pod">👕 POD</a><a href="/ayarlar">Ayarlar</a></nav>
+          <div className="ust-ic">
+            <a href="/" className="logo"><span className="plk">VR</span><span className="uzun">Vuruş Radarı</span></a>
+            <nav><a href="/">Radar</a><a href="/pod">POD</a><a href="/ayarlar">Ayarlar</a></nav>
+          </div>
         </header>
         <main>{children}</main>
       </body>

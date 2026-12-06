@@ -28,7 +28,7 @@ export function Cizgi({ degerler, w = 120, h = 32 }: { degerler: number[]; w?: n
   if (degerler.length < 2) return <span className="sm mu">Geçmiş birikiyor</span>;
   const max = Math.max(...degerler, 1), min = Math.min(...degerler, 0);
   const pts = degerler.map((v, i) => `${(i / (degerler.length - 1)) * w},${h - ((v - min) / (max - min || 1)) * (h - 4) - 2}`).join(' ');
-  return <svg width={w} height={h} aria-label="Reklam sayısı geçmişi"><polyline points={pts} fill="none" stroke="#5ad1c8" strokeWidth="2" /></svg>;
+  return <svg width={w} height={h} aria-label="Reklam sayısı geçmişi"><polyline points={pts} fill="none" stroke="#1F5FBF" strokeWidth="2" /></svg>;
 }
 
 export const kutuphaneAra = (ulke: string, q: string) =>

@@ -168,6 +168,7 @@ export type TemaSatiri = {
   enEskiGun: number; durum: 'yukseliyor' | 'kanitli' | 'yeni' | 'izleniyor'; puan: number; magazalar: string[];
   firsat: number; karar: 'simdi' | 'kanitli' | 'kalabalik' | 'izle';
   tipEn: string | null; stilEn: string | null; vesileEn: string | null; ornekGorsel: string | null;
+  gorseller: string[];
   magazaListesi: { ad: string; alan: string | null; reklam: number; gun: number; link: string | null }[];
 };
 
@@ -237,6 +238,11 @@ export async function temaIstatistikleri(ulke: string, tip: string | null): Prom
         vesileEn: enCok(tumT.filter(t => t.startsWith('vesile:')).map(t => t.slice(7))),
         ornekGorsel: liste.find(r => r.gorsel_url)?.gorsel_url || null,
         magazaListesi: magazaSirala(liste, gun),
+        gorseller: (() => {
+          const g: string[] = []; const m = new Set<string>();
+          for (const r of liste) { const k = r.alan_adi || r.page_name; if (r.gorsel_url && !m.has(k)) { m.add(k); g.push(r.gorsel_url); } if (g.length >= 3) break; }
+          return g;
+        })(),
       });
     }
     return out.sort((a, b) => b.puan - a.puan);

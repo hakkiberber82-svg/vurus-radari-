@@ -1,11 +1,15 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
-import { ASAMA, Cizgi, PuanCubugu, para, sayiYaz, tarih } from '@/components/Ufak';
+import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
 import { favoriDegistir } from './actions';
 
 export const dynamic = 'force-dynamic';
 
 const SIRA = ['peron', 'isiniyor', 'izleniyor', 'kalkti', 'bitti'];
+const ASAMA_AD: Record<string, string> = { peron: 'Peronda', isiniyor: 'Isınıyor', izleniyor: 'İzleniyor', kalkti: 'Kalktı', bitti: 'Test bitti' };
+const HIZ: Record<string, string> = { hizlaniyor: '🚀 Satış hızlanıyor', sabit: 'Satış sabit', yavasliyor: '📉 Yavaşlıyor' };
+const gunOnce = (s?: string | null) => (s ? Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 86_400_000)) : null);
+const bg = (u?: string | null) => (u ? { backgroundImage: `url("${u.replace(/"/g, '%22')}")` } : undefined);
 
 export default async function Radar({ searchParams }: { searchParams: Promise<{ ulke?: string; asama?: string; kural?: string }> }) {
   const sp = await searchParams;
@@ -26,6 +30,8 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     .filter((u: any) => asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : u.asama === asama)
     .sort((a: any, b: any) => SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
     .slice(0, 120);
+  const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama))
+    .sort((a: any, b: any) => SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan).slice(0, 6);
 
   const anahtarlar = goster.map((u: any) => u.anahtar);
   const { data: gecmis } = anahtarlar.length
@@ -37,63 +43,106 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const { data: son } = await d.from('taramalar').select('*').eq('ulke', ulke).eq('platform', 'meta').order('basladi', { ascending: false }).limit(1);
   const t = son?.[0];
   const link = (a: string) => `/?ulke=${ulke}&asama=${a}${kuralDisiGoster ? '&kural=1' : ''}`;
+  const saat = t ? new Date(t.basladi).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null;
+
+  const filtreler: [string, string, number][] = [
+    ['aktif', 'Peron ve ısınan', (sayac.peron || 0) + (sayac.isiniyor || 0)],
+    ['peron', 'Peronda', sayac.peron || 0],
+    ['isiniyor', 'Isınıyor', sayac.isiniyor || 0],
+    ['izleniyor', 'İzlenen', sayac.izleniyor || 0],
+    ['kalkti', 'Kalktı', sayac.kalkti || 0],
+    ['favori', '★ Favoriler', urunler.filter((u: any) => u.favori).length],
+  ];
 
   return (
     <>
-      <h1>{ULKELER[ulke]?.ad || ulke} · kazanmaya başlayan Shopify ürünleri</h1>
-      <p className="sm mu">
-        Son tarama: {t ? `${tarih(t.basladi)} · ${t.durum}${t.ozet ? ` · ${t.ozet.reklam} reklam, ${t.ozet.shopify_reklam} Shopify` : ''}` : 'henüz yok'}
-        {ulkeler.length > 1 && <> · Ülke: {ulkeler.map(u => <a key={u.kod} href={`/?ulke=${u.kod}`} style={{ marginLeft: 6 }}>{u.kod}</a>)}</>}
-      </p>
-      <div className="ozet">
-        <a href={link('peron')} className={asama === 'peron' ? 'on' : ''}><b>{sayac.peron || 0}</b>🟢 Peronda</a>
-        <a href={link('isiniyor')} className={asama === 'isiniyor' ? 'on' : ''}><b>{sayac.isiniyor || 0}</b>🟡 Isınıyor</a>
-        <a href={link('kalkti')} className={asama === 'kalkti' ? 'on' : ''}><b>{sayac.kalkti || 0}</b>🔴 Kalktı</a>
-        <a href={link('favori')} className={asama === 'favori' ? 'on' : ''}><b>{urunler.filter((u: any) => u.favori).length}</b>⭐ Favoriler</a>
+      <div className="baslik">
+        <div>
+          <h1>{ULKELER[ulke]?.ad || ulke}: kazanmaya başlayan ürünler</h1>
+          <p>Küçük Shopify mağazalarının yeni ölçeklediği ürünler. Tren kalkmadan, yani pazar doymadan önce yakala.</p>
+        </div>
+        {ulkeler.length > 1 && (
+          <div className="ulke" aria-label="Ülke">
+            {ulkeler.map(u => <a key={u.kod} href={`/?ulke=${u.kod}`} className={u.kod === ulke ? 'on' : ''}>{u.kod}</a>)}
+          </div>
+        )}
       </div>
-      <p className="sm">
-        <a href={link('aktif')}>Peron + ısınan</a> · <a href={link('izleniyor')}>İzlenen ({sayac.izleniyor || 0})</a> · <a href={link('bitti')}>Testi bitenler ({sayac.bitti || 0})</a> ·{' '}
-        <a href={`/?ulke=${ulke}&asama=${asama}${kuralDisiGoster ? '' : '&kural=1'}`}>{kuralDisiGoster ? 'Kural dışıları gizle' : 'Kural dışıları da göster'}</a>
-      </p>
-      {!goster.length && <div className="pn mu">Bu filtrede ürün yok. İlk taramadan sonra burası dolar; ısınan ürünler 4. gününde perona geçer.</div>}
+
+      <section className="tablo" aria-label="Peronda bekleyen ürünler">
+        <div className="tablo-bas">
+          <h2>Kalkışa hazır</h2>
+          <span className="saat">{saat ? `Son tarama ${saat}` : 'Henüz tarama yok'}{t?.ozet?.reklam ? `, ${sayiYaz(t.ozet.reklam)} reklam okundu` : ''}</span>
+        </div>
+        {tablo.length ? (
+          <>
+            <div className="satir-t bas-s" aria-hidden="true">
+              <span>Mağaza</span><span /><span>Ürün</span><span className="gizle">Reklam</span><span className="gizle">Fiyat</span><span>Durum</span>
+            </div>
+            {tablo.map((u: any) => (
+              <a key={u.anahtar} className="satir-t" href={`/urun/${encodeURIComponent(u.anahtar)}`}>
+                <span className="gleis" title="Bu ürünü reklamla satan Shopify mağazası sayısı">{u.magaza_sayisi}</span>
+                <span className="kucuk-g" style={bg(u.gorsel_url)} />
+                <span className="ad">{u.ad}<small>İlk reklam {gunOnce(u.ilk_reklam) ?? '–'} gün önce, {(u.magazalar || []).slice(0, 2).join(', ')}</small></span>
+                <span className="deger gizle">{u.aktif_reklam}<small>{u.son7 ? `+${u.son7} bu hafta` : 'aktif'}</small></span>
+                <span className="deger gizle">{para(u.fiyat)}<small>rakip fiyatı</small></span>
+                <span className={`durum-t ${u.asama}`}>{u.asama === 'peron' ? 'Şimdi bin' : 'Isınıyor'}</span>
+              </a>
+            ))}
+          </>
+        ) : <p className="tablo-bos">Şu an peronda tren yok. Isınan ürünler 4. günlerinde buraya gelir.</p>}
+      </section>
+
+      <nav className="filtre" aria-label="Aşama filtresi">
+        {filtreler.map(([k, ad, n]) => <a key={k} href={link(k)} className={asama === k ? 'on' : ''}>{ad} <b>{n}</b></a>)}
+        <span className="ayir" />
+        <a href={`/?ulke=${ulke}&asama=${asama}${kuralDisiGoster ? '' : '&kural=1'}`}>{kuralDisiGoster ? 'Kural dışıları gizle' : 'Kural dışıları göster'}</a>
+      </nav>
+
+      {!goster.length && <div className="pn mu">Bu filtrede ürün yok. Her sabahki taramayla liste dolar.</div>}
       <div className="liste">
         {goster.map((u: any) => {
-          const [ad, cls] = ASAMA[u.asama] || ['?', ''];
+          const gun = gunOnce(u.ilk_reklam);
           return (
             <article className="kart" key={u.anahtar}>
-              <div className="bas">
-                {u.gorsel_url ? <img src={u.gorsel_url} alt="" loading="lazy" /> : <div style={{ width: 72, height: 72, borderRadius: 10, background: 'var(--pn2)' }} />}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <span className={`tag ${cls}`}>{ad}</span>{u.kural_disi && <span className="tag t-bad">Kural dışı: {u.kural_disi}</span>}{u.satis_hizi && u.satis_hizi !== 'bilinmiyor' ? <span className={`tag ${u.satis_hizi === 'hizlaniyor' ? 't-ok' : u.satis_hizi === 'yavasliyor' ? 't-bad' : ''}`}>{u.satis_hizi === 'hizlaniyor' ? '🚀 Satış hızlanıyor' : u.satis_hizi === 'yavasliyor' ? '📉 Yavaşlıyor' : '➖ Sabit'}</span> : null}
-                  <h3><a href={`/urun/${encodeURIComponent(u.anahtar)}`} style={{ color: 'var(--tx)' }}>{u.ad}</a></h3>
+              <a className="kart-g" href={`/urun/${encodeURIComponent(u.anahtar)}`} style={bg(u.gorsel_url)} aria-label={u.ad}>
+                {!u.gorsel_url && <span className="yok">Görsel yok</span>}
+                <span className={`asama ${u.asama}`}>{ASAMA_AD[u.asama] || u.asama}</span>
+                <span className="puan-p" title="Vuruş puanı (0–100)">{u.puan}</span>
+                {u.satis_hizi && HIZ[u.satis_hizi] && <span className="hiz">{HIZ[u.satis_hizi]}</span>}
+              </a>
+              <div className="kart-ic">
+                <h3><a href={`/urun/${encodeURIComponent(u.anahtar)}`}>{u.ad}</a></h3>
+                {u.kural_disi && <span className="tag t-bad" style={{ alignSelf: 'flex-start' }}>Kural dışı: {u.kural_disi}</span>}
+                <div className="fiyat">{para(u.fiyat)}{u.eski_fiyat ? <s>{para(u.eski_fiyat)}</s> : null}</div>
+                <div className="olcu">
+                  <div><b>{u.magaza_sayisi}</b><span>mağaza</span></div>
+                  <div><b>{u.aktif_reklam}</b><span>reklam</span>{u.son7 ? <div className="art">+{u.son7} bu hafta</div> : null}</div>
+                  <div><b>{gun ?? '–'}</b><span>gündür yayında</span></div>
                 </div>
-                <div style={{ textAlign: 'right' }}><div className="puan">{u.puan}</div><div className="sm mu">puan</div></div>
-              </div>
-              <PuanCubugu d={u.puan_detay} />
-              <dl className="dl">
-                <dt>Mağaza</dt><dd>{u.magaza_sayisi} · {(u.magazalar || []).join(', ')}</dd>
-                <dt>Aktif reklam</dt><dd>{u.aktif_reklam}{u.platformlar?.tiktok ? ` (Meta ${u.platformlar.meta || 0} · TikTok ${u.platformlar.tiktok})` : ''} (son 7 gün: {u.son7}){u.reklam_artis != null && u.reklam_artis !== 0 ? ` · ${u.reklam_artis > 0 ? '+' : ''}${u.reklam_artis} dünden` : ''}</dd>
-                <dt>İlk reklam</dt><dd>{tarih(u.ilk_reklam)}{u.eklendi ? ` · mağazaya eklendi ${tarih(u.eklendi)}` : ''}</dd>
-                <dt>Rakip fiyatı</dt><dd>{para(u.fiyat)}{u.eski_fiyat ? <span className="mu"> (üstü çizili {para(u.eski_fiyat)})</span> : null}</dd>
-                {u.tt_begeni != null && <><dt>TikTok</dt><dd>❤️ {sayiYaz(u.tt_begeni)} beğeni{u.tt_ctr != null ? ` · CTR skoru ${Number(u.tt_ctr).toFixed(2)}` : ''} (en iyi reklamlar listesinde)</dd></>}
-                {u.yorum != null && <><dt>Yorum</dt><dd>{u.yorum}{u.yorum_artis7 != null ? ` · son 7 gün ${u.yorum_artis7 > 0 ? '+' : ''}${u.yorum_artis7}` : ' · artış yarından itibaren'}</dd></>}
-                <dt>AB erişimi</dt><dd>{sayiYaz(u.toplam_erisim)}{u.erisim_artis_yuzde != null ? ` · ${u.erisim_artis_yuzde > 0 ? '+' : ''}${u.erisim_artis_yuzde}%` : ''}</dd>
-                <dt>Trend</dt><dd><Cizgi degerler={seri.get(u.anahtar) || []} /></dd>
-              </dl>
-              <div className="lnk">
-                <a href={u.ornek_link} target="_blank" rel="noopener noreferrer">Rakip sayfası</a>
-                <a href={`/urun/${encodeURIComponent(u.anahtar)}`}>Reklamlar ve geçmiş</a>
-                <form action={favoriDegistir} style={{ display: 'inline' }}>
-                  <input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="favori" value={u.favori ? '0' : '1'} />
-                  <button className="ghost" style={{ padding: '2px 8px' }}>{u.favori ? '★ Favoride' : '☆ Favori'}</button>
-                </form>
+                <div className="sm mu" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span>
+                    {u.yorum != null ? `${sayiYaz(u.yorum)} yorum${u.yorum_artis7 ? ` (+${u.yorum_artis7})` : ''}` : (u.magazalar || []).slice(0, 2).join(', ')}
+                    {u.platformlar?.tiktok ? `, TikTok ${u.platformlar.tiktok}` : ''}
+                  </span>
+                  <Cizgi degerler={seri.get(u.anahtar) || []} w={90} h={26} />
+                </div>
+                <div className="alt">
+                  <div className="lnk">
+                    {u.ornek_link && <a href={u.ornek_link} target="_blank" rel="noopener noreferrer">Rakip sayfası ↗</a>}
+                    <a href={`/urun/${encodeURIComponent(u.anahtar)}`}>Detay</a>
+                  </div>
+                  <form action={favoriDegistir}>
+                    <input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="favori" value={u.favori ? '0' : '1'} />
+                    <button className={`yildiz${u.favori ? ' on' : ''}`} aria-label={u.favori ? 'Favoriden çıkar' : 'Favoriye ekle'}>{u.favori ? '★' : '☆'}</button>
+                  </form>
+                </div>
               </div>
             </article>
           );
         })}
       </div>
-      <p className="sm mu" style={{ marginTop: 16 }}>
-        Puan: süre (reklam ne kadar süredir açık) + çoğalma (yeni reklam ve kopyalar) + AB erişimi ve artışı + az mağaza. Ürünü kopyalamak serbest; rakibin videosunu, fotoğrafını ve metnini kullanma.
+      <p className="not">
+        Vuruş puanı: reklamın ne kadar süredir açık olduğu, yeni reklam açılıp açılmadığı, AB erişimi ve az mağaza. Ürünü kopyalamak serbest; rakibin videosunu, fotoğrafını ve metnini kullanma.
       </p>
     </>
   );
