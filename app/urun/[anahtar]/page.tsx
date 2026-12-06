@@ -29,6 +29,7 @@ export default async function UrunSayfasi({ params }: { params: Promise<{ anahta
           <dt>Mağazaya eklendi</dt><dd>{tarih(u.eklendi)}</dd>
           <dt>Rakip fiyatı</dt><dd>{para(u.fiyat)} {u.eski_fiyat ? `(üstü çizili ${para(u.eski_fiyat)})` : ''}</dd>
           <dt>AB erişimi</dt><dd>{sayiYaz(u.toplam_erisim)}{u.erisim_artis_yuzde != null ? ` · ${u.erisim_artis_yuzde > 0 ? '+' : ''}${u.erisim_artis_yuzde}% dünden` : ''}</dd>
+          {u.tt_begeni != null && <><dt>TikTok etkileşim</dt><dd>❤️ {sayiYaz(u.tt_begeni)} beğeni{u.tt_ctr != null ? ` · CTR %${(Number(u.tt_ctr) * (Number(u.tt_ctr) < 1 ? 100 : 1)).toFixed(1)}` : ''}</dd></>}
           <dt>Yorum sayısı</dt><dd>{u.yorum ?? 'okunamadı'}{u.yorum_artis7 != null ? ` · son 7 gün ${u.yorum_artis7 > 0 ? '+' : ''}${u.yorum_artis7}` : ''}</dd>
         </dl>
         <div className="lnk" style={{ marginTop: 10 }}>

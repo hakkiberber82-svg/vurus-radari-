@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { taramayiBaslat, tiktokBaslat } from '@/lib/scan';
 import { podBaslat } from '@/lib/pod';
+import { topBaslat } from '@/lib/tiktokTop';
 import { aktifUlkeler } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,6 @@ export async function GET(req: NextRequest) {
   if (tur === 'pod') sonuc.push({ ulke: 'DE', ...(await podBaslat('DE')) });
   else for (const u of aktifUlkeler()) sonuc.push({ ulke: u.kod, ...(tur === 'tiktok' ? await tiktokBaslat(u.kod) : await taramayiBaslat(u.kod)) });
   // POD taraması TikTok sabah işiyle birlikte başlar (Vercel ücretsiz planında cron sayısı sınırlı)
-  if (tur === 'tiktok') sonuc.push({ ulke: 'DE', pod: await podBaslat('DE') });
+  if (tur === 'tiktok') sonuc.push({ ulke: 'DE', pod: await podBaslat('DE'), top: await topBaslat('DE') });
   return NextResponse.json({ sonuc });
 }

@@ -6,6 +6,7 @@ import { db } from '@/lib/db';
 import { OTURUM_CEREZI, oturumDegeri } from '@/lib/oturum';
 import { taramayiBaslat, tiktokBaslat } from '@/lib/scan';
 import { podBaslat } from '@/lib/pod';
+import { topBaslat } from '@/lib/tiktokTop';
 
 export async function girisYap(form: FormData) {
   const sifre = String(form.get('sifre') || '');
@@ -34,6 +35,11 @@ export async function tiktokTara(form: FormData) {
 export async function podTara() {
   const r = await podBaslat('DE');
   redirect('/pod?mesaj=' + encodeURIComponent(r.mesaj));
+}
+
+export async function topTara() {
+  const r = await topBaslat('DE', true);
+  redirect('/tiktok?mesaj=' + encodeURIComponent(r.mesaj));
 }
 
 export async function magazaEkle(form: FormData) {
