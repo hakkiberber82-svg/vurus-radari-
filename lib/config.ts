@@ -6,6 +6,7 @@ export type UlkeAyar = {
   ad: string;
   dil: string;            // reklam dili filtresi (iki harf)
   paraBirimi: string;
+  olcek?: number; // 0-1: mağaza/kelime limitlerini küçültür (DACH komşuları DE ile örtüşür)
   kesifKelimeleri: string[]; // dropshipping mağazalarının sık kullandığı ifadeler
   euErisim: boolean;      // Meta bu ülkede erişim (reach) yayınlıyor mu (AB = evet)
   tiktok?: boolean;       // TikTok reklam kütüphanesi bu ülkeyi kapsıyor mu (AB + CH + GB)
@@ -14,9 +15,9 @@ export type UlkeAyar = {
 export const ULKELER: Record<string, UlkeAyar> = {
   DE: { tiktok: true, kod: 'DE', ad: 'Almanya', dil: 'de', paraBirimi: 'EUR', euErisim: true,
     kesifKelimeleri: ['Befristetes Angebot', 'Versand in 24 Stunden', '50 % Rabatt', 'Nur heute', 'Jetzt bestellen'] },
-  AT: { tiktok: true, kod: 'AT', ad: 'Avusturya', dil: 'de', paraBirimi: 'EUR', euErisim: true,
+  AT: { tiktok: true, olcek: 0.5, kod: 'AT', ad: 'Avusturya', dil: 'de', paraBirimi: 'EUR', euErisim: true,
     kesifKelimeleri: ['Befristetes Angebot', 'Gratis Versand', '50 % Rabatt'] },
-  CH: { tiktok: true, kod: 'CH', ad: 'İsviçre', dil: 'de', paraBirimi: 'CHF', euErisim: false,
+  CH: { tiktok: true, olcek: 0.5, kod: 'CH', ad: 'İsviçre', dil: 'de', paraBirimi: 'CHF', euErisim: false,
     kesifKelimeleri: ['Gratis Versand', '50 % Rabatt', 'Nur heute'] },
   NL: { tiktok: true, kod: 'NL', ad: 'Hollanda', dil: 'nl', paraBirimi: 'EUR', euErisim: true,
     kesifKelimeleri: ['Gratis verzending', '50% korting', 'Alleen vandaag'] },
@@ -82,3 +83,8 @@ export const ESIK = {
   kesifYeniMagazaReklam: 8, // keşifte son 3 günde bu kadar reklam açan Shopify mağazası izlemeye alınır
   maksIzlenenMagaza: 15,
 };
+
+export function limit(ulke: string, n: number): number {
+  const o = ULKELER[ulke]?.olcek ?? 1;
+  return Math.max(1, Math.round(n * o));
+}

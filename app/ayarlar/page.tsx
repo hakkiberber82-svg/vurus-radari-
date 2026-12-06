@@ -25,6 +25,7 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
   return (
     <>
       <h1>Ayarlar · {ulke}</h1>
+      {ulkeler.length > 1 && <p className="sm">{ulke !== 'DE' ? 'Bu ülke Almanya listesini de kullanır (aynı dil). ' : ''}Ülke: {ulkeler.map(u => <a key={u.kod} href={`/ayarlar?ulke=${u.kod}`} style={{ marginLeft: 8, fontWeight: u.kod === ulke ? 700 : 400 }}>{u.kod}</a>)}</p>}
       {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
       {mgHata && <p className="uyari">Veritabanı hatası: {mgHata.message}. Supabase anahtarını ve SQL kurulumunu kontrol et.</p>}
 

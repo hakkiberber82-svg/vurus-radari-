@@ -3,7 +3,7 @@ import { db, bugunStr, hepsiniCek } from './db';
 import { taramaBaslat, veriCek, calistirmaBilgisi } from './apify';
 import { shopifyMi, urunDetayi, sinirli } from './shopify';
 import { normalize, buyukMarkaMi, funnelMi, grupla, puanla, sinyalMi, Reklam, UrunDetay, Onceki } from './score';
-import { BUTCE, ESIK, ULKELER } from './config';
+import { BUTCE, ESIK, ULKELER, limit } from './config';
 import { telegramGonder } from './bildirim';
 import { tiktokCalistir, tiktokNormalize } from './tiktok';
 
@@ -15,20 +15,27 @@ export async function buAyHarcama(): Promise<number> {
   return (data || []).reduce((s: number, r: any) => s + Number(r.maliyet_usd || 0), 0);
 }
 
+// Almanca konuşulan komşu ülkeler (AT, CH) kendi listelerine ek olarak Almanya'nın mağaza/kelime listesini de kullanır.
+export function listeUlkeleri(ulke: string): string[] {
+  return ulke !== 'DE' && ULKELER[ulke]?.dil === 'de' ? [ulke, 'DE'] : [ulke];
+}
+
 export async function taramayiBaslat(ulke: string): Promise<{ ok: boolean; mesaj: string }> {
   const ayar = ULKELER[ulke];
   if (!ayar) return { ok: false, mesaj: `Bilinmeyen ülke: ${ulke}` };
   const url = uygulamaUrl();
   if (!url) return { ok: false, mesaj: 'APP_URL ortam değişkeni eksik (örn. https://vurus-radari.vercel.app).' };
   const harcama = await buAyHarcama();
-  const tahmin = BUTCE.calistirmaUsd + (BUTCE.maksMagaza * BUTCE.magazaBasinaReklam + BUTCE.maksKelime * BUTCE.kelimeBasinaReklam) * BUTCE.reklamBasinaUsd;
+  const maksMagaza = limit(ulke, BUTCE.maksMagaza), maksKelime = limit(ulke, BUTCE.maksKelime);
+  const tahmin = BUTCE.calistirmaUsd + (maksMagaza * BUTCE.magazaBasinaReklam + maksKelime * BUTCE.kelimeBasinaReklam) * BUTCE.reklamBasinaUsd;
   if (harcama + tahmin > BUTCE.aylikLimitUsd) return { ok: false, mesaj: `Aylık bütçe doldu (${harcama.toFixed(2)} $ / ${BUTCE.aylikLimitUsd} $). Tarama yapılmadı.` };
 
   const d = db();
-  const { data: mg } = await d.from('magazalar').select('page_id').eq('ulke', ulke).eq('aktif', true).order('eklendi', { ascending: false }).limit(BUTCE.maksMagaza);
-  const { data: kl } = await d.from('kelimeler').select('kelime').eq('ulke', ulke).eq('aktif', true).limit(BUTCE.maksKelime);
-  const sayfaIdleri = (mg || []).map((m: any) => m.page_id);
-  const kelimeler = (kl || []).map((k: any) => k.kelime);
+  const lu = listeUlkeleri(ulke);
+  const { data: mg } = await d.from('magazalar').select('page_id').in('ulke', lu).eq('aktif', true).order('eklendi', { ascending: false }).limit(maksMagaza);
+  const { data: kl } = await d.from('kelimeler').select('kelime').in('ulke', lu).eq('aktif', true).limit(maksKelime);
+  const sayfaIdleri = [...new Set<string>((mg || []).map((m: any) => String(m.page_id)))];
+  const kelimeler = [...new Set<string>((kl || []).map((k: any) => String(k.kelime)))];
   if (!sayfaIdleri.length && !kelimeler.length) return { ok: false, mesaj: 'İzlenecek mağaza veya kelime yok. Ayarlar sayfasından ekle.' };
 
   const { data: t, error } = await d.from('taramalar').insert({ ulke, durum: 'basladi' }).select('id').single();
@@ -239,11 +246,12 @@ export async function tiktokBaslat(ulke: string): Promise<{ ok: boolean; mesaj: 
   const url = uygulamaUrl();
   if (!url) return { ok: false, mesaj: 'APP_URL ortam değişkeni eksik.' };
   const harcama = await buAyHarcama();
-  const tahmin = BUTCE.tiktokMaksKelime * BUTCE.tiktokSayfa * 12 * BUTCE.tiktokReklamUsd;
+  const tkMaks = limit(ulke, BUTCE.tiktokMaksKelime);
+  const tahmin = tkMaks * BUTCE.tiktokSayfa * 12 * BUTCE.tiktokReklamUsd;
   if (harcama + tahmin > BUTCE.aylikLimitUsd) return { ok: false, mesaj: `Aylık bütçe doldu (${harcama.toFixed(2)} $). TikTok taraması yapılmadı.` };
   const d = db();
-  const { data: kl } = await d.from('kelimeler').select('kelime').eq('ulke', ulke).eq('aktif', true).order('tur', { ascending: false }).limit(BUTCE.tiktokMaksKelime);
-  const kelimeler = (kl || []).map((k: any) => k.kelime);
+  const { data: kl } = await d.from('kelimeler').select('kelime').in('ulke', listeUlkeleri(ulke)).eq('aktif', true).order('tur', { ascending: false }).limit(tkMaks);
+  const kelimeler = [...new Set<string>((kl || []).map((k: any) => String(k.kelime)))];
   if (!kelimeler.length) return { ok: false, mesaj: 'TikTok için kelime yok.' };
   // Ücretsiz Apify planı aynı anda en fazla 5 çalıştırmaya izin veriyor:
   // kelimeleri sıraya koy, birer birer çalıştır (biri bitince webhook sıradakini başlatır).
@@ -257,26 +265,27 @@ export async function tiktokBaslat(ulke: string): Promise<{ ok: boolean; mesaj: 
 }
 
 // Sıradaki TikTok kelimesini başlatır. Aynı anda sadece 1 TikTok çalıştırması olur.
-export async function siradakiTiktok(ulke: string): Promise<string> {
+export async function siradakiTiktok(_ulke?: string): Promise<string> {
+  // Tüm ülkeler için tek sıra: aynı anda sadece 1 TikTok çalıştırması (Apify limiti 5)
   const d = db();
   const url = uygulamaUrl();
-  const { data: calisan } = await d.from('taramalar').select('id').eq('ulke', ulke).eq('platform', 'tiktok').eq('durum', 'basladi').limit(1);
+  const { data: calisan } = await d.from('taramalar').select('id').eq('platform', 'tiktok').eq('durum', 'basladi').limit(1);
   if (calisan?.length) return '';
-  const { data: s } = await d.from('taramalar').select('id,ozet').eq('ulke', ulke).eq('platform', 'tiktok').eq('durum', 'sirada').order('id').limit(1);
+  const { data: s } = await d.from('taramalar').select('id,ulke,ozet').eq('platform', 'tiktok').eq('durum', 'sirada').order('id').limit(1);
   const t = s?.[0];
   if (!t) return '';
+  const ulke = t.ulke;
   const kelime = String(t.ozet?.kelime || '');
   const webhook = `${url}/api/apify-webhook?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&tarama=${t.id}&ulke=${ulke}&tur=tiktok`;
   try {
     const { runId } = await tiktokCalistir(kelime, ulke, BUTCE.tiktokSayfa, webhook);
     await d.from('taramalar').update({ durum: 'basladi', apify_run_id: runId, basladi: new Date().toISOString() }).eq('id', t.id);
-    return `„${kelime}” başladı.`;
+    return `„${kelime}” (${ulke}) başladı.`;
   } catch (e: any) {
     const m = String(e?.message || e);
-    // Eşzamanlı limit: sırada bırak, bir sonraki webhook (Meta ya da TikTok) tekrar dener
     if (/concurrent|402/.test(m)) return 'Apify şu an meşgul, biraz sonra devam edecek.';
     await d.from('taramalar').update({ durum: 'hata', hata: m.slice(0, 500), bitti: new Date().toISOString() }).eq('id', t.id);
-    return siradakiTiktok(ulke);
+    return siradakiTiktok();
   }
 }
 
