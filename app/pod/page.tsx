@@ -53,7 +53,7 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
               <tr key={r.ad_archive_id}>
                 <td>{r.gorsel_url ? <img src={r.gorsel_url} alt="" width={56} height={56} style={{ objectFit: 'cover', borderRadius: 6 }} /> : null}</td>
                 <td className="sm">{tarih(r.start_date)}</td>
-                <td className="sm">{r.page_name}{r.alan_adi ? <div className="mu">{r.alan_adi}</div> : null}</td>
+                <td className="sm">{r.page_name}{r.alan_adi ? <div>{r.link_url ? <a href={String(r.link_url).split('?')[0]} target="_blank" rel="noopener noreferrer">{r.alan_adi} ↗</a> : <span className="mu">{r.alan_adi}</span>}</div> : null}</td>
                 <td className="sm">{r.urun_tipi}</td>
                 <td className="sm">{String(r.metin || r.baslik || '').slice(0, 160)}</td>
                 <td className="sm"><a href={`https://www.facebook.com/ads/library/?id=${r.ad_archive_id}`} target="_blank" rel="noopener noreferrer">Gör</a></td>
@@ -90,6 +90,19 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
             <div className="sm">
               <b>Ne yap:</b> {f.tipEn || 'T-Shirt'}{f.stilEn ? ` · ${f.stilEn.toLowerCase()}` : ''}{f.vesileEn ? ` · ${f.vesileEn} için` : ''} — kendi özgün tasarımınla.
             </div>
+            {f.magazaListesi.length > 0 && (
+              <ol className="sm" style={{ margin: '8px 0 4px', paddingLeft: 18 }}>
+                {f.magazaListesi.map(m => (
+                  <li key={m.ad + m.alan} style={{ marginBottom: 3 }}>
+                    {m.link
+                      ? <a href={m.link} target="_blank" rel="noopener noreferrer">{m.alan || m.ad}</a>
+                      : <span>{m.alan || m.ad}</span>}
+                    <span className="mu"> · {m.reklam} reklam · {m.gun} gün</span>
+                    {m.link && /\/products\//.test(m.link) ? <span className="mu"> · ürün sayfası</span> : null}
+                  </li>
+                ))}
+              </ol>
+            )}
             <div className="sm" style={{ marginTop: 4 }}><a href={`/pod?tema=${encodeURIComponent(f.anahtar)}${tip ? `&tip=${tip}` : ''}`}>Rakip reklamları gör →</a></div>
           </div>
         </div>

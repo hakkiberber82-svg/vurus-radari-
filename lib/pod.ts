@@ -168,11 +168,31 @@ export type TemaSatiri = {
   enEskiGun: number; durum: 'yukseliyor' | 'kanitli' | 'yeni' | 'izleniyor'; puan: number; magazalar: string[];
   firsat: number; karar: 'simdi' | 'kanitli' | 'kalabalik' | 'izle';
   tipEn: string | null; stilEn: string | null; vesileEn: string | null; ornekGorsel: string | null;
+  magazaListesi: { ad: string; alan: string | null; reklam: number; gun: number; link: string | null }[];
 };
 
 export const KARAR_AD: Record<TemaSatiri['karar'], string> = {
   simdi: '🟢 Şimdi gir', kanitli: '🔵 Kanıtlı, gir', kalabalik: '🔴 Kalabalık', izle: '⚪ İzle',
 };
+
+// Rakip mağazalar: en çok reklam veren ve en uzun süredir yayında olan önce; ürün sayfası linkiyle.
+const temizLink = (u?: string | null): string | null => {
+  if (!u || !/^https?:\/\//.test(u)) return null;
+  try { const x = new URL(u); x.search = ''; x.hash = ''; return x.toString(); } catch { return null; }
+};
+function magazaSirala(liste: any[], gun: (s?: string | null) => number) {
+  const m = new Map<string, { ad: string; alan: string | null; reklam: number; gun: number; link: string | null }>();
+  for (const r of liste) {
+    const k = r.alan_adi || r.page_name;
+    const e = m.get(k) || { ad: r.page_name, alan: r.alan_adi || null, reklam: 0, gun: 0, link: null };
+    e.reklam++;
+    e.gun = Math.max(e.gun, gun(r.start_date));
+    const l = temizLink(r.link_url);
+    if (l && (!e.link || (/\/products\//.test(l) && !/\/products\//.test(e.link)))) e.link = l;
+    m.set(k, e);
+  }
+  return [...m.values()].sort((a, b) => b.reklam - a.reklam || b.gun - a.gun).slice(0, 6);
+}
 
 const enCok = (xs: (string | null | undefined)[]): string | null => {
   const m = new Map<string, number>();
@@ -183,7 +203,7 @@ const enCok = (xs: (string | null | undefined)[]): string | null => {
 };
 
 export async function temaIstatistikleri(ulke: string, tip: string | null): Promise<{ temalar: TemaSatiri[]; kombolar: TemaSatiri[]; firsatlar: TemaSatiri[]; toplam: number; sonTarih: string | null }> {
-  let q = db().from('pod_reklamlar').select('ad_archive_id,page_name,alan_adi,start_date,ilk_goruldu,son_goruldu,aktif,temalar,urun_tipi,gorsel_url').eq('ulke', ulke).eq('aktif', true);
+  let q = db().from('pod_reklamlar').select('ad_archive_id,page_name,alan_adi,start_date,ilk_goruldu,son_goruldu,aktif,temalar,urun_tipi,gorsel_url,link_url').eq('ulke', ulke).eq('aktif', true);
   if (tip) q = q.eq('urun_tipi', tip);
   const rs: any[] = await hepsiniCek((a, b) => q.range(a, b), 5000);
   const bugun = Date.now();
@@ -216,6 +236,7 @@ export async function temaIstatistikleri(ulke: string, tip: string | null): Prom
         stilEn: enCok(tumT.filter(t => t.startsWith('stil:')).map(t => t.slice(5))),
         vesileEn: enCok(tumT.filter(t => t.startsWith('vesile:')).map(t => t.slice(7))),
         ornekGorsel: liste.find(r => r.gorsel_url)?.gorsel_url || null,
+        magazaListesi: magazaSirala(liste, gun),
       });
     }
     return out.sort((a, b) => b.puan - a.puan);
