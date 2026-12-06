@@ -28,6 +28,54 @@ async function claude(sistem: string, istek: string, maksToken = 2500): Promise<
   return (j.content || []).map((c: any) => c.text || '').join('');
 }
 
+// Yapılandırılmış çıktı: Claude'u bir "araç" çağırmaya zorlar; API geçerli JSON nesnesi döndürür
+// (metindeki tırnak/ölçü işaretleri JSON'u bozamaz).
+async function claudeJson<T>(sistem: string, istek: string, sema: object, maksToken = 4000): Promise<T> {
+  const k = process.env.ANTHROPIC_API_KEY;
+  if (!k) throw new Error('ANTHROPIC_API_KEY eksik.');
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: CLAUDE_MODEL(), max_tokens: maksToken, system: sistem, messages: [{ role: 'user', content: istek }],
+      tools: [{ name: 'cikti', description: 'Sonucu bu araçla döndür.', input_schema: sema }],
+      tool_choice: { type: 'tool', name: 'cikti' },
+    }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!r.ok) throw new Error(`Claude API ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  const j = await r.json();
+  const arac = (j.content || []).find((c: any) => c.type === 'tool_use');
+  if (arac?.input) return arac.input as T;
+  return jsonAl<T>((j.content || []).map((c: any) => c.text || '').join(''));
+}
+
+const S = { type: 'string' } as const;
+const SA = { type: 'array', items: { type: 'string' } } as const;
+const URUN_SEMA = {
+  type: 'object',
+  properties: {
+    baslik: S, alt_baslik: S, maddeler: SA, problem: S, cozum: S,
+    ozellikler: { type: 'array', items: { type: 'object', properties: { ikon: S, baslik: S, metin: S }, required: ['ikon', 'baslik', 'metin'] } },
+    adimlar: SA,
+    karsilastirma: { type: 'array', items: { type: 'object', properties: { ozellik: S, biz: S, klasik: S }, required: ['ozellik', 'biz', 'klasik'] } },
+    sss: { type: 'array', items: { type: 'object', properties: { soru: S, cevap: S }, required: ['soru', 'cevap'] } },
+    kutu_icerigi: SA, etiketler: SA, seo_baslik: S, seo_aciklama: S, urun_tipi: S, koleksiyon: S,
+    onerilen_fiyat: { type: 'number' }, reklam_kancalari: SA, gorsel_sahneleri: SA,
+  },
+  required: ['baslik', 'alt_baslik', 'maddeler', 'problem', 'cozum', 'ozellikler', 'adimlar', 'karsilastirma', 'sss', 'kutu_icerigi', 'etiketler', 'seo_baslik', 'seo_aciklama', 'urun_tipi', 'koleksiyon', 'reklam_kancalari', 'gorsel_sahneleri'],
+};
+const POD_SEMA = {
+  type: 'object',
+  properties: {
+    fikirler: {
+      type: 'array',
+      items: { type: 'object', properties: { ad: S, slogan: S, ceviri: S, konsept: S, stil: S, renkler: S, urun: S, gorsel_istemi: S }, required: ['ad', 'slogan', 'ceviri', 'konsept', 'stil', 'renkler', 'urun', 'gorsel_istemi'] },
+    },
+  },
+  required: ['fikirler'],
+};
+
 function jsonAl<T>(metin: string): T {
   const m = metin.match(/```(?:json)?\s*([\s\S]*?)```/) || metin.match(/(\{[\s\S]*\})/);
   return JSON.parse((m ? m[1] : metin).trim());
@@ -110,7 +158,7 @@ JSON:
  "reklam_kancalari":["TikTok/Reels için 5 Almanca ilk-3-saniye kancası"],
  "gorsel_sahneleri":["3 İngilizce sahne: 1) clean white studio packshot with soft shadow, 2) lifestyle scene in a modern German home showing the product in use, 3) close-up detail highlighting the main benefit"]}
 Özellikler 4-6, karşılaştırma 4-5 satır, SSS 4-5 soru.`;
-  const m = jsonAl<UrunMetni>(await claude(sistem, istek, 4000));
+  const m = await claudeJson<UrunMetni>(sistem, istek.replace(/\n\nJSON:\n/, '\n\nSonucu cikti aracıyla, şu alanlarla döndür:\n'), URUN_SEMA, 5000);
   m.aciklama_html = sayfaHtml(m, []);
   return m;
 }
@@ -131,8 +179,8 @@ ${o.ornekler.slice(0, 8).map((x, i) => `${i + 1}. ${x.slice(0, 200)}`).join('\n'
 
 6 farklı tasarım fikri üret. JSON dizisi:
 [{"ad":"kısa Türkçe fikir adı","slogan":"Almanca slogan","ceviri":"sloganın Türkçesi","konsept":"Türkçe 1-2 cümle: neden bu kitleye tutar","stil":"tipografi/illüstrasyon stili (Türkçe)","renkler":"baskı renkleri ve önerilen kumaş rengi","urun":"T-Shirt/Hoodie/Tasse","gorsel_istemi":"İngilizce, baskıya hazır tasarım için görsel üretim istemi: centered print design, transparent or plain background, no mockup, exact German text in quotes, flat vector style"}]`;
-  const j = jsonAl<PodFikir[] | { fikirler: PodFikir[] }>(await claude(sistem, istek, 3000));
-  return Array.isArray(j) ? j : j.fikirler;
+  const j = await claudeJson<{ fikirler: PodFikir[] }>(sistem, istek, POD_SEMA, 4000);
+  return Array.isArray(j) ? (j as any) : j.fikirler;
 }
 
 // ---------- Görseller ----------
