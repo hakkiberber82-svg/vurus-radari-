@@ -10,7 +10,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <header className="ust">
           <a href="/" className="logo">🚂 Vuruş Radarı</a>
-          <nav><a href="/">Radar</a><a href="/pod">👕 POD</a><a href="/tiktok">❤️ TikTok</a><a href="/ayarlar">Ayarlar</a></nav>
+          <nav><a href="/">Radar</a><a href="/pod">👕 POD</a><a href="/ayarlar">Ayarlar</a></nav>
         </header>
         <main>{children}</main>
       </body>

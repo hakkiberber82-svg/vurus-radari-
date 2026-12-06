@@ -26,7 +26,9 @@ export function bugunTopGunuMu(): boolean {
 }
 
 export async function topBaslat(ulke = 'DE', zorla = false): Promise<{ ok: boolean; mesaj: string }> {
-  if (process.env.TIKTOK_TOP_KAPALI === '1') return { ok: false, mesaj: 'TikTok etkileşim taraması kapalı.' };
+  // Almanya'da Creative Center listesi büyük markalar ve alakasız reklamlarla dolu çıktı (Aralık 2026);
+  // otomatik tarama varsayılan olarak kapalı. Açmak için Vercel'de TIKTOK_TOP_AKTIF=1.
+  if (!zorla && process.env.TIKTOK_TOP_AKTIF !== '1') return { ok: false, mesaj: 'TikTok etkileşim taraması kapalı.' };
   if (!zorla && !bugunTopGunuMu()) return { ok: false, mesaj: 'TikTok etkileşim taraması iki günde bir; bugün değil.' };
   const t = process.env.APIFY_TOKEN;
   if (!t) return { ok: false, mesaj: 'APIFY_TOKEN eksik.' };
