@@ -11,16 +11,23 @@ export function shopifyEksik(): string | null {
   return null;
 }
 
-const magaza = () => String(process.env.SHOPIFY_MAGAZA || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+const magaza = () => String(process.env.SHOPIFY_MAGAZA || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^admin\.shopify\.com\/store\//, '').replace(/\/.*$/, '').replace(/^([a-z0-9-]+)$/, '$1.myshopify.com');
 
 async function token(): Promise<string> {
   if (process.env.SHOPIFY_ADMIN_TOKEN) return process.env.SHOPIFY_ADMIN_TOKEN;
   if (onbellek && onbellek.bitis > Date.now() + 60_000) return onbellek.token;
   const r = await fetch(`https://${magaza()}/admin/oauth/access_token`, {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: process.env.SHOPIFY_CLIENT_ID || '', client_secret: process.env.SHOPIFY_CLIENT_SECRET || '' }),
+    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: String(process.env.SHOPIFY_CLIENT_ID || '').trim(), client_secret: String(process.env.SHOPIFY_CLIENT_SECRET || '').trim() }),
   });
-  if (!r.ok) throw new Error(`Shopify token alınamadı (${r.status}): ${(await r.text()).slice(0, 200)}. Uygulama mağazana yüklü mü, kapsamlarda write_products var mı?`);
+  if (!r.ok) {
+    const ham = await r.text();
+    const neden = (ham.match(/<title>([^<]*)<\/title>/)?.[1] || ham).replace(/\s+/g, ' ').slice(0, 120);
+    const ipucu = !magaza().endsWith('.myshopify.com')
+      ? `SHOPIFY_MAGAZA "${magaza()}" bir .myshopify.com adresi değil; Shopify Admin > Einstellungen > Domains'teki xxx.myshopify.com adresini gir.`
+      : `Kontrol et: 1) SHOPIFY_MAGAZA = ${magaza()} doğru mağaza mı, 2) uygulama Dev Dashboard'da bu mağazaya "Installieren" ile yüklü mü, 3) Client ID / Secret boşluksuz kopyalandı mı.`;
+    throw new Error(`Shopify token alınamadı (${r.status}, ${neden}). ${ipucu}`);
+  }
   const j = await r.json();
   onbellek = { token: j.access_token, bitis: Date.now() + (Number(j.expires_in) || 86_000) * 1000 };
   return j.access_token;
