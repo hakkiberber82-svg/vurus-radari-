@@ -62,13 +62,13 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
         <form action={kelimeEkle} className="satir" style={{ marginBottom: 10 }}>
           <input type="hidden" name="ulke" value={ulke} />
           <input name="kelime" placeholder="Almanca kelime" required style={{ flex: 2 }} />
-          <select name="tur"><option value="urun">Ürün</option><option value="kesif">Keşif</option></select>
+          <select name="tur"><option value="urun">Ürün</option><option value="kesif">Keşif</option><option value="pod">POD (tişört/hoodie)</option></select>
           <button>Ekle</button>
         </form>
         {(kl || []).map((k: any) => (
           <form key={k.id} action={kelimeSil} style={{ display: 'inline-block', margin: '0 6px 6px 0' }}>
             <input type="hidden" name="id" value={k.id} />
-            <span className="tag">{k.tur === 'kesif' ? '🔎' : '📦'} {k.kelime} <button className="ghost" style={{ padding: '0 4px', marginLeft: 4 }} title="Sil">×</button></span>
+            <span className="tag">{k.tur === 'kesif' ? '🔎' : k.tur === 'pod' ? '👕' : '📦'} {k.kelime} <button className="ghost" style={{ padding: '0 4px', marginLeft: 4 }} title="Sil">×</button></span>
           </form>
         ))}
       </div>
@@ -77,7 +77,7 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
         <h2 style={{ marginTop: 0 }}>Son taramalar</h2>
         <table><thead><tr><th>Tarih</th><th>Kanal</th><th>Durum</th><th>Reklam</th><th>Peron / Isınan</th><th>Maliyet</th><th>Not</th></tr></thead>
           <tbody>{(tr || []).map((t: any) => (
-            <tr key={t.id}><td>{tarih(t.basladi)}</td><td>{t.platform === 'tiktok' ? 'TikTok' : 'Meta'}</td><td>{t.durum}</td><td>{t.reklam_sayisi}</td><td>{t.platform === 'tiktok' ? (t.ozet?.kelime ? `„${t.ozet.kelime}” · Shopify ${t.ozet.shopify_reklam ?? '–'}` : '–') : t.ozet ? `${t.ozet.peron} / ${t.ozet.isiniyor}` : '–'}</td><td>{Number(t.maliyet_usd || 0).toFixed(2)} $</td>
+            <tr key={t.id}><td>{tarih(t.basladi)}</td><td>{t.platform === 'tiktok' ? 'TikTok' : t.platform === 'pod' ? 'POD' : 'Meta'}</td><td>{t.durum}</td><td>{t.reklam_sayisi}</td><td>{t.platform === 'pod' ? (t.ozet?.pod_reklam != null ? `POD ${t.ozet.pod_reklam} · yeni ${t.ozet.yeni}` : '–') : t.platform === 'tiktok' ? (t.ozet?.kelime ? `„${t.ozet.kelime}” · Shopify ${t.ozet.shopify_reklam ?? '–'}` : '–') : t.ozet ? `${t.ozet.peron} / ${t.ozet.isiniyor}` : '–'}</td><td>{Number(t.maliyet_usd || 0).toFixed(2)} $</td>
               <td className="sm">{t.hata || (t.ozet?.yeni_magaza?.length ? 'Yeni mağaza: ' + t.ozet.yeni_magaza.join(', ') : '')}</td></tr>))}</tbody>
         </table>
       </div>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { taramayiBaslat, tiktokBaslat } from '@/lib/scan';
+import { podBaslat } from '@/lib/pod';
 import { aktifUlkeler } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +11,10 @@ export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) return NextResponse.json({ hata: 'yetkisiz' }, { status: 401 });
   const sonuc = [];
-  const tiktok = req.nextUrl.searchParams.get('tur') === 'tiktok';
-  for (const u of aktifUlkeler()) sonuc.push({ ulke: u.kod, ...(tiktok ? await tiktokBaslat(u.kod) : await taramayiBaslat(u.kod)) });
+  const tur = req.nextUrl.searchParams.get('tur');
+  if (tur === 'pod') sonuc.push({ ulke: 'DE', ...(await podBaslat('DE')) });
+  else for (const u of aktifUlkeler()) sonuc.push({ ulke: u.kod, ...(tur === 'tiktok' ? await tiktokBaslat(u.kod) : await taramayiBaslat(u.kod)) });
+  // POD taraması TikTok sabah işiyle birlikte başlar (Vercel ücretsiz planında cron sayısı sınırlı)
+  if (tur === 'tiktok') sonuc.push({ ulke: 'DE', pod: await podBaslat('DE') });
   return NextResponse.json({ sonuc });
 }

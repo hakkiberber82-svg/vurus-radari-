@@ -33,7 +33,7 @@ export async function taramayiBaslat(ulke: string): Promise<{ ok: boolean; mesaj
   const d = db();
   const lu = listeUlkeleri(ulke);
   const { data: mg } = await d.from('magazalar').select('page_id').in('ulke', lu).eq('aktif', true).order('eklendi', { ascending: false }).limit(maksMagaza);
-  const { data: kl } = await d.from('kelimeler').select('kelime').in('ulke', lu).eq('aktif', true).limit(maksKelime);
+  const { data: kl } = await d.from('kelimeler').select('kelime').in('ulke', lu).eq('aktif', true).neq('tur', 'pod').limit(maksKelime);
   const sayfaIdleri = [...new Set<string>((mg || []).map((m: any) => String(m.page_id)))];
   const kelimeler = [...new Set<string>((kl || []).map((k: any) => String(k.kelime)))];
   if (!sayfaIdleri.length && !kelimeler.length) return { ok: false, mesaj: 'İzlenecek mağaza veya kelime yok. Ayarlar sayfasından ekle.' };
@@ -250,7 +250,7 @@ export async function tiktokBaslat(ulke: string): Promise<{ ok: boolean; mesaj: 
   const tahmin = tkMaks * 0.05; // gerçek ölçüm: kelime başına ~0,03-0,05 $
   if (harcama + tahmin > BUTCE.aylikLimitUsd) return { ok: false, mesaj: `Aylık bütçe doldu (${harcama.toFixed(2)} $). TikTok taraması yapılmadı.` };
   const d = db();
-  const { data: kl } = await d.from('kelimeler').select('kelime').in('ulke', listeUlkeleri(ulke)).eq('aktif', true).order('tur', { ascending: false }).limit(tkMaks);
+  const { data: kl } = await d.from('kelimeler').select('kelime').in('ulke', listeUlkeleri(ulke)).neq('tur', 'pod').eq('aktif', true).order('tur', { ascending: false }).limit(tkMaks);
   const kelimeler = [...new Set<string>((kl || []).map((k: any) => String(k.kelime)))];
   if (!kelimeler.length) return { ok: false, mesaj: 'TikTok için kelime yok.' };
   // Ücretsiz Apify planı aynı anda en fazla 5 çalıştırmaya izin veriyor:
