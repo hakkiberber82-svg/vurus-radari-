@@ -120,7 +120,21 @@ export async function karKaydet(form: FormData) {
 export async function aiTaslakUret(form: FormData) {
   const anahtar = String(form.get('anahtar'));
   let mesaj: string;
-  try { mesaj = (await taslakUret(anahtar)).mesaj; } catch (e: any) { mesaj = 'Üretim hatası: ' + String(e?.message || e).slice(0, 300); }
+  try {
+    const d = db();
+    await d.from('urunler').update({ son_islem: null }).eq('anahtar', anahtar);
+    const { data: td } = await d.from('tedarikci').select('id').eq('urun_anahtari', anahtar).not('gorsel', 'is', null).limit(1);
+    if (!td?.length) {
+      // Tedarikçi yoksa önce onu bul; bulununca sayfa otomatik üretilir (mağazaya gönderilmez)
+      const eksik = aiEksik();
+      if (eksik) mesaj = eksik;
+      else {
+        await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: null }).eq('anahtar', anahtar);
+        const r = await tedarikciAra(anahtar);
+        mesaj = r.ok ? 'Önce tedarikçi aranıyor; bulununca sayfa otomatik üretilecek (3–5 dakika). Sonra sayfayı yenile.' : r.mesaj;
+      }
+    } else mesaj = (await taslakUret(anahtar)).mesaj;
+  } catch (e: any) { mesaj = 'Üretim hatası: ' + String(e?.message || e).slice(0, 300); }
   redirect(`${urunYolu(anahtar)}?mesaj=${encodeURIComponent(mesaj)}#ai`);
 }
 
@@ -140,6 +154,7 @@ export async function tekTusEkle(form: FormData) {
   const d = db();
   let mesaj: string;
   try {
+    await d.from('urunler').update({ son_islem: null }).eq('anahtar', anahtar);
     const { data: td } = await d.from('tedarikci').select('id').eq('urun_anahtari', anahtar).not('gorsel', 'is', null).limit(1);
     if (td?.length) {
       mesaj = (await magazayaEkle(anahtar, yayinla)).mesaj;
@@ -150,6 +165,7 @@ export async function tekTusEkle(form: FormData) {
         await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: yayinla }).eq('anahtar', anahtar);
         const r = await tedarikciAra(anahtar);
         mesaj = r.ok ? 'Tedarikçi aranıyor; bulununca sayfa üretilip mağazana otomatik eklenecek (3–5 dakika). Sonra bu sayfayı yenile.' : r.mesaj;
+        if (r.ok) await d.from('urunler').update({ son_islem: '⏳ İşlem sürüyor: tedarikçi aranıyor, ardından sayfa ve görseller üretilecek. 3–5 dakika sonra sayfayı yenile.' }).eq('anahtar', anahtar);
       }
     }
   } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }

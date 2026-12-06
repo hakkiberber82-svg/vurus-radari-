@@ -16,10 +16,13 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
   if (!u) notFound();
   const { data: gecmis } = await d.from('urun_gecmisi').select('*').eq('anahtar', anahtar).order('tarih', { ascending: false }).limit(60);
   const { data: reklamlar } = await d.from('reklamlar').select('*').eq('urun_anahtari', anahtar).order('start_date', { ascending: false }).limit(100);
-  const [{ data: tedarik }, { data: taslak }] = await Promise.all([
+  const [{ data: tedarik }, { data: taslak }, { data: aramalar }] = await Promise.all([
     d.from('tedarikci').select('*').eq('urun_anahtari', anahtar).order('sira').limit(6),
     d.from('ai_taslak').select('*').eq('anahtar', anahtar).maybeSingle(),
+    d.from('taramalar').select('durum,basladi,hata').eq('platform', 'tedarik').eq('ozet->>anahtar', anahtar).order('basladi', { ascending: false }).limit(1),
   ]);
+  const sonArama = aramalar?.[0];
+  const araniyor = sonArama?.durum === 'basladi' && Date.now() - Date.parse(sonArama.basladi) < 15 * 60_000;
   const satis = Number(u.satis_fiyat || u.fiyat || 0);
   const kargo = u.kargo ?? 4.5;
   const cpa = u.cpa ?? Math.round(satis * 0.35 * 100) / 100;
@@ -53,8 +56,6 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
         </div>
       </div>
 
-
-      {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
 
       <div className="pn" id="kar">
         <h2 style={{ marginTop: 0 }}>Kâr hesabı ve tedarikçi</h2>
@@ -96,7 +97,10 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
               </a>
             ))}
           </div>
-        ) : <p className="sm mu">Henüz arama yapılmadı.</p>}
+        ) : araniyor ? <p className="bilgi">⏳ Tedarikçi aranıyor… 1–3 dakika sonra sayfayı yenile.</p>
+          : sonArama?.durum === 'hata' ? <p className="uyari">Son arama başarısız: {sonArama.hata}</p>
+          : sonArama?.durum === 'bitti' ? <p className="sm mu">Son aramada eşleşen tedarikçi bulunamadı.</p>
+          : <p className="sm mu">Henüz arama yapılmadı.</p>}
         <form action={tedarikBul} className="satir" style={{ marginTop: 12 }}>
           <input type="hidden" name="anahtar" value={u.anahtar} />
           <button className="ghost">{tedarik?.length ? 'Tedarikçileri yenile' : 'Tedarikçi bul'} (~0,03 $)</button>
@@ -107,7 +111,7 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
       <div className="pn" id="ai">
         <h2 style={{ marginTop: 0 }}>Mağazama ekle</h2>
         <p className="sm mu">Tek tuş: tedarikçiyi bulur, Claude Fable ile satış odaklı Almanca ürün sayfası yazar, tedarikçi fotoğrafından 3 yeni görsel üretir, ürünü doğru koleksiyona koyup mağazanda yayınlar. Rakibin fotoğrafı ve metni kullanılmaz.</p>
-        {u.son_islem && <p className="bilgi">{u.son_islem}</p>}
+        {(sp.mesaj || u.son_islem) && <p className="bilgi">{sp.mesaj || u.son_islem}</p>}
         <div className="satir" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
           <form action={tekTusEkle}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><button style={{ background: 'var(--ok)', fontSize: 19, padding: '12px 18px' }}>🚀 Tek tuşla mağazama ekle</button></form>
           <form action={tekTusEkle}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="0" /><button className="ghost">Taslak olarak ekle</button></form>
