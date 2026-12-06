@@ -3,10 +3,11 @@
 import { db, bugunStr } from './db';
 import { alanAdi, handleAl } from './score';
 import { calistirmaBilgisi, veriCek } from './apify';
+import { shopifyMi, sinirli } from './shopify';
 
 const AKTOR = 'azzouzana~tiktok-creative-center-top-ads-scraper';
 const API = 'https://api.apify.com/v2';
-export const TOP_ADET = 30;
+export const TOP_ADET = 50;
 export const TOP_USD_TAHMIN = 0.005 + TOP_ADET * 0.003;
 
 const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
@@ -42,7 +43,7 @@ export async function topBaslat(ulke = 'DE', zorla = false): Promise<{ ok: boole
   const webhooks = Buffer.from(JSON.stringify([
     { eventTypes: ['ACTOR.RUN.SUCCEEDED', 'ACTOR.RUN.FAILED', 'ACTOR.RUN.TIMED_OUT', 'ACTOR.RUN.ABORTED'], requestUrl: webhook },
   ])).toString('base64');
-  const girdi = { countryCode: ulke, period: '7', maxItems: TOP_ADET, extractDetails: true, orderBy: 'like', adFormat: 'All ad types', industry: 'All industries' };
+  const girdi = { countryCode: ulke, period: '30', maxItems: TOP_ADET, extractDetails: true, orderBy: 'like', adFormat: 'All ad types', industry: 'All industries' };
   try {
     const r = await fetch(`${API}/acts/${AKTOR}/runs?token=${encodeURIComponent(t)}&timeout=600&webhooks=${encodeURIComponent(webhooks)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(girdi),
@@ -68,17 +69,28 @@ export async function topIsle(taramaId: number, ulke: string, runId: string): Pr
   const ham = await veriCek(bilgi.datasetId);
   const satirlar = ham.map((x: any) => {
     const link = String(x.landingPageUrl || x.landing_page || x.landingPage || '');
-    const id = String(x.id || x.adId || x.material_id || '');
+    const temiz = link.replace(/\?.*$/, '');
+    const id = String(x.adId || x.id || x.material_id || '');
     if (!id) return null;
     return {
-      id, ulke, tarih: bugun, sira: num(x.rank), reklamci: String(x.advertiserName || x.brandName || '').slice(0, 200),
-      baslik: String(x.title || x.adTitle || '').slice(0, 500), link_url: link || null,
+      id, ulke, tarih: bugun, sira: num(x.rank), reklamci: String(x.advertiserName || x.brandName || (link ? alanAdi(link) : '') || '').slice(0, 200),
+      baslik: String(x.adTitle || x.title || '').slice(0, 500), link_url: temiz || null,
       alan_adi: link ? alanAdi(link) || null : null, handle: link ? handleAl(link) : null,
       begeni: num(x.likes), yorum: num(x.comments), paylasim: num(x.shares),
       ctr: typeof x.ctr === 'number' ? x.ctr : num(x.ctr), gosterim: num(x.impressions),
-      sektor: String(x.industry || '').slice(0, 100), kapak: x.coverUrl || null, video: x.videoUrl || null,
+      sektor: String(x.industryName || x.industry || '').slice(0, 100), kapak: x.coverUrl || null, video: x.videoUrl720p || x.videoUrl || null,
+      hedef: String(x.objectiveKey || x.objective || '').replace('campaign_objective_', ''), detay_url: x.detailUrl || null, shopify: null as boolean | null,
     };
   }).filter(Boolean) as any[];
+  // Mağaza mı? Sadece Shopify mağazaları bizim için anlamlı (Amazon linkleri, uygulamalar, büyük markalar değil)
+  const alanlar = [...new Set(satirlar.map(s => s.alan_adi).filter(Boolean))] as string[];
+  const { data: bilinen } = await d.from('alan_adlari').select('alan_adi,shopify').in('alan_adi', alanlar.length ? alanlar : ['-']);
+  const shop = new Map<string, boolean | null>((bilinen || []).map((b: any) => [b.alan_adi, b.shopify]));
+  const kontrol = alanlar.filter(a => !shop.has(a));
+  const sonuc = await sinirli(kontrol, 8, a => shopifyMi(a));
+  if (kontrol.length) await d.from('alan_adlari').upsert(kontrol.map((a, i) => ({ alan_adi: a, shopify: sonuc[i], kontrol: new Date().toISOString() })));
+  kontrol.forEach((a, i) => shop.set(a, sonuc[i]));
+  for (const s of satirlar) s.shopify = s.alan_adi ? shop.get(s.alan_adi) ?? null : false;
   if (satirlar.length) {
     const { error } = await d.from('tiktok_top').upsert(satirlar, { onConflict: 'id' });
     if (error) throw new Error('tiktok_top: ' + error.message);
@@ -93,7 +105,7 @@ export async function topIsle(taramaId: number, ulke: string, runId: string): Pr
     await d.from('tiktok_top').update({ urun_anahtari: anahtar }).eq('id', s.id);
     eslesen++;
   }
-  const ozet = { kelime: 'TikTok Top Ads', reklam: ham.length, eslesen, ornek_alanlar: ham[0] ? Object.keys(ham[0]).slice(0, 40) : [] };
+  const ozet = { kelime: 'TikTok Top Ads', reklam: ham.length, eslesen, shopify: satirlar.filter(s => s.shopify).length, ornek_alanlar: ham[0] ? Object.keys(ham[0]).slice(0, 40) : [] };
   await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number((bilgi.usd ?? TOP_USD_TAHMIN).toFixed(3)), ozet }).eq('id', taramaId);
   return `TikTok Top: ${ham.length} reklam, ${eslesen} Radar ürünüyle eşleşti`;
 }

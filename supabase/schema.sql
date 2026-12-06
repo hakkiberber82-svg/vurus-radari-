@@ -217,3 +217,7 @@ alter table tiktok_top enable row level security;
 grant all on tiktok_top to service_role;
 alter table urunler add column if not exists tt_begeni bigint;
 alter table urunler add column if not exists tt_ctr numeric;
+
+alter table tiktok_top add column if not exists hedef text;
+alter table tiktok_top add column if not exists detay_url text;
+alter table tiktok_top add column if not exists shopify boolean;
