@@ -247,7 +247,7 @@ export async function tiktokBaslat(ulke: string): Promise<{ ok: boolean; mesaj: 
   if (!url) return { ok: false, mesaj: 'APP_URL ortam değişkeni eksik.' };
   const harcama = await buAyHarcama();
   const tkMaks = limit(ulke, BUTCE.tiktokMaksKelime);
-  const tahmin = tkMaks * BUTCE.tiktokSayfa * 12 * BUTCE.tiktokReklamUsd;
+  const tahmin = tkMaks * 0.05; // gerçek ölçüm: kelime başına ~0,03-0,05 $
   if (harcama + tahmin > BUTCE.aylikLimitUsd) return { ok: false, mesaj: `Aylık bütçe doldu (${harcama.toFixed(2)} $). TikTok taraması yapılmadı.` };
   const d = db();
   const { data: kl } = await d.from('kelimeler').select('kelime').in('ulke', listeUlkeleri(ulke)).eq('aktif', true).order('tur', { ascending: false }).limit(tkMaks);

@@ -49,7 +49,7 @@ export const BUTCE = {
   // TikTok (lexis-solutions/tiktok-ads-scraper): 0,00049 $/reklam, sayfa başı 12 reklam
   tiktokReklamUsd: 0.00049,
   tiktokSayfa: 2,       // kelime başına 2 sayfa = en fazla 24 reklam
-  tiktokMaksKelime: 8,
+  tiktokMaksKelime: 4,
 };
 
 // Büyük marka / pazar yeri elemesi
