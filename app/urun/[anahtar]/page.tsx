@@ -19,7 +19,7 @@ export default async function UrunSayfasi({ params }: { params: Promise<{ anahta
     <>
       <p className="sm"><a href="/">← Radar</a></p>
       <div className="pn">
-        <span className={`tag ${cls}`}>{ad}</span>{u.kural_disi && <span className="tag t-bad">Kural dışı: {u.kural_disi}</span>}
+        <span className={`tag ${cls}`}>{ad}</span>{u.kural_disi && <span className="tag t-bad">Kural dışı: {u.kural_disi}</span>}{u.satis_hizi && u.satis_hizi !== 'bilinmiyor' ? <span className={`tag ${u.satis_hizi === 'hizlaniyor' ? 't-ok' : u.satis_hizi === 'yavasliyor' ? 't-bad' : ''}`}>{u.satis_hizi === 'hizlaniyor' ? '🚀 Satış hızlanıyor' : u.satis_hizi === 'yavasliyor' ? '📉 Yavaşlıyor' : '➖ Sabit'}</span> : null}
         <h1 style={{ marginTop: 6 }}>{u.ad} <span className="mu">· {u.puan} puan</span></h1>
         <PuanCubugu d={u.puan_detay} />
         <dl className="dl" style={{ marginTop: 10 }}>
@@ -28,7 +28,8 @@ export default async function UrunSayfasi({ params }: { params: Promise<{ anahta
           <dt>İlk reklam</dt><dd>{tarih(u.ilk_reklam)}</dd>
           <dt>Mağazaya eklendi</dt><dd>{tarih(u.eklendi)}</dd>
           <dt>Rakip fiyatı</dt><dd>{para(u.fiyat)} {u.eski_fiyat ? `(üstü çizili ${para(u.eski_fiyat)})` : ''}</dd>
-          <dt>AB erişimi</dt><dd>{sayiYaz(u.toplam_erisim)}</dd>
+          <dt>AB erişimi</dt><dd>{sayiYaz(u.toplam_erisim)}{u.erisim_artis_yuzde != null ? ` · ${u.erisim_artis_yuzde > 0 ? '+' : ''}${u.erisim_artis_yuzde}% dünden` : ''}</dd>
+          <dt>Yorum sayısı</dt><dd>{u.yorum ?? 'okunamadı'}{u.yorum_artis7 != null ? ` · son 7 gün ${u.yorum_artis7 > 0 ? '+' : ''}${u.yorum_artis7}` : ''}</dd>
         </dl>
         <div className="lnk" style={{ marginTop: 10 }}>
           <a href={u.ornek_link} target="_blank" rel="noopener noreferrer">Rakip ürün sayfası</a>

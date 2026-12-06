@@ -64,7 +64,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
               <div className="bas">
                 {u.gorsel_url ? <img src={u.gorsel_url} alt="" loading="lazy" /> : <div style={{ width: 72, height: 72, borderRadius: 10, background: 'var(--pn2)' }} />}
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <span className={`tag ${cls}`}>{ad}</span>{u.kural_disi && <span className="tag t-bad">Kural dışı: {u.kural_disi}</span>}
+                  <span className={`tag ${cls}`}>{ad}</span>{u.kural_disi && <span className="tag t-bad">Kural dışı: {u.kural_disi}</span>}{u.satis_hizi && u.satis_hizi !== 'bilinmiyor' ? <span className={`tag ${u.satis_hizi === 'hizlaniyor' ? 't-ok' : u.satis_hizi === 'yavasliyor' ? 't-bad' : ''}`}>{u.satis_hizi === 'hizlaniyor' ? '🚀 Satış hızlanıyor' : u.satis_hizi === 'yavasliyor' ? '📉 Yavaşlıyor' : '➖ Sabit'}</span> : null}
                   <h3><a href={`/urun/${encodeURIComponent(u.anahtar)}`} style={{ color: 'var(--tx)' }}>{u.ad}</a></h3>
                 </div>
                 <div style={{ textAlign: 'right' }}><div className="puan">{u.puan}</div><div className="sm mu">puan</div></div>
@@ -75,6 +75,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                 <dt>Aktif reklam</dt><dd>{u.aktif_reklam}{u.platformlar?.tiktok ? ` (Meta ${u.platformlar.meta || 0} · TikTok ${u.platformlar.tiktok})` : ''} (son 7 gün: {u.son7}){u.reklam_artis != null && u.reklam_artis !== 0 ? ` · ${u.reklam_artis > 0 ? '+' : ''}${u.reklam_artis} dünden` : ''}</dd>
                 <dt>İlk reklam</dt><dd>{tarih(u.ilk_reklam)}{u.eklendi ? ` · mağazaya eklendi ${tarih(u.eklendi)}` : ''}</dd>
                 <dt>Rakip fiyatı</dt><dd>{para(u.fiyat)}{u.eski_fiyat ? <span className="mu"> (üstü çizili {para(u.eski_fiyat)})</span> : null}</dd>
+                {u.yorum != null && <><dt>Yorum</dt><dd>{u.yorum}{u.yorum_artis7 != null ? ` · son 7 gün ${u.yorum_artis7 > 0 ? '+' : ''}${u.yorum_artis7}` : ' · artış yarından itibaren'}</dd></>}
                 <dt>AB erişimi</dt><dd>{sayiYaz(u.toplam_erisim)}{u.erisim_artis_yuzde != null ? ` · ${u.erisim_artis_yuzde > 0 ? '+' : ''}${u.erisim_artis_yuzde}%` : ''}</dd>
                 <dt>Trend</dt><dd><Cizgi degerler={seri.get(u.anahtar) || []} /></dd>
               </dl>

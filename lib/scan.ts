@@ -6,6 +6,7 @@ import { normalize, buyukMarkaMi, funnelMi, grupla, puanla, sinyalMi, Reklam, Ur
 import { BUTCE, ESIK, ULKELER, limit } from './config';
 import { telegramGonder } from './bildirim';
 import { tiktokCalistir, tiktokNormalize } from './tiktok';
+import { yorumlariGuncelle } from './yorum';
 
 const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
 
@@ -185,6 +186,10 @@ export async function taramayiIsle(taramaId: number, ulke: string, runId: string
     }
   }
   await d.from('urun_gecmisi').upsert(sonuc.map(u => ({ anahtar: u.anahtar, tarih: bugun, aktif_reklam: u.aktifReklam, magaza_sayisi: u.magazalar.length, toplam_erisim: u.toplamErisim, puan: u.puan, asama: u.asama })));
+
+  // 6b) Satış hızı: yorum sayısı artışı (en iyi 40 ürün, ücretsiz)
+  let yorumOkunan = 0;
+  try { yorumOkunan = await yorumlariGuncelle(ulke, 40); } catch { /* yorumlar opsiyonel */ }
 
   // 7) Testi kaybedenler: dün ısınıyor/peron olup bugün listede olmayanlar
   const birlesenSil = [...birlesen].filter(a => !sonuc.some(u => u.anahtar === a));
