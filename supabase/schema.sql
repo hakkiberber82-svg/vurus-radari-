@@ -263,3 +263,7 @@ alter table urunler add column if not exists otomatik_ekle boolean default false
 alter table urunler add column if not exists otomatik_yayinla boolean default true;
 alter table urunler add column if not exists son_islem text;
 alter table ai_taslak add column if not exists durum text;
+-- v8: ayarlar (Shopify kalıcı anahtarı)
+create table if not exists ayarlar (anahtar text primary key, deger text);
+alter table ayarlar enable row level security;
+grant all on ayarlar to service_role;

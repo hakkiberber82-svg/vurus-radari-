@@ -2,7 +2,9 @@
 // Kimlik: SHOPIFY_MAGAZA (ornek.myshopify.com) + SHOPIFY_CLIENT_ID/SHOPIFY_CLIENT_SECRET (Dev Dashboard uygulaması,
 // client credentials grant, 24 saatlik token) ya da eski usul SHOPIFY_ADMIN_TOKEN (shpat_...).
 const SURUM = process.env.SHOPIFY_API_SURUM || '2026-01';
+import { db } from './db';
 let onbellek: { token: string; bitis: number } | null = null;
+export const KAPSAMLAR = 'write_products,read_products,write_publications,read_publications';
 
 export function shopifyEksik(): string | null {
   if (!process.env.SHOPIFY_MAGAZA) return "Vercel'de SHOPIFY_MAGAZA eksik (örnek: magazam.myshopify.com).";
@@ -11,21 +13,27 @@ export function shopifyEksik(): string | null {
   return null;
 }
 
-const magaza = () => String(process.env.SHOPIFY_MAGAZA || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^admin\.shopify\.com\/store\//, '').replace(/\/.*$/, '').replace(/^([a-z0-9-]+)$/, '$1.myshopify.com');
+export const magazaAdresi = () => String(process.env.SHOPIFY_MAGAZA || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^admin\.shopify\.com\/store\//, '').replace(/\/.*$/, '').replace(/^([a-z0-9-]+)$/, '$1.myshopify.com');
 
 async function token(): Promise<string> {
   if (process.env.SHOPIFY_ADMIN_TOKEN) return process.env.SHOPIFY_ADMIN_TOKEN;
+  // 1) "Shopify'ı bağla" ile alınmış kalıcı anahtar
+  try {
+    const { data } = await db().from('ayarlar').select('deger').eq('anahtar', 'shopify_token').maybeSingle();
+    if (data?.deger) return data.deger;
+  } catch { /* ayarlar tablosu yoksa client credentials'a düş */ }
+  // 2) client credentials (uygulama ile mağaza aynı organizasyondaysa)
   if (onbellek && onbellek.bitis > Date.now() + 60_000) return onbellek.token;
-  const r = await fetch(`https://${magaza()}/admin/oauth/access_token`, {
+  const r = await fetch(`https://${magazaAdresi()}/admin/oauth/access_token`, {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'client_credentials', client_id: String(process.env.SHOPIFY_CLIENT_ID || '').trim(), client_secret: String(process.env.SHOPIFY_CLIENT_SECRET || '').trim() }),
   });
   if (!r.ok) {
     const ham = await r.text();
     const neden = (ham.match(/<title>([^<]*)<\/title>/)?.[1] || ham).replace(/\s+/g, ' ').slice(0, 120);
-    const ipucu = !magaza().endsWith('.myshopify.com')
-      ? `SHOPIFY_MAGAZA "${magaza()}" bir .myshopify.com adresi değil; Shopify Admin > Einstellungen > Domains'teki xxx.myshopify.com adresini gir.`
-      : `Kontrol et: 1) SHOPIFY_MAGAZA = ${magaza()} doğru mağaza mı, 2) uygulama Dev Dashboard'da bu mağazaya "Installieren" ile yüklü mü, 3) Client ID / Secret boşluksuz kopyalandı mı.`;
+    const ipucu = !magazaAdresi().endsWith('.myshopify.com')
+      ? `SHOPIFY_MAGAZA "${magazaAdresi()}" bir .myshopify.com adresi değil; Shopify Admin > Einstellungen > Domains'teki xxx.myshopify.com adresini gir.`
+      : `Ayarlar sayfasındaki "Shopify'ı bağla" düğmesiyle bağlan (önerilen). Ya da kontrol et: 1) SHOPIFY_MAGAZA = ${magazaAdresi()} doğru mağaza mı, 2) uygulama Dev Dashboard'da bu mağazaya "Installieren" ile yüklü mü, 3) Client ID / Secret boşluksuz kopyalandı mı.`;
     throw new Error(`Shopify token alınamadı (${r.status}, ${neden}). ${ipucu}`);
   }
   const j = await r.json();
@@ -34,7 +42,7 @@ async function token(): Promise<string> {
 }
 
 async function gql<T = any>(sorgu: string, degiskenler: object): Promise<T> {
-  const r = await fetch(`https://${magaza()}/admin/api/${SURUM}/graphql.json`, {
+  const r = await fetch(`https://${magazaAdresi()}/admin/api/${SURUM}/graphql.json`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'X-Shopify-Access-Token': await token() },
     body: JSON.stringify({ query: sorgu, variables: degiskenler }),
   });
@@ -81,7 +89,7 @@ export async function taslakOlustur(o: {
     try { await onlineMagazadaYayinla(id); } catch (e: any) { uyari.push('Yayınlama: ' + String(e?.message || e).slice(0, 160)); }
   }
   const sayi = id.split('/').pop();
-  return { id, adminUrl: `https://${magaza()}/admin/products/${sayi}`, handle: pc.product.handle, uyari };
+  return { id, adminUrl: `https://${magazaAdresi()}/admin/products/${sayi}`, handle: pc.product.handle, uyari };
 }
 
 async function koleksiyonaEkle(urunId: string, baslik: string) {

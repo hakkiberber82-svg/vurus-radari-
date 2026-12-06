@@ -30,6 +30,11 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
       {mgHata && <p className="uyari">Veritabanı hatası: {mgHata.message}. Supabase anahtarını ve SQL kurulumunu kontrol et.</p>}
 
       <div className="pn">
+        <h2 style={{ marginTop: 0 }}>Shopify bağlantısı</h2>
+        <p className="sm mu">Ürünleri mağazana eklemek için bir kez bağlan. Shopify izin ekranı açılır, "Installieren / Zulassen" de; sonra buraya geri dönersin.</p>
+        <a href="/api/shopify/baglan"><button type="button">Shopify'ı bağla</button></a>
+      </div>
+      <div className="pn">
         <h2 style={{ marginTop: 0 }}>Bütçe ve tarama</h2>
         <p className="sm">Bu ay Apify harcaması: <b>{harcama.toFixed(2)} $</b> / {BUTCE.aylikLimitUsd} $ limit. Otomatik tarama her gün 06:41'de (kış saati; yaz saatinde 07:41).</p>
         <p className="sm mu">Bir taramada en fazla {BUTCE.maksMagaza} mağaza ve {BUTCE.maksKelime} kelime, her biri için {BUTCE.magazaBasinaReklam} reklam çekilir (≈ 0,25 $).</p>
