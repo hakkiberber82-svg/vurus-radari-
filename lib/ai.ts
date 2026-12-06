@@ -30,24 +30,36 @@ async function claude(sistem: string, istek: string, maksToken = 2500): Promise<
 
 // Yapılandırılmış çıktı: Claude'u bir "araç" çağırmaya zorlar; API geçerli JSON nesnesi döndürür
 // (metindeki tırnak/ölçü işaretleri JSON'u bozamaz).
-async function claudeJson<T>(sistem: string, istek: string, sema: object, maksToken = 4000): Promise<T> {
+async function claudeJson<T>(sistem: string, istek: string, sema: object, maksToken = 4000, model = CLAUDE_MODEL()): Promise<T> {
   const k = process.env.ANTHROPIC_API_KEY;
   if (!k) throw new Error('ANTHROPIC_API_KEY eksik.');
+  // Bazı modeller (ör. Fable) aracı zorunlu kılmayı desteklemiyor: o zaman "auto" ile iste.
+  const zorla = !/fable|mythos/i.test(model);
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: CLAUDE_MODEL(), max_tokens: maksToken, system: sistem, messages: [{ role: 'user', content: istek }],
+      model, max_tokens: maksToken, system: sistem + '\nSonucu MUTLAKA "cikti" aracını çağırarak döndür; ayrıca düz metin yazma.',
+      messages: [{ role: 'user', content: istek }],
       tools: [{ name: 'cikti', description: 'Sonucu bu araçla döndür.', input_schema: sema }],
-      tool_choice: { type: 'tool', name: 'cikti' },
+      tool_choice: zorla ? { type: 'tool', name: 'cikti' } : { type: 'auto' },
     }),
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(150_000),
   });
-  if (!r.ok) throw new Error(`Claude API ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  if (!r.ok) {
+    const t = await r.text();
+    // Model bu parametreyi desteklemiyorsa güvenli modelle bir kez daha dene
+    if (r.status === 400 && model !== 'claude-sonnet-5-5') return claudeJson<T>(sistem, istek, sema, maksToken, 'claude-sonnet-5-5');
+    throw new Error(`Claude API ${r.status}: ${t.slice(0, 300)}`);
+  }
   const j = await r.json();
   const arac = (j.content || []).find((c: any) => c.type === 'tool_use');
   if (arac?.input) return arac.input as T;
-  return jsonAl<T>((j.content || []).map((c: any) => c.text || '').join(''));
+  try { return jsonAl<T>((j.content || []).map((c: any) => c.text || '').join('')); }
+  catch {
+    if (model !== 'claude-sonnet-5-5') return claudeJson<T>(sistem, istek, sema, maksToken, 'claude-sonnet-5-5');
+    throw new Error('Yapay zekâ cevabı okunamadı; tekrar dene.');
+  }
 }
 
 const S = { type: 'string' } as const;
