@@ -4,7 +4,8 @@ import { db } from './db';
 
 // Ürün sayfaları için en güçlü model (Claude Fable); ANTHROPIC_MODEL ile değiştirilebilir.
 const CLAUDE_MODEL = () => process.env.ANTHROPIC_MODEL || 'claude-fable-5-2';
-const GORSEL_MODEL = () => process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1';
+// Aralık 2026: gpt-image-1 kapatıldı. Sunburst düzenleme (referans fotoğraf) için en isabetlisi.
+const GORSEL_MODELLER = () => [process.env.OPENAI_IMAGE_MODEL, 'gpt-image-2.5-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2'].filter(Boolean) as string[];
 export const KOVA = 'urun-gorselleri';
 
 export function aiEksik(): string | null {
@@ -204,19 +205,31 @@ async function yukle(png: Uint8Array, yol: string): Promise<string> {
   return s.getPublicUrl(yol).data.publicUrl as string;
 }
 
-async function openaiGorsel(yol: '/images/edits' | '/images/generations', govde: FormData | object): Promise<string[]> {
+async function openaiGorsel(yol: '/images/edits' | '/images/generations', kur: (model: string, sade: boolean) => FormData | object): Promise<string[]> {
   const k = process.env.OPENAI_API_KEY;
   if (!k) throw new Error('OPENAI_API_KEY eksik.');
-  const form = govde instanceof FormData;
-  const r = await fetch(`https://api.openai.com/v1${yol}`, {
-    method: 'POST',
-    headers: form ? { Authorization: `Bearer ${k}` } : { Authorization: `Bearer ${k}`, 'content-type': 'application/json' },
-    body: form ? (govde as FormData) : JSON.stringify(govde),
-    signal: AbortSignal.timeout(150_000),
-  });
-  if (!r.ok) throw new Error(`Görsel API ${r.status}: ${(await r.text()).slice(0, 300)}`);
-  const j = await r.json();
-  return (j.data || []).map((x: any) => x.b64_json).filter(Boolean);
+  let sonHata = '';
+  // Model yoksa sıradakini dene; parametre desteklenmiyorsa (quality/background) sade istekle tekrar dene
+  for (const model of GORSEL_MODELLER()) {
+    for (const sade of [false, true]) {
+      const govde = kur(model, sade);
+      const form = govde instanceof FormData;
+      const r = await fetch(`https://api.openai.com/v1${yol}`, {
+        method: 'POST',
+        headers: form ? { Authorization: `Bearer ${k}` } : { Authorization: `Bearer ${k}`, 'content-type': 'application/json' },
+        body: form ? (govde as FormData) : JSON.stringify(govde),
+        signal: AbortSignal.timeout(170_000),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        return (j.data || []).map((x: any) => x.b64_json).filter(Boolean);
+      }
+      sonHata = `${r.status}: ${(await r.text()).slice(0, 300)}`;
+      if (r.status !== 400 && r.status !== 404) throw new Error(`Görsel API ${sonHata}`);
+      if (/model/i.test(sonHata) && /exist|not found|invalid_value|does not have access/i.test(sonHata)) break; // sıradaki model
+    }
+  }
+  throw new Error(`Görsel API ${sonHata}`);
 }
 
 // Tedarikçi fotoğrafını referans alıp yeni ürün fotoğrafları üretir (rakibin fotoğrafı KULLANILMAZ).
@@ -226,13 +239,15 @@ export async function urunGorselleriUret(referansUrl: string, sahneler: string[]
   const tip = ref.headers.get('content-type') || 'image/jpeg';
   const bayt = new Uint8Array(await ref.arrayBuffer());
   const sonuc = await Promise.all(sahneler.slice(0, 3).map(async (sahne, i) => {
-    const f = new FormData();
-    f.append('model', GORSEL_MODEL());
-    f.append('image', new Blob([bayt], { type: tip }), tip.includes('png') ? 'ref.png' : 'ref.jpg');
-    f.append('prompt', `Professional e-commerce product photo of exactly the product shown in the reference image (same shape, color and details). Scene: ${sahne}. Photorealistic, soft natural light, high detail, no text, no logos, no watermarks, no people's faces.`);
-    f.append('size', '1024x1024');
-    f.append('quality', process.env.OPENAI_IMAGE_QUALITY || 'medium');
-    const b64 = (await openaiGorsel('/images/edits', f))[0];
+    const b64 = (await openaiGorsel('/images/edits', (model, sade) => {
+      const f = new FormData();
+      f.append('model', model);
+      f.append('image', new Blob([bayt as any], { type: tip }), tip.includes('png') ? 'ref.png' : 'ref.jpg');
+      f.append('prompt', `Professional e-commerce product photo of exactly the product shown in the reference image (same shape, color and details). Scene: ${sahne}. Photorealistic, soft natural light, high detail, no text, no logos, no watermarks, no people's faces.`);
+      f.append('size', '1024x1024');
+      if (!sade) f.append('quality', process.env.OPENAI_IMAGE_QUALITY || 'medium');
+      return f;
+    }))[0];
     if (!b64) return null;
     return yukle(b64Bayt(b64), `${klasor}/${Date.now()}-${i}.png`);
   }));
@@ -240,10 +255,10 @@ export async function urunGorselleriUret(referansUrl: string, sahneler: string[]
 }
 
 export async function tasarimGorseliUret(istem: string, klasor: string): Promise<string> {
-  const b64 = (await openaiGorsel('/images/generations', {
-    model: GORSEL_MODEL(), size: '1024x1024', quality: process.env.OPENAI_IMAGE_QUALITY || 'medium', background: 'transparent',
-    prompt: `${istem}. Print-ready apparel design only, centered, no t-shirt mockup, no watermark, crisp edges, correct German spelling of the quoted text.`,
-  }))[0];
+  const prompt = `${istem}. Print-ready apparel design only, centered, no t-shirt mockup, no watermark, crisp edges, correct German spelling of the quoted text.`;
+  const b64 = (await openaiGorsel('/images/generations', (model, sade) => sade
+    ? { model, size: '1024x1024', prompt: prompt + ' Plain white background.' }
+    : { model, size: '1024x1024', quality: process.env.OPENAI_IMAGE_QUALITY || 'medium', background: 'transparent', prompt }))[0];
   if (!b64) throw new Error('Görsel üretilemedi.');
   return yukle(b64Bayt(b64), `${klasor}/${Date.now()}.png`);
 }
