@@ -54,15 +54,27 @@ async function gql<T = any>(sorgu: string, degiskenler: object): Promise<T> {
 export async function taslakOlustur(o: {
   baslik: string; aciklamaHtml: string; fiyat: number; eskiFiyat?: number | null; etiketler: string[]; urunTipi?: string;
   seoBaslik?: string; seoAciklama?: string; gorseller: string[]; yayinla?: boolean; koleksiyon?: string | null;
+  sayfa?: object | null; mevcutId?: string | null;
 }): Promise<{ id: string; adminUrl: string; handle: string; uyari: string[] }> {
   const uyari: string[] = [];
+  // Temadaki "trend" ürün şablonu bu yapılandırılmış veriyi (vurus.sayfa) bölüm bölüm çizer.
+  const metafields = o.sayfa ? [{ namespace: 'vurus', key: 'sayfa', type: 'json', value: JSON.stringify(o.sayfa) }] : [];
+  if (o.mevcutId) {
+    const u = await gql(`mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { product { id handle } userErrors { field message } } }`, {
+      product: { id: o.mevcutId, title: o.baslik, descriptionHtml: o.aciklamaHtml, templateSuffix: 'trend', tags: o.etiketler, metafields,
+        seo: { title: o.seoBaslik || o.baslik, description: o.seoAciklama || undefined } },
+    });
+    if (u.productUpdate.userErrors?.length) throw new Error('Shopify: ' + u.productUpdate.userErrors.map((e: any) => e.message).join('; '));
+    const sayi = o.mevcutId.split('/').pop();
+    return { id: o.mevcutId, adminUrl: `https://${magazaAdresi()}/admin/products/${sayi}`, handle: u.productUpdate.product.handle, uyari };
+  }
   const d = await gql(`mutation($product: ProductCreateInput!, $media: [CreateMediaInput!]) {
     productCreate(product: $product, media: $media) {
       product { id handle variants(first: 1) { nodes { id } } }
       userErrors { field message }
     } }`, {
     product: {
-      title: o.baslik, descriptionHtml: o.aciklamaHtml, status: o.yayinla ? 'ACTIVE' : 'DRAFT', tags: o.etiketler, productType: o.urunTipi || undefined,
+      title: o.baslik, descriptionHtml: o.aciklamaHtml, status: o.yayinla ? 'ACTIVE' : 'DRAFT', templateSuffix: 'trend', metafields, tags: o.etiketler, productType: o.urunTipi || undefined,
       seo: { title: o.seoBaslik || o.baslik, description: o.seoAciklama || undefined },
     },
     media: o.gorseller.map(src => ({ originalSource: src, mediaContentType: 'IMAGE', alt: o.baslik })),

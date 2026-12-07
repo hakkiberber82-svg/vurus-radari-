@@ -131,7 +131,7 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
         ) : null}
         <div className="satir" style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <form action={aiTaslakUret}><input type="hidden" name="anahtar" value={u.anahtar} /><GonderButon className={taslak ? 'ghost' : ''} bekleme="Sayfa üretiliyor…|Claude Almanca metni yazıyor, 3 görsel üretiliyor. 1–3 dakika.">{taslak ? 'Sayfayı yeniden üret' : 'Sadece sayfayı üret (önizleme)'} (~0,20 $)</GonderButon></form>
-          {taslak && !taslak.shopify_id && <form action={shopifyGonder}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><GonderButon bekleme="Shopify'a gönderiliyor…">Bu sayfayı yayınla</GonderButon></form>}
+          {taslak && <form action={shopifyGonder}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><GonderButon bekleme="Shopify'a gönderiliyor…">{taslak.shopify_id ? 'Mağazadaki ürünü güncelle' : 'Bu sayfayı yayınla'}</GonderButon></form>}
           {taslak?.shopify_url && <a href={taslak.shopify_url} target="_blank" rel="noopener noreferrer" style={{ alignSelf: 'center', fontWeight: 600 }}>Shopify'da aç ↗</a>}
         </div>
         <p className="sm mu">Üretim 1–3 dakika sürer, sayfa bu sırada yükleniyor görünür. Sahte yorum, sahte indirim ve sahte geri sayım kullanılmaz (Almanya'da Abmahnung riski). Yayından sonra mağazanda bir kez kontrol et.</p>

@@ -3,6 +3,7 @@ import { db } from './db';
 import { aiEksik, sayfaHtml, urunGorselleriUret, urunMetniUret } from './ai';
 import { shopifyEksik, taslakOlustur } from './shopifyAdmin';
 
+const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const dokuzDokuz = (n: number) => Math.max(4.99, Math.round(n) - 0.01);
 
 export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj: string }> {
@@ -24,7 +25,7 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   const gorseller = await urunGorselleriUret(ref.gorsel, sahneler, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`);
   m.aciklama_html = sayfaHtml(m, gorseller);
   const fiyat = Number(u.satis_fiyat) || (m.onerilen_fiyat ? dokuzDokuz(Number(m.onerilen_fiyat)) : 0) || (u.fiyat ? Number(u.fiyat) : 0) || (alis ? dokuzDokuz(alis * 3.5) : 0);
-  await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString(), shopify_id: null, shopify_url: null }, { onConflict: 'anahtar' });
+  await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });
   if (!u.satis_fiyat && fiyat) await d.from('urunler').update({ satis_fiyat: fiyat }).eq('anahtar', anahtar);
   return { ok: true, mesaj: 'Ürün sayfası hazır.' };
 }
@@ -41,13 +42,21 @@ export async function shopifyaGonder(anahtar: string, yayinla: boolean): Promise
   const fiyat = Number(u.satis_fiyat || u.fiyat || 0);
   if (!fiyat) return { ok: false, mesaj: 'Satış fiyatı yok; kâr hesabı kutusuna gir.' };
   const m = t.metin;
+  const g: string[] = t.gorseller || [];
+  // Şablon için yapılandırılmış sayfa verisi; açıklama alanı kısa tutulur (diğer kanallar ve SEO için).
+  const sayfa = {
+    alt_baslik: m.alt_baslik, maddeler: m.maddeler || [], problem: m.problem || '', cozum: m.cozum || '',
+    ozellikler: m.ozellikler || [], adimlar: m.adimlar || [], karsilastirma: m.karsilastirma || [],
+    sss: m.sss || [], kutu: m.kutu_icerigi || [], gorsel_yasam: g[1] || g[0] || '', gorsel_detay: g[2] || g[0] || '',
+  };
+  const kisa = `<p><strong>${esc(m.alt_baslik)}</strong></p><ul>${(m.maddeler || []).map((x: string) => `<li>${esc(x)}</li>`).join('')}</ul>${m.cozum ? `<p>${esc(m.cozum)}</p>` : ''}`;
   const s = await taslakOlustur({
-    baslik: m.baslik, aciklamaHtml: m.aciklama_html, fiyat, etiketler: m.etiketler || [], urunTipi: m.urun_tipi,
+    baslik: m.baslik, aciklamaHtml: kisa, sayfa, mevcutId: t.shopify_id || null, fiyat, etiketler: m.etiketler || [], urunTipi: m.urun_tipi,
     seoBaslik: m.seo_baslik, seoAciklama: m.seo_aciklama, gorseller: t.gorseller || [], yayinla, koleksiyon: m.koleksiyon || null,
   });
   await d.from('ai_taslak').update({ shopify_id: s.id, shopify_url: s.adminUrl, durum: yayinla ? 'yayinda' : 'taslak' }).eq('anahtar', anahtar);
   const ek = s.uyari.length ? ` (Not: ${s.uyari.join(' | ')})` : '';
-  return { ok: true, url: s.adminUrl, mesaj: (yayinla ? 'Ürün mağazanda yayında' : 'Ürün Shopify\'a taslak olarak eklendi') + ` – ${fiyat.toFixed(2).replace('.', ',')} €, koleksiyon: ${m.koleksiyon || '–'}.${ek}` };
+  return { ok: true, url: s.adminUrl, mesaj: (t.shopify_id ? 'Mağazadaki ürün güncellendi' : yayinla ? 'Ürün mağazanda yayında' : 'Ürün Shopify\'a taslak olarak eklendi') + ` – ${fiyat.toFixed(2).replace('.', ',')} €, koleksiyon: ${m.koleksiyon || '–'}.${ek}` };
 }
 
 // Tüm akış. Tedarikçi yoksa false döner (çağıran tedarikçi aramasını başlatır).
