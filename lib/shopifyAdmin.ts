@@ -112,3 +112,21 @@ async function onlineMagazadaYayinla(id: string) {
   const r = await gql(`mutation($id: ID!, $input: [PublicationInput!]!) { publishablePublish(id: $id, input: $input) { userErrors { message } } }`, { id, input: [{ publicationId: pub.id }] });
   if (r.publishablePublish.userErrors?.length) throw new Error(r.publishablePublish.userErrors[0].message);
 }
+
+// Ayarlar sayfası için: hangi mağazaya bağlıyız?
+export async function baglantiDurumu(): Promise<{ bagli: boolean; magaza?: string; ad?: string; yontem?: string; hata?: string }> {
+  if (!magazaAdresi()) return { bagli: false, hata: 'SHOPIFY_MAGAZA tanımlı değil.' };
+  let yontem = 'yok';
+  try {
+    const { data } = await db().from('ayarlar').select('deger').eq('anahtar', 'shopify_token').maybeSingle();
+    if (data?.deger) yontem = '"Shopify\'ı bağla" ile kalıcı anahtar';
+  } catch { /* tablo yok */ }
+  if (yontem === 'yok' && process.env.SHOPIFY_ADMIN_TOKEN) yontem = 'SHOPIFY_ADMIN_TOKEN';
+  if (yontem === 'yok') yontem = 'client credentials';
+  try {
+    const d = await gql(`{ shop { name myshopifyDomain } }`, {});
+    return { bagli: true, magaza: d.shop.myshopifyDomain, ad: d.shop.name, yontem };
+  } catch (e: any) {
+    return { bagli: false, magaza: magazaAdresi(), yontem, hata: String(e?.message || e).slice(0, 220) };
+  }
+}

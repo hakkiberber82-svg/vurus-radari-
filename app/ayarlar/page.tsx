@@ -2,11 +2,13 @@ import { db } from '@/lib/db';
 import { aktifUlkeler, BUTCE } from '@/lib/config';
 import { buAyHarcama } from '@/lib/scan';
 import { tarih } from '@/components/Ufak';
+import { baglantiDurumu } from '@/lib/shopifyAdmin';
 import { cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Ayarlar({ searchParams }: { searchParams: Promise<{ mesaj?: string; ulke?: string }> }) {
+  const sb = await baglantiDurumu().catch((e: any) => ({ bagli: false, hata: String(e?.message || e) } as any));
   const sp = await searchParams;
   const ulkeler = aktifUlkeler();
   const ulke = (sp.ulke || ulkeler[0]?.kod || 'DE').toUpperCase();
@@ -31,8 +33,11 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
 
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>Shopify bağlantısı</h2>
+        {sb.bagli
+          ? <p className="bilgi">✅ Bağlı mağaza: <b>{sb.ad}</b> ({sb.magaza}). Yöntem: {sb.yontem}.</p>
+          : <p className="uyari">❌ Bağlı değil{sb.magaza ? ` (${sb.magaza})` : ''}. {sb.hata}</p>}
         <p className="sm mu">Ürünleri mağazana eklemek için bir kez bağlan. Shopify izin ekranı açılır, "Installieren / Zulassen" de; sonra buraya geri dönersin.</p>
-        <a href="/api/shopify/baglan"><button type="button">Shopify'ı bağla</button></a>
+        <a href="/api/shopify/baglan"><button type="button">{sb.bagli ? 'Yeniden bağla' : "Shopify'ı bağla"}</button></a>
       </div>
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>Bütçe ve tarama</h2>
