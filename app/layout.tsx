@@ -15,7 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="ust">
           <div className="ust-ic">
             <a href="/" className="logo"><span className="plk">VR</span><span className="uzun">Vuruş Radarı</span></a>
-            <nav><a href="/">Radar</a><a href="/casus">Casus</a><a href="/pod">POD</a><a href="/ayarlar">Ayarlar</a></nav>
+            <nav><a href="/">Radar</a><a href="/analiz">Analiz</a><a href="/casus">Casus</a><a href="/pod">POD</a><a href="/ayarlar">Ayarlar</a></nav>
           </div>
         </header>
         <main>{children}</main>

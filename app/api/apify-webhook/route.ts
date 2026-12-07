@@ -3,6 +3,7 @@ import { taramayiIsle, tiktokIsle } from '@/lib/scan';
 import { podIsle } from '@/lib/pod';
 import { topIsle } from '@/lib/tiktokTop';
 import { tedarikIsle } from '@/lib/tedarik';
+import { analizIsle } from '@/lib/analiz';
 import { db } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
   if (!tarama || !runId) return NextResponse.json({ hata: 'tarama veya run bulunamadı' }, { status: 400 });
   try {
     const tur = p.get('tur');
-    const ozet = tur === 'tiktok' ? await tiktokIsle(tarama, ulke, runId) : tur === 'pod' ? await podIsle(tarama, ulke, runId) : tur === 'ttop' ? await topIsle(tarama, ulke, runId) : tur === 'tedarik' ? await tedarikIsle(tarama, String(p.get('anahtar') || ''), runId) : await taramayiIsle(tarama, ulke, runId);
+    const ozet = tur === 'tiktok' ? await tiktokIsle(tarama, ulke, runId) : tur === 'pod' ? await podIsle(tarama, ulke, runId) : tur === 'ttop' ? await topIsle(tarama, ulke, runId) : tur === 'analiz' ? await analizIsle(tarama, ulke, runId) : tur === 'tedarik' ? await tedarikIsle(tarama, String(p.get('anahtar') || ''), runId) : await taramayiIsle(tarama, ulke, runId);
     return NextResponse.json({ ok: true, ozet });
   } catch (e: any) {
     await db().from('taramalar').update({ durum: 'hata', hata: String(e?.message || e).slice(0, 500), bitti: new Date().toISOString() }).eq('id', tarama);

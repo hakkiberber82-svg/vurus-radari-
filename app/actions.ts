@@ -13,6 +13,7 @@ import { aiEksik, podBrifiUret, tasarimGorseliUret } from '@/lib/ai';
 import { shopifyEksik } from '@/lib/shopifyAdmin';
 import { magazayaEkle, shopifyaGonder, taslakUret } from '@/lib/magazaya';
 import { temaReklamlari } from '@/lib/pod';
+import { analizBaslat, analiziRadaraEkle } from '@/lib/analiz';
 
 export async function girisYap(form: FormData) {
   const sifre = String(form.get('sifre') || '');
@@ -202,4 +203,19 @@ export async function podGorselUret(form: FormData) {
     await d.from('pod_brif').update({ gorseller: { ...(b.gorseller || {}), [i]: url } }).eq('id', id);
   } catch (e: any) { git('Görsel hatası: ' + String(e?.message || e).slice(0, 300)); }
   git();
+}
+
+export async function urunAnalizEt(form: FormData) {
+  const sorgu = String(form.get('sorgu') || '');
+  const ulke = String(form.get('ulke') || 'DE');
+  let r: Awaited<ReturnType<typeof analizBaslat>>;
+  try { r = await analizBaslat(sorgu, ulke); } catch (e: any) { r = { ok: false, mesaj: String(e?.message || e) }; }
+  redirect(r.id ? `/analiz?id=${r.id}` : '/analiz?mesaj=' + encodeURIComponent(r.mesaj));
+}
+
+export async function analizRadara(form: FormData) {
+  const id = Number(form.get('id'));
+  const r = await analiziRadaraEkle(id);
+  if (r.ok && r.anahtar) redirect(`/urun/${encodeURIComponent(r.anahtar)}`);
+  redirect(`/analiz?id=${id}&mesaj=` + encodeURIComponent(r.mesaj));
 }

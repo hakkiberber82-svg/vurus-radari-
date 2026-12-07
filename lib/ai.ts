@@ -262,3 +262,14 @@ export async function tasarimGorseliUret(istem: string, klasor: string): Promise
   if (!b64) throw new Error('Görsel üretilemedi.');
   return yukle(b64Bayt(b64), `${klasor}/${Date.now()}.png`);
 }
+
+// Ürün analizi: Türkçe/Almanca ürün tarifini Almanya'daki reklamlarda geçen Almanca arama kelimelerine çevirir
+export async function aramaKelimeleriUret(sorgu: string): Promise<string[]> {
+  const r = await claudeJson<{ kelimeler: string[] }>(
+    'Sen Almanya pazarını bilen bir e-ticaret araştırmacısısın. Verilen ürün için Meta Reklam Kütüphanesi\'nde (Almanya) arama yapılacak.',
+    `Ürün: "${sorgu}"\nBu ürünün Almanca reklamlarında geçebilecek 3-4 kısa arama ifadesi üret (1-3 kelime). Satıcıların kullandığı gerçek ürün adlarını ve eş anlamlıları kullan, en yaygın olanı ilk sıraya koy. Marka adı, fiyat, "kaufen" gibi kelimeler ekleme.`,
+    { type: 'object', properties: { kelimeler: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 4 } }, required: ['kelimeler'] },
+    400,
+  );
+  return Array.isArray(r?.kelimeler) ? r.kelimeler.filter(k => typeof k === 'string').slice(0, 4) : [];
+}
