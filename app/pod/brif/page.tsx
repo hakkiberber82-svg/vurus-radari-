@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { tarih } from '@/components/Ufak';
 import { podGorselUret } from '../../actions';
+import { GonderButon } from '@/components/GonderButon';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -40,7 +41,7 @@ export default async function Brif({ searchParams }: { searchParams: Promise<{ i
                   <div className="yap"><b>Stil:</b> {f.stil}<br /><b>Renkler:</b> {f.renkler}</div>
                   <form action={podGorselUret}>
                     <input type="hidden" name="id" value={b.id} /><input type="hidden" name="i" value={i} />
-                    <button className={g ? 'ghost' : ''}>{g ? 'Yeniden üret' : 'Baskı görselini üret'} (~0,05 $)</button>
+                    <GonderButon className={g ? 'ghost' : ''} bekleme="Görsel üretiliyor…|30–60 saniye sürer.">{g ? 'Yeniden üret' : 'Baskı görselini üret'} (~0,05 $)</GonderButon>
                   </form>
                   {g && <a className="sm" href={g} download style={{ fontWeight: 600 }}>PNG'yi indir</a>}
                 </div>

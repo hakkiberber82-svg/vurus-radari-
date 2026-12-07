@@ -155,3 +155,9 @@ details.pn summary{font:700 19px var(--display);cursor:pointer}
   .nisler,.liste{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Gönderiliyor göstergesi */
+.donen{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;animation:don .8s linear infinite}
+@keyframes don{to{transform:rotate(360deg)}}
+.bekle-not{display:block;flex-basis:100%;margin-top:8px;font-size:14px;color:var(--mu)}
+@media(prefers-reduced-motion:reduce){.donen{animation:none;border-right-color:currentColor;opacity:.6}}

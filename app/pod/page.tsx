@@ -1,6 +1,7 @@
 import { KATEGORI_AD, Kategori, TemaSatiri, temaIstatistikleri, temaReklamlari } from '@/lib/pod';
 import { tarih } from '@/components/Ufak';
 import { podBrifUret, podTara } from '../actions';
+import { GonderButon } from '@/components/GonderButon';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -46,7 +47,7 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
         <p><a href={filtre(tip)}>← POD Radarı</a></p>
         <h1>👕 {ad}</h1>
         <p className="sm mu">{reklamlar.length} aktif reklam · {mag.size} mağaza{tip ? ` · sadece ${tip}` : ''}</p>
-        <form action={podBrifUret} className="satir" style={{ margin: '8px 0 12px' }}><input type="hidden" name="tema" value={sp.tema} /><input type="hidden" name="tip" value={tip || ''} /><button>Bu niş için tasarım brifi üret</button></form>
+        <form action={podBrifUret} className="satir" style={{ margin: '8px 0 12px' }}><input type="hidden" name="tema" value={sp.tema} /><input type="hidden" name="tip" value={tip || ''} /><GonderButon bekleme="Fikirler üretiliyor…|Claude 6 özgün tasarım fikri yazıyor, 20–60 saniye.">Bu niş için tasarım brifi üret</GonderButon></form>
         <p className="uyari sm">Bu reklamlar TEMA kanıtıdır. Tasarımları, sözleri ve fotoğrafları kopyalama; aynı kitleye kendi özgün tasarımını yap.</p>
         <div className="pn">
           <table>
@@ -118,7 +119,7 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
                   </ul>
                 )}
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <form action={podBrifUret}><input type="hidden" name="tema" value={f.anahtar} /><input type="hidden" name="tip" value={tip || ''} /><button>Tasarım brifi üret</button></form>
+                  <form action={podBrifUret}><input type="hidden" name="tema" value={f.anahtar} /><input type="hidden" name="tip" value={tip || ''} /><GonderButon bekleme="Fikirler üretiliyor…">Tasarım brifi üret</GonderButon></form>
                   <a className="sm" style={{ fontWeight: 600 }} href={`/pod?tema=${encodeURIComponent(f.anahtar)}${tip ? `&tip=${tip}` : ''}`}>Reklamları gör</a>
                 </div>
               </div>

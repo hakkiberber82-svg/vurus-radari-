@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { ASAMA, PuanCubugu, kutuphaneAra, para, sayiYaz, tarih } from '@/components/Ufak';
 import { aiTaslakUret, karKaydet, notKaydet, shopifyGonder, tedarikBul, tekTusEkle } from '../../actions';
 import { karHesapla } from '@/lib/tedarik';
+import { GonderButon } from '@/components/GonderButon';
 
 export const maxDuration = 300;
 
@@ -103,7 +104,7 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
           : <p className="sm mu">Henüz arama yapılmadı.</p>}
         <form action={tedarikBul} className="satir" style={{ marginTop: 12 }}>
           <input type="hidden" name="anahtar" value={u.anahtar} />
-          <button className="ghost">{tedarik?.length ? 'Tedarikçileri yenile' : 'Tedarikçi bul'} (~0,03 $)</button>
+          <GonderButon className="ghost" bekleme="Arama başlatılıyor…">{tedarik?.length ? 'Tedarikçileri yenile' : 'Tedarikçi bul'} (~0,03 $)</GonderButon>
         </form>
         <p className="sm mu">Fiyatlar yaklaşık € (USD × 0,92). Siparişten önce tedarikçi sayfasında kargo süresi, varyant fiyatı ve yorumları kontrol et.</p>
       </div>
@@ -113,8 +114,8 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
         <p className="sm mu">Tek tuş: tedarikçiyi bulur, Claude Fable ile satış odaklı Almanca ürün sayfası yazar, tedarikçi fotoğrafından 3 yeni görsel üretir, ürünü doğru koleksiyona koyup mağazanda yayınlar. Rakibin fotoğrafı ve metni kullanılmaz.</p>
         {(sp.mesaj || u.son_islem) && <p className="bilgi">{sp.mesaj || u.son_islem}</p>}
         <div className="satir" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
-          <form action={tekTusEkle}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><button style={{ background: 'var(--ok)', fontSize: 19, padding: '12px 18px' }}>🚀 Tek tuşla mağazama ekle</button></form>
-          <form action={tekTusEkle}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="0" /><button className="ghost">Taslak olarak ekle</button></form>
+          <form action={tekTusEkle}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><GonderButon style={{ background: 'var(--ok)', fontSize: 19, padding: '12px 18px' }} bekleme="Mağazana ekleniyor…|Tedarikçi, Almanca sayfa, 3 görsel ve Shopify adımları çalışıyor. 1–3 dakika sürer; bu sayfayı kapatma.">🚀 Tek tuşla mağazama ekle</GonderButon></form>
+          <form action={tekTusEkle}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="0" /><GonderButon className="ghost" bekleme="Taslak hazırlanıyor…|Sayfa ve görseller üretiliyor, sonra Shopify'a taslak olarak gönderilecek. 1–3 dakika; sayfayı kapatma.">Taslak olarak ekle</GonderButon></form>
         </div>
         {taslak ? (
           <div style={{ marginTop: 10 }}>
@@ -129,8 +130,8 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
           </div>
         ) : null}
         <div className="satir" style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <form action={aiTaslakUret}><input type="hidden" name="anahtar" value={u.anahtar} /><button className={taslak ? 'ghost' : ''}>{taslak ? 'Sayfayı yeniden üret' : 'Sadece sayfayı üret (önizleme)'} (~0,20 $)</button></form>
-          {taslak && !taslak.shopify_id && <form action={shopifyGonder}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><button>Bu sayfayı yayınla</button></form>}
+          <form action={aiTaslakUret}><input type="hidden" name="anahtar" value={u.anahtar} /><GonderButon className={taslak ? 'ghost' : ''} bekleme="Sayfa üretiliyor…|Claude Almanca metni yazıyor, 3 görsel üretiliyor. 1–3 dakika.">{taslak ? 'Sayfayı yeniden üret' : 'Sadece sayfayı üret (önizleme)'} (~0,20 $)</GonderButon></form>
+          {taslak && !taslak.shopify_id && <form action={shopifyGonder}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><GonderButon bekleme="Shopify'a gönderiliyor…">Bu sayfayı yayınla</GonderButon></form>}
           {taslak?.shopify_url && <a href={taslak.shopify_url} target="_blank" rel="noopener noreferrer" style={{ alignSelf: 'center', fontWeight: 600 }}>Shopify'da aç ↗</a>}
         </div>
         <p className="sm mu">Üretim 1–3 dakika sürer, sayfa bu sırada yükleniyor görünür. Sahte yorum, sahte indirim ve sahte geri sayım kullanılmaz (Almanya'da Abmahnung riski). Yayından sonra mağazanda bir kez kontrol et.</p>

@@ -2,6 +2,7 @@ import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
 import { favoriDegistir, tekTusEkle } from './actions';
+import { GonderButon } from '@/components/GonderButon';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -136,7 +137,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                   <div style={{ display: 'flex', gap: 6 }}>
                   <form action={tekTusEkle}>
                     <input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=${asama}`} />
-                    <button className="yildiz" title="Tek tuşla mağazama ekle" aria-label="Mağazama ekle">🚀</button>
+                    <GonderButon className="yildiz" title="Tek tuşla mağazama ekle" ariaLabel="Mağazama ekle" bekleme="Ekleniyor">🚀</GonderButon>
                   </form>
                   <form action={favoriDegistir}>
                     <input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="favori" value={u.favori ? '0' : '1'} />
