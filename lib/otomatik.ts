@@ -46,7 +46,7 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   }
   const { pazarSonuclari, pazarBaslat, PAZAR_KARAR } = await import('./pazar');
   const pazar = await pazarSonuclari((abdUrunler || []).map((u: any) => u.anahtar));
-  const abdAday = (abdUrunler || []).filter((u: any) => !atla.has(u.anahtar) && SIRA[u.puan_detay?.abd?.de?.sonuc] != null && (u.problem_puan == null || u.problem_puan >= esikAbd - 10) && pazar.get(u.anahtar)?.karar !== 'ucuz')
+  const abdAday = (abdUrunler || []).filter((u: any) => !atla.has(u.anahtar) && SIRA[u.puan_detay?.abd?.de?.sonuc] != null && u.problem_puan != null && u.problem_puan >= esikAbd - 10 && pazar.get(u.anahtar)?.karar !== 'ucuz')
     .sort((a: any, b: any) => SIRA[a.puan_detay.abd.de.sonuc] - SIRA[b.puan_detay.abd.de.sonuc] || (b.puan + (b.problem_puan ?? 50)) - (a.puan + (a.problem_puan ?? 50)))
     .slice(0, adet);
   if (abdAday.length) {

@@ -126,7 +126,10 @@ export async function abdIsle(taramaId: number, runId: string): Promise<string> 
   const anahtarlar = adaylar.map(a => `us:${a.kok}`);
   const { data: varolan } = await d.from('urunler').select('anahtar,guncellendi').in('anahtar', anahtarlar.length ? anahtarlar : ['-']);
   const yakin = new Set((varolan || []).filter((x: any) => Date.now() - Date.parse(x.guncellendi) < 60 * GUN).map((x: any) => x.anahtar));
-  const secilen = adaylar.filter(a => !yakin.has(`us:${a.kok}`)).slice(0, Number(process.env.ABD_ADAY || 6));
+  const { problemSuz, problemAlanlari } = await import('./problem');
+  const suzulen = await problemSuz(adaylar.filter(a => !yakin.has(`us:${a.kok}`)).slice(0, 40), a => insanAdi(a.orn.handle!) || a.kok, a => a.rs.slice(0, 2).map(r => `${r.baslik} ${r.metin}`.slice(0, 200)));
+  const problemMap = new Map(suzulen.map(x => [x.aday, x.p]));
+  const secilen = suzulen.map(x => x.aday).sort((a, b) => (b.puan + problemMap.get(b)!.puan) - (a.puan + problemMap.get(a)!.puan)).slice(0, Number(process.env.ABD_ADAY || 6));
   const detaylar = await sinirli(secilen, 4, a => urunDetayi(a.orn.alanAdi, a.orn.handle!));
 
   const { analizBaslat } = await import('./analiz');
@@ -143,12 +146,13 @@ export async function abdIsle(taramaId: number, runId: string): Promise<string> 
       magazalar: a.magazalar.slice(0, 10), magaza_sayisi: a.magazalar.length, aktif_reklam: a.reklam, son7: 0, ilk_reklam: a.ilk,
       puan: a.puan, puan_detay: { abd }, asama: 'abd', not_metni: `🇺🇸 ABD'de ${a.enUzunGun} gündür reklamda, ${a.reklam} reklam, ${a.magazalar.length} mağaza.`,
       son_islem: "🇩🇪 Almanya'da reklam analizi yapılıyor…", guncellendi: new Date().toISOString(),
+      ...problemAlanlari(problemMap.get(a)!),
     }, { onConflict: 'anahtar' });
     const r = await analizBaslat(ad, 'DE', { abd: anahtar, kelimeBasina: 30, maksKelime: 2 });
     if (!r.ok) await d.from('urunler').update({ puan_detay: { abd: { ...abd, durum: 'hata' } }, son_islem: `Almanya analizi başlamadı: ${r.mesaj}`.slice(0, 300) }).eq('anahtar', anahtar);
     sonuclar.push(`${ad}${r.ok ? '' : ' (analiz başlamadı)'}`);
   }
-  await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number(maliyet.toFixed(3)), ozet: { reklam: ham.length, aday: adaylar.length, secilen: sonuclar } }).eq('id', taramaId);
+  await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number(maliyet.toFixed(3)), ozet: { reklam: ham.length, aday: adaylar.length, problem_gecen: suzulen.length, secilen: sonuclar } }).eq('id', taramaId);
   return `ABD: ${ham.length} reklam, ${adaylar.length} aday; Almanya analizine giden: ${sonuclar.join(' · ') || 'yok'}`;
 }
 

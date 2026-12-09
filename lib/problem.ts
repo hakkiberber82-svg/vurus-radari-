@@ -32,3 +32,26 @@ export async function problemAnalizi(ulke = 'DE', maks = 60): Promise<string> {
   }
   return `Problem analizi: ${say} ürün puanlandı`;
 }
+
+// ABD/TikTok adaylarını Almanya analizine göndermeden önce süz: sadece gerçek bir derdi çözen ürünler geçer.
+// Giyim, iç çamaşırı gibi sıradan ürünler (doymuş pazar) elenir. Dönen dizi adayın problem sonucu (yoksa null).
+export async function problemSuz<T>(adaylar: T[], ad: (a: T) => string, metin: (a: T) => string[] = () => []): Promise<{ aday: T; p: import('./ai').ProblemSonuc }[]> {
+  if (!process.env.ANTHROPIC_API_KEY || !adaylar.length) return [];
+  const esik = Number(process.env.PROBLEM_ESIK ?? 60);
+  const sonuc: { aday: T; p: import('./ai').ProblemSonuc }[] = [];
+  for (let i = 0; i < adaylar.length; i += 20) {
+    const grup = adaylar.slice(i, i + 20);
+    let r: import('./ai').ProblemSonuc[] = [];
+    try { r = await problemAnaliziUret(grup.map((a, k) => ({ no: k + 1, ad: ad(a), reklamlar: metin(a).slice(0, 2) }))); } catch { continue; }
+    for (const x of r) {
+      const a = grup[Number(x.no) - 1];
+      const puan = x.siradan ? Math.min(Number(x.puan) || 0, 40) : Number(x.puan) || 0;
+      if (a && puan >= esik) sonuc.push({ aday: a, p: { ...x, puan } });
+    }
+  }
+  return sonuc;
+}
+export const problemAlanlari = (p: import('./ai').ProblemSonuc) => ({
+  problem_puan: Math.max(0, Math.min(100, Math.round(p.puan))), problem: (p.problem || '').slice(0, 200) || null,
+  hedef_kitle: (p.hedef_kitle || '').slice(0, 120) || null, problem_analiz: p, problem_tarih: new Date().toISOString(),
+});

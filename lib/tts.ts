@@ -10,8 +10,9 @@ const AKTOR = 'lergassy~tiktok-shop-top-products-scraper';
 const API = 'https://api.apify.com/v2';
 const GUN = 86_400_000;
 const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
-// Kadınlara yönelik ve ev kategorileri (TTS_KATEGORILER ile değiştirilebilir)
-const KATEGORILER = ['Womenswear & Underwear', 'Fashion Accessories', 'Beauty & Personal Care', 'Home Supplies', 'Kitchenware'];
+// Problem çözen ürünlerin çıktığı kategoriler (kadın odaklı: güzellik cihazları, ev, mutfak, evcil hayvan).
+// Giyim/iç çamaşırı bilinçli olarak yok: sıradan ve doymuş. TTS_KATEGORILER ile değiştirilebilir.
+const KATEGORILER = ['Beauty & Personal Care', 'Home Supplies', 'Kitchenware', 'Household Appliances', 'Pet Supplies', 'Tools & Hardware'];
 const KATEGORI_BASINA = 25;
 
 export async function ttsBaslat(elle = false): Promise<{ ok: boolean; mesaj: string }> {
@@ -74,7 +75,11 @@ export async function ttsIsle(taramaId: number, runId: string): Promise<string> 
   const anahtarlar = adaylar.map(a => `tt:${a.r.productId}`);
   const { data: varolan } = await d.from('urunler').select('anahtar,guncellendi').in('anahtar', anahtarlar.length ? anahtarlar : ['-']);
   const yakin = new Set((varolan || []).filter((x: any) => Date.now() - Date.parse(x.guncellendi) < 60 * GUN).map((x: any) => x.anahtar));
-  const secilen = adaylar.filter(a => !yakin.has(`tt:${a.r.productId}`)).slice(0, Number(process.env.TTS_ADAY || 5));
+  // Sadece gerçek bir derdi çözen ürünler Almanya analizine gider (sıradan ürünler, giyim vb. elenir)
+  const { problemSuz, problemAlanlari } = await import('./problem');
+  const suzulen = await problemSuz(adaylar.filter(a => !yakin.has(`tt:${a.r.productId}`)).slice(0, 40), a => String(a.r.title), a => [(a.r.categoryNames || []).join(' > ')]);
+  const problemMap = new Map(suzulen.map(x => [x.aday, x.p]));
+  const secilen = suzulen.map(x => x.aday).sort((a, b) => (b.puan + problemMap.get(b)!.puan) - (a.puan + problemMap.get(a)!.puan)).slice(0, Number(process.env.TTS_ADAY || 5));
   const { analizBaslat } = await import('./analiz');
   const sonuclar: string[] = [];
   for (const a of secilen) {
@@ -91,12 +96,13 @@ export async function ttsIsle(taramaId: number, runId: string): Promise<string> 
       magazalar: [r.shopName].filter(Boolean), magaza_sayisi: 1, aktif_reklam: 0, son7: 0, ilk_reklam: r.launchDate || null,
       puan: a.puan, puan_detay: { abd }, asama: 'abd', not_metni: `🇺🇸 TikTok Shop: 30 günde ${a.satis} satış, büyüme %${Math.round(a.buyume)}.`,
       son_islem: "🇩🇪 Almanya'da reklam analizi yapılıyor…", guncellendi: new Date().toISOString(),
+      ...problemAlanlari(problemMap.get(a)!),
     }, { onConflict: 'anahtar' });
     const b = await analizBaslat(ad, 'DE', { abd: anahtar, kelimeBasina: 30, maksKelime: 2 });
     if (!b.ok) await d.from('urunler').update({ puan_detay: { abd: { ...abd, durum: 'hata' } }, son_islem: `Almanya analizi başlamadı: ${b.mesaj}`.slice(0, 300) }).eq('anahtar', anahtar);
     sonuclar.push(`${ad.slice(0, 50)}${b.ok ? '' : ' (analiz başlamadı)'}`);
   }
   const maliyet = bilgi.usd ?? 0.03 + ham.length * 0.0027;
-  await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number(maliyet.toFixed(3)), ozet: { urun: ham.length, aday: adaylar.length, secilen: sonuclar } }).eq('id', taramaId);
-  return `TikTok Shop: ${ham.length} ürün, ${adaylar.length} aday; Almanya analizine giden: ${sonuclar.join(' · ') || 'yok'}`;
+  await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number(maliyet.toFixed(3)), ozet: { urun: ham.length, aday: adaylar.length, problem_gecen: suzulen.length, secilen: sonuclar } }).eq('id', taramaId);
+  return `TikTok Shop: ${ham.length} ürün, ${adaylar.length} aday, ${suzulen.length} problem çözen; Almanya analizine giden: ${sonuclar.join(' · ') || 'yok'}`;
 }

@@ -120,14 +120,14 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
       {asama === 'abd' && (
         <form action={abdSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=abd`} />
-          <span className="sm">🇺🇸→🇩🇪 <b>ABD → Almanya boşluğu:</b> her pazartesi ve perşembe ABD'de uzun süredir dönen ve çoğalan reklamlar bulunur, en güçlü 6 ürün Almanya'da reklam analizinden geçer. <b>🟢 Reklam boşluğu</b> = ABD'de tutuyor, Almanya'da Meta'da reklamını yapan yok (Amazon/eBay'de yine de satılıyor olabilir, fiyatına bak). Otomatik ekleme önce bu listeden (🟡 Erken, sonra 🟢 Boşluk) seçer.</span>
+          <span className="sm">🇺🇸→🇩🇪 <b>ABD → Almanya boşluğu:</b> her pazartesi ve perşembe ABD'de uzun süredir dönen ve çoğalan reklamlar bulunur, problem çözen en güçlü 6 ürün Almanya'da reklam analizinden geçer. <b>🟢 Reklam boşluğu</b> = ABD'de tutuyor, Almanya'da Meta'da reklamını yapan yok (Amazon/eBay'de yine de satılıyor olabilir, fiyatına bak). Otomatik ekleme önce bu listeden (🟡 Erken, sonra 🟢 Boşluk) seçer.</span>
           <GonderButon className="ghost" bekleme="Başlatılıyor…|ABD reklamları taranıyor; adaylar 10–20 dakikada Almanya analizine girer.">Şimdi ABD tara (Meta)</GonderButon>
         </form>
       )}
       {asama === 'abd' && (
         <form action={ttsSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=abd`} />
-          <span className="sm">🎵 <b>TikTok Shop ABD:</b> her çarşamba ABD TikTok Shop'ta son 30 günde en hızlı büyüyen ürünler (kadın giyim, aksesuar, güzellik cihazları, ev, mutfak). En güçlü 5'i Almanya reklam analizi ve Amazon.de kontrolünden geçer. Kozmetik ve takviye elenir.</span>
+          <span className="sm">🎵 <b>TikTok Shop ABD:</b> her çarşamba ABD TikTok Shop'ta son 30 günde en hızlı büyüyen ürünler (güzellik cihazları, ev, mutfak, ev aletleri, evcil hayvan, alet). Sadece <b>gerçek bir derdi çözen</b> ürünler (problem puanı 60+) Almanya analizi ve Amazon.de kontrolüne gider; giyim, kozmetik ve sıradan ürünler elenir.</span>
           <GonderButon className="ghost" bekleme="Başlatılıyor…|TikTok Shop ABD en çok satanları okunuyor; adaylar 10–20 dakikada Almanya analizine girer.">Şimdi TikTok Shop tara</GonderButon>
         </form>
       )}
