@@ -45,3 +45,33 @@ export async function amazonArastirma(kelime: string): Promise<string> {
    Yorumlar: ${yorumlar}`;
   }).join('\n');
 }
+
+// Elle bulunan AliExpress linki → ürün bilgisi (başlık, € fiyat, görsel, satış, puan). Uygulamanın kısa linki (a.aliexpress.com/_…) da çalışır.
+export async function aliexpressId(link: string): Promise<string | null> {
+  const bul = (t: string) => (decodeURIComponent(t).match(/item\/(\d{8,})/) || decodeURIComponent(t).match(/(?:productIds?|itemId|objectId)=(\d{8,})/) || [])[1] || null;
+  let id = bul(link);
+  if (!id && /^https?:/i.test(link)) {
+    try {
+      const r = await fetch(link, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
+      id = bul(r.headers.get('location') || '') || bul(await r.text().catch(() => ''));
+    } catch { /* */ }
+  }
+  if (!id && /^\d{8,}$/.test(link.trim())) id = link.trim();
+  return id;
+}
+export async function aliexpressUrun(link: string) {
+  const id = await aliexpressId(link);
+  if (!id) throw new Error('AliExpress ürün numarası bulunamadı. Uygulamada Paylaş → Linki kopyala ile dene.');
+  const [x] = await senkron('piotrv1001~aliexpress-product-details-scraper', { productIds: [id], shipTo: 'DE', currency: 'EUR', maxItems: 1, includeDescription: false }, 0.03);
+  if (!x) throw new Error('AliExpress ürünü okunamadı (bir süre sonra tekrar dene).');
+  const sayi = (v: any) => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[^0-9.,]/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null; };
+  const fiyat = sayi(ilk(x, ['salePrice', 'price.min', 'price.value', 'prices.salePrice', 'minPrice', 'price', 'originalPrice']));
+  const g = ilk(x, ['images', 'imageUrls', 'productImages', 'imagePathList', 'image', 'imageUrl']);
+  const gorsel = (Array.isArray(g) ? (typeof g[0] === 'string' ? g[0] : g[0]?.url) : g) || null;
+  return {
+    id, baslik: String(ilk(x, ['title', 'productTitle', 'name', 'subject']) || 'AliExpress ürünü').slice(0, 240),
+    fiyatEur: fiyat, gorsel: gorsel && String(gorsel).startsWith('//') ? `https:${gorsel}` : gorsel,
+    satis: sayi(ilk(x, ['orders', 'sold', 'tradeCount', 'salesCount'])), puan: sayi(ilk(x, ['rating', 'averageStar', 'starRating', 'evaluation.rating'])),
+    link: `https://www.aliexpress.com/item/${id}.html`,
+  };
+}

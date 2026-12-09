@@ -40,10 +40,10 @@ export default async function Analiz({ searchParams }: { searchParams: Promise<{
       </form>
 
       <form action={cjUrunAnaliz} className="pn" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <b style={{ flex: '1 1 100%' }}>📦 CJ ürününü analiz et</b>
-        <span className="sm mu" style={{ flex: '1 1 100%', marginTop: -6 }}>CJ'de bulduğun ürünün linkini yapıştır: alış fiyatı, Almanya deposu ve kargo okunur, Amazon.de fiyatı ve Almanya'daki Meta reklamları kontrol edilir, kâr hesaplanır. Uygunsa tek tuşla mağazana eklersin.</span>
-        <input name="url" required placeholder="CJ linki ya da SKU (ör. CJBHNSNS14555)" style={{ flex: '1 1 320px', padding: '11px 12px', fontSize: 16, borderRadius: 9, border: '1px solid var(--cizgi)' }} />
-        <GonderButon bekleme="CJ'den okunuyor…|Fiyat, depo ve kargo okunuyor; Amazon ve reklam kontrolü başlıyor.">🔎 Analiz et</GonderButon>
+        <b style={{ flex: '1 1 100%' }}>📦 Tedarikçi ürününü analiz et (CJ / AliExpress)</b>
+        <span className="sm mu" style={{ flex: '1 1 100%', marginTop: -6 }}>CJ ya da AliExpress'te bulduğun ürünün linkini yapıştır (uygulamanın paylaş linki de olur): alış fiyatı, depo ve kargo okunur, Amazon.de fiyatı ve Almanya'daki Meta reklamları kontrol edilir, kâr hesaplanır. Uygunsa tek tuşla mağazana eklersin.</span>
+        <input name="url" required placeholder="CJ / AliExpress linki ya da CJ SKU" style={{ flex: '1 1 320px', padding: '11px 12px', fontSize: 16, borderRadius: 9, border: '1px solid var(--cizgi)' }} />
+        <GonderButon bekleme="Tedarikçiden okunuyor…|Fiyat, depo ve kargo okunuyor; Amazon ve reklam kontrolü başlıyor (AliExpress ~30 sn).">🔎 Analiz et</GonderButon>
       </form>
 
       <form action={linktenEkle} className="pn" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>

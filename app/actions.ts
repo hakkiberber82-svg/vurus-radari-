@@ -461,18 +461,25 @@ export async function cjLinkEkle(form: FormData) {
 export async function cjUrunAnaliz(form: FormData) {
   const url = String(form.get('url') || '').trim();
   const git = (m: string) => redirect('/analiz?mesaj=' + encodeURIComponent(m));
-  let satir: any;
+  let satir: any; let anahtar = '';
   try {
-    const { cjLinktenTedarik } = await import('@/lib/cj');
-    satir = await cjLinktenTedarik('-', url);
+    if (/aliexpress|^\d{8,}$/i.test(url)) {
+      // AliExpress linki (uygulamanın kısa linki dahil)
+      const { aliexpressUrun } = await import('@/lib/arastirma');
+      const a = await aliexpressUrun(url);
+      anahtar = `ae:${a.id}`;
+      satir = { kaynak: 'aliexpress', baslik: a.baslik + ' · elle seçildi', fiyat: a.fiyatEur, para: 'EUR', fiyat_eur: a.fiyatEur, link: a.link, gorsel: a.gorsel, satis: a.satis, puan: a.puan, sira: 0, benzerlik: 1 };
+    } else {
+      const { cjLinktenTedarik } = await import('@/lib/cj');
+      satir = await cjLinktenTedarik('-', url);
+      anahtar = `cj:${String(satir.link).match(/-p-([\w-]+)\.html/)?.[1]}`;
+    }
   } catch (e: any) { git('❌ ' + String(e?.message || e).slice(0, 200)); }
-  const pid = String(satir.link).match(/-p-([\w-]+)\.html/)?.[1];
-  const anahtar = `cj:${pid}`;
-  const ad = String(satir.baslik).split(' [CJ')[0].trim();
+  const ad = String(satir.baslik).split(' [CJ')[0].replace(' · elle seçildi', '').trim();
   const d = db();
   const { error } = await d.from('urunler').upsert({
     anahtar, ulke: 'DE', ad, ornek_link: satir.link, gorsel_url: satir.gorsel, magazalar: [], magaza_sayisi: 0, asama: 'izleniyor',
-    guncellendi: new Date().toISOString(), son_islem: '🔎 CJ ürünü analiz ediliyor: Amazon.de fiyatı ve Almanya reklamları kontrol ediliyor.',
+    guncellendi: new Date().toISOString(), son_islem: '🔎 Ürün analiz ediliyor: Amazon.de fiyatı ve Almanya reklamları kontrol ediliyor.',
   }, { onConflict: 'anahtar' });
   if (error) git('Kayıt hatası: ' + error.message);
   await d.from('tedarikci').delete().eq('urun_anahtari', anahtar).eq('link', satir.link);
@@ -488,5 +495,5 @@ export async function cjUrunAnaliz(form: FormData) {
     const a = await analizBaslat(kelimeler.slice(0, 3).join(', ') || kelime, 'DE');
     if (a.id) { notlar.push('Almanya reklam analizi başladı'); await d.from('urunler').update({ son_islem: `🔎 Almanya'da bu ürünün reklamları: /analiz?id=${a.id} (2–3 dk). Amazon.de kontrolü aşağıda.` }).eq('anahtar', anahtar); }
   } catch (e: any) { notlar.push(String(e?.message || e).slice(0, 120)); }
-  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(`✅ "${ad}" eklendi: ${satir.fiyat_eur != null ? satir.fiyat_eur.toFixed(2).replace('.', ',') + ' € alış' : ''}${satir.kaynak === 'cj-DE' ? ' · Almanya deposu' : ''}. ${notlar.join(' · ')}. 2–3 dk sonra yenile; uygunsa "Mağazama ekle".`)}#amazon`);
+  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(`✅ "${ad}" eklendi: ${satir.fiyat_eur != null ? satir.fiyat_eur.toFixed(2).replace('.', ',') + ' € alış' : ''}${satir.kaynak === 'cj-DE' ? ' · Almanya deposu' : satir.kaynak === 'aliexpress' ? ' · AliExpress (Çin, CJ\'de Almanya deposunda aynısını bulursan daha hızlı)' : ''}. ${notlar.join(' · ')}. 2–3 dk sonra yenile; uygunsa "Mağazama ekle".`)}#amazon`);
 }
