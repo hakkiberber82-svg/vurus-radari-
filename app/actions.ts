@@ -231,6 +231,29 @@ export async function podFormatUret(form: FormData) {
   redirect(`/pod/brif?${id ? `id=${id}` : ''}${mesaj ? `&mesaj=${encodeURIComponent(mesaj)}` : ''}`);
 }
 
+// 🚀 Ölçeklenen tasarım kartından: "tasarla" (bu nişte özgün fikirler) ya da "olcekle" (aynı formatı komşu nişlere taşı)
+export async function podGrupIslem(form: FormData) {
+  const ids = String(form.get('ids') || '').split(',').filter(Boolean).slice(0, 20);
+  const mod = String(form.get('mod') || 'tasarla');
+  const tip = String(form.get('tip') || '') || null;
+  let id: number | null = null; let mesaj = '';
+  try {
+    const { data: rs } = await db().from('pod_reklamlar').select('*').in('ad_archive_id', ids);
+    if (!rs?.length) throw new Error('Reklamlar bulunamadı.');
+    const metinler = rs.map((r: any) => String(r.metin || r.baslik || '')).filter(Boolean);
+    const tema = (rs.flatMap((r: any) => r.temalar || []) as string[]).find(t => !t.startsWith('stil:')) || `tasarim:${rs[0].alan_adi || rs[0].page_name}`;
+    const { podFormatAnalizi, podOlcekle } = await import('@/lib/ai');
+    const gun = (s?: string | null) => (s ? Math.floor((Date.now() - Date.parse(s)) / 86_400_000) : 0);
+    const fikirler = mod === 'olcekle'
+      ? await podOlcekle({ reklamlar: metinler, tip })
+      : await podFormatAnalizi({ tema: tema.split(':')[1] || tema, tip, reklamlar: rs.map((r: any) => ({ gun: gun(r.start_date), magaza: String(r.alan_adi || r.page_name || ''), metin: String(r.metin || r.baslik || '') })) });
+    if (!fikirler.length) throw new Error('Fikir üretilemedi, tekrar dene.');
+    const { data } = await db().from('pod_brif').insert({ tema: mod === 'olcekle' ? `olcekle:${rs[0].alan_adi || 'format'}` : tema, tip, fikirler }).select('id').single();
+    id = data?.id ?? null;
+  } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }
+  redirect(`/pod/brif?${id ? `id=${id}` : ''}${mesaj ? `&mesaj=${encodeURIComponent(mesaj)}` : ''}`);
+}
+
 export async function podGorselUret(form: FormData) {
   const id = Number(form.get('id')); const i = Number(form.get('i'));
   const git = (m?: string) => redirect(`/pod/brif?id=${id}${m ? `&mesaj=${encodeURIComponent(m)}` : ''}#f${i}`);

@@ -1,6 +1,6 @@
 import { KATEGORI_AD, Kategori, TemaSatiri, temaIstatistikleri, temaReklamlari, podMu } from '@/lib/pod';
 import { tarih } from '@/components/Ufak';
-import { podBrifUret, podTara, podAbdTara, podFormatUret } from '../actions';
+import { podBrifUret, podTara, podAbdTara, podFormatUret, podGrupIslem } from '../actions';
 import { podAbdSon } from '@/lib/podAbd';
 import { GonderButon } from '@/components/GonderButon';
 
@@ -122,14 +122,19 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
         {!olcek.length ? <p className="sm mu">Henüz aynı tasarıma birden çok reklam açan satıcı yok.</p> : (
           <div className="pod-galeri">
             {olcek.map(g => (
-              <a key={g.k} href={String(g.link || '').split('?')[0]} target="_blank" rel="noopener noreferrer" className="pod-k">
-                <span className="pod-g" style={g.gorsel ? { backgroundImage: `url("${String(g.gorsel).replace(/"/g, '%22')}")` } : undefined} />
-                <b>{g.varyant} reklam{g.yeni7 ? ` · +${g.yeni7} yeni` : ''}</b>
-                <small>{g.enEski} gün{g.erisim ? ` · ${(g.erisim / 1000).toFixed(g.erisim >= 10000 ? 0 : 1)}B erişim` : ''}{g.artis ? ` · ${g.artis > 0 ? '+' : ''}${g.artis}%` : ''}</small>
-                <small>{g.magaza}</small>
-              </a>))}
+              <div key={g.k} className="pod-k">
+                <a href={String(g.link || '').split('?')[0]} target="_blank" rel="noopener noreferrer" style={{ display: 'contents', color: 'inherit' }}>
+                  <span className="pod-g" style={g.gorsel ? { backgroundImage: `url("${String(g.gorsel).replace(/"/g, '%22')}")` } : undefined} />
+                  <b>{g.varyant} reklam{g.yeni7 ? ` · +${g.yeni7} yeni` : ''}</b>
+                  <small>{g.enEski} gün{g.erisim ? ` · ${(g.erisim / 1000).toFixed(g.erisim >= 10000 ? 0 : 1)}B erişim` : ''}{g.artis ? ` · ${g.artis > 0 ? '+' : ''}${g.artis}%` : ''}</small>
+                  <small>{g.magaza}</small>
+                </a>
+                <form action={podGrupIslem}><input type="hidden" name="ids" value={g.rs.map((r: any) => r.ad_archive_id).join(',')} /><input type="hidden" name="tip" value={tip || ''} /><input type="hidden" name="mod" value="tasarla" /><GonderButon className="mini" bekleme="Tasarlanıyor…|30–60 sn">🎨 Tasarla</GonderButon></form>
+                <form action={podGrupIslem}><input type="hidden" name="ids" value={g.rs.map((r: any) => r.ad_archive_id).join(',')} /><input type="hidden" name="tip" value={tip || ''} /><input type="hidden" name="mod" value="olcekle" /><GonderButon className="mini ghost" bekleme="Ölçekleniyor…|30–60 sn">🚀 Ölçekle</GonderButon></form>
+              </div>))}
           </div>
         )}
+        <p className="sm"><b>🎨 Tasarla:</b> bu nişte, kazanan formatta özgün tasarım fikirleri. <b>🚀 Ölçekle:</b> aynı kazanan formatı 6 komşu nişe taşı (ör. iş esprisi → elektrikçi, hemşire, kamyoncu…). İkisinde de slogan ve çizim özgün, kopya yok.</p>
         <p className="sm mu">Bir satıcı aynı tasarım için çok sayıda reklam varyantı açıyor, yenilerini ekliyor ve erişim büyüyorsa o tasarım satıyor demektir; kaybedene kimse para basmaz. Erişim artışı her sabahki taramayla birikir.</p>
       </div>
       <div className="pn">

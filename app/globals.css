@@ -205,3 +205,5 @@ body:has(input[form="toplu"]:checked) .toplu-bar{display:flex}
 .pod-k{display:flex;flex-direction:column;gap:3px;text-decoration:none;color:inherit;font-size:13px}
 .pod-g{display:block;aspect-ratio:1/1;border-radius:10px;background:#E1E7EF center/cover no-repeat}
 .pod-k small{color:#7C8BA3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.pod-k form{margin:0}.pod-k button.mini{width:100%;padding:7px 6px;font-size:13px;border-radius:8px}

@@ -392,3 +392,22 @@ En güçlü kanıta sahip 3-4 FORMATI bul (mutlaka en az 3) ve her biri için ö
   const sira: Record<string, number> = { 'yüksek': 0, orta: 1, 'düşük': 2 };
   return (Array.isArray(r?.formatlar) ? r.formatlar : []).sort((a, b) => (sira[a.guven] ?? 3) - (sira[b.guven] ?? 3));
 }
+
+// Ölçekle: kazanan bir POD FORMATINI komşu nişlere uygular (ör. "Einmal mit Profis" iş esprisi → Elektriker, KFZ, Pflege…).
+// Format serbesttir; slogan ve çizim her niş için özgün yazılır.
+export async function podOlcekle(o: { reklamlar: string[]; tip?: string | null }): Promise<PodFormat[]> {
+  const sistem = `Sen Almanya POD pazarında kazanan bir tasarım FORMATINI yeni nişlere taşıyan bir tasarımcısın.
+- Önce reklamlardan formatı soyut olarak çıkar (yapı: karakter + üst/alt slogan, ikon seçimi + isim, fotoğraf kolajı vb.).
+- Sonra bu formatı 6 FARKLI komşu nişe uygula (meslekler, hobiler, aile rolleri). Her niş için TAMAMEN YENİ Almanca slogan ve özgün çizim fikri.
+- Rakibin sloganını, karakterini, çizimini, marka adını KOPYALAMA veya yakın taklit etme. Telifli karakter, logo, ünlü kişi yok.
+- Sadece istenen JSON'u döndür.`;
+  const istek = `Kazanan reklamlar (aynı tasarım, satıcı para basıyor):\n${o.reklamlar.slice(0, 8).map((x, i) => `${i + 1}. ${x.replace(/\s+/g, ' ').slice(0, 220)}`).join('\n')}
+Ürün tipi: ${o.tip || 'T-Shirt/Hoodie'}
+JSON: {"formatlar":[{"format":"formatın kısa Türkçe adı","kanit":"Türkçe: hangi niş ve neden tutar","guven":"orta","ad":"niş adı","slogan":"YENİ Almanca slogan","ceviri":"Türkçesi","konsept":"Türkçe kısa","stil":"stil","renkler":"renkler + kumaş","urun":"T-Shirt/Hoodie","gorsel_istemi":"English prompt for an ORIGINAL print-ready design: centered print design, plain background, no mockup, exact German text in quotes, flat vector style; original character, no logos, no real people"}]}`;
+  const r = await claudeJson<{ formatlar: PodFormat[] }>(sistem, istek, {
+    type: 'object', properties: { formatlar: { type: 'array', items: { type: 'object', properties: {
+      format: S, kanit: S, guven: S, ad: S, slogan: S, ceviri: S, konsept: S, stil: S, renkler: S, urun: S, gorsel_istemi: S,
+    }, required: ['format', 'kanit', 'guven', 'ad', 'slogan', 'ceviri', 'konsept', 'stil', 'renkler', 'urun', 'gorsel_istemi'] }, minItems: 4, maxItems: 6 } }, required: ['formatlar'],
+  }, 5000);
+  return Array.isArray(r?.formatlar) ? r.formatlar : [];
+}
