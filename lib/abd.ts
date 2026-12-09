@@ -18,7 +18,8 @@ const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PR
 const GENEL_KELIMELER = ['TikTok made me buy it', 'as seen on TikTok'];
 const KELIME_BASINA = 40;
 // Dropshipping'e uymayan ya da Almanya'da hukuken riskli kategoriler (gıda takviyesi, ilaç, kozmetik iddiaları, kişiselleştirilmiş takı, araç parçası)
-const ELE = /\b(gumm(y|ies)|supplement|capsule|vitamin|sea ?moss|probiotic|collagen|serum|mascara|cream|oil treatment|warts?|cbd|thc|weight ?loss|testosterone|personali[sz]ed|custom name|tires?|insurance|loan|course|ebook|coaching)\b/i;
+// Kozmetik (krem, serum, makyaj, şampuan…) AB'de CPNP kaydı ve sorumlu kişi ister → dropshipping'e uygun değil
+export const ELE = /\b(gumm(y|ies)|supplement|capsules?|vitamins?|sea ?moss|probiotic|collagen|serum|mascara|creams?|lotion|moisturi[sz]er|lip ?(gloss|stick|oil|balm|liner)|foundation|concealer|toner|shampoo|conditioner|perfume|fragrance|sunscreen|spf|skin ?care|face ?mask|eyeliner|blush|bronzer|nail polish|hair ?oil|oil treatment|warts?|cbd|thc|weight ?loss|testosterone|personali[sz]ed|custom name|tires?|insurance|loan|course|ebook|coaching)\b/i;
 
 // Almanya'daki aktif ürün kelimelerini İngilizceye çevirip ABD'de aynı kategorilerde arar
 async function abdKelimeleri(): Promise<string[]> {
@@ -35,6 +36,7 @@ export type AbdBilgi = {
   reklam: number; aktif: number; magaza: number; enUzunGun: number; ilk: string | null; link: string; fiyatUsd: number | null;
   videolar?: { id: string; video: string | null; gorsel: string | null; sayfa: string; baslik: string; gun: number }[];
   durum: 'analiz' | 'bitti' | 'hata';
+  kaynak?: 'meta' | 'tiktok'; satis30?: number | null; gelir30?: number | null; buyume?: number | null; kategori?: string | null;
   de?: { karar: AnalizSonuc['karar']; satici: number; aktifSatici: number; sonuc: 'bosluk' | 'erken' | 'gec' };
 };
 
@@ -170,12 +172,13 @@ export async function abdKarar(anahtar: string, s: AnalizSonuc, kelime = ''): Pr
 export type AbdDurum = { yuzde: number; metin: string; kalanDk: number | null } | null;
 export async function abdDurum(): Promise<AbdDurum> {
   const d = db();
-  const { data } = await d.from('taramalar').select('id,durum,basladi,apify_run_id,ozet').eq('platform', 'abd').order('basladi', { ascending: false }).limit(1);
+  const { data } = await d.from('taramalar').select('id,durum,basladi,apify_run_id,ozet,platform').in('platform', ['abd', 'tts']).order('basladi', { ascending: false }).limit(1);
   const t = data?.[0];
   if (!t || t.durum === 'hata') return null;
   const gecenDk = (Date.now() - Date.parse(t.basladi)) / 60_000;
   if (t.durum === 'basladi' || t.durum === 'isleniyor') {
     if (gecenDk > 60) return null;
+    if (t.platform === 'tts') return { yuzde: Math.min(55, Math.round(5 + gecenDk * 12)), metin: '🇺🇸 TikTok Shop ABD en çok satanları okunuyor…', kalanDk: Math.max(1, Math.round(4 - gecenDk)) + 5 };
     const hedef = Math.max(1, (t.ozet?.kelimeler?.length || 8) * KELIME_BASINA);
     let adet = 0;
     const tok = process.env.APIFY_TOKEN;

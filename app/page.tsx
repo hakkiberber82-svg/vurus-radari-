@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { abdSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle } from './actions';
+import { abdSimdi, ttsSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 import { ABD_SONUC, abdDurum } from '@/lib/abd';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
@@ -121,7 +121,14 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
         <form action={abdSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=abd`} />
           <span className="sm">🇺🇸→🇩🇪 <b>ABD → Almanya boşluğu:</b> her pazartesi ve perşembe ABD'de uzun süredir dönen ve çoğalan reklamlar bulunur, en güçlü 6 ürün Almanya'da reklam analizinden geçer. <b>🟢 Reklam boşluğu</b> = ABD'de tutuyor, Almanya'da Meta'da reklamını yapan yok (Amazon/eBay'de yine de satılıyor olabilir, fiyatına bak). Otomatik ekleme önce bu listeden (🟡 Erken, sonra 🟢 Boşluk) seçer.</span>
-          <GonderButon className="ghost" bekleme="Başlatılıyor…|ABD reklamları taranıyor; adaylar 10–20 dakikada Almanya analizine girer.">Şimdi ABD tara</GonderButon>
+          <GonderButon className="ghost" bekleme="Başlatılıyor…|ABD reklamları taranıyor; adaylar 10–20 dakikada Almanya analizine girer.">Şimdi ABD tara (Meta)</GonderButon>
+        </form>
+      )}
+      {asama === 'abd' && (
+        <form action={ttsSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
+          <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=abd`} />
+          <span className="sm">🎵 <b>TikTok Shop ABD:</b> her çarşamba ABD TikTok Shop'ta son 30 günde en hızlı büyüyen ürünler (kadın giyim, aksesuar, güzellik cihazları, ev, mutfak). En güçlü 5'i Almanya reklam analizi ve Amazon.de kontrolünden geçer. Kozmetik ve takviye elenir.</span>
+          <GonderButon className="ghost" bekleme="Başlatılıyor…|TikTok Shop ABD en çok satanları okunuyor; adaylar 10–20 dakikada Almanya analizine girer.">Şimdi TikTok Shop tara</GonderButon>
         </form>
       )}
       <form action={otomatikSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
@@ -159,7 +166,9 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                   const a = u.puan_detay.abd; const de = a.de ? ABD_SONUC[a.de.sonuc as 'bosluk'] : null;
                   return (
                     <div className={`dert ${de?.[1] === 'iyi' ? 'iyi' : ''}`}>
-                      <b>🇺🇸</b> {a.enUzunGun} gündür, {a.reklam} reklam, {a.magaza} mağaza{a.fiyatUsd ? ` · ${a.fiyatUsd.toFixed(2)} $` : ''}
+                      {a.kaynak === 'tiktok'
+                        ? <><b>🎵🇺🇸</b> TikTok Shop: 30 günde {sayiYaz(a.satis30)} satış{a.buyume != null ? `, büyüme %${a.buyume}` : ''}{a.fiyatUsd ? ` · ${Number(a.fiyatUsd).toFixed(2)} $` : ''}</>
+                        : <><b>🇺🇸</b> {a.enUzunGun} gündür, {a.reklam} reklam, {a.magaza} mağaza{a.fiyatUsd ? ` · ${a.fiyatUsd.toFixed(2)} $` : ''}</>}
                       <small> · {de ? `${de[0]}${a.de.aktifSatici ? ` (${a.de.aktifSatici} aktif satıcı)` : ''}` : a.durum === 'hata' ? 'Almanya analizi başlamadı' : "🇩🇪 analiz ediliyor…"}</small>
                     </div>
                   );

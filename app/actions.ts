@@ -268,6 +268,13 @@ export async function pazarKontrol(form: FormData) {
   redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(m)}#amazon`);
 }
 
+export async function ttsSimdi(form: FormData) {
+  const geri = String(form.get('geri') || '/?asama=abd');
+  let m: string;
+  try { const { ttsBaslat } = await import('@/lib/tts'); m = (await ttsBaslat(true)).mesaj; } catch (e: any) { m = String(e?.message || e); }
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m)}`);
+}
+
 export async function abdSimdi(form: FormData) {
   const geri = String(form.get('geri') || '/?asama=abd');
   let m: string;

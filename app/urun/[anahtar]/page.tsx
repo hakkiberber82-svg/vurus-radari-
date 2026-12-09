@@ -193,6 +193,9 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
 
       <div className="pn" id="videolar">
         <h2 style={{ marginTop: 0 }}>🎬 Reklam videoları ({videolar.length})</h2>
+        {u.puan_detay?.abd?.kaynak === 'tiktok' && (
+          <p className="sm">🎵 Bu ürün ABD TikTok Shop'tan: <a href={u.ornek_link} target="_blank" rel="noopener noreferrer">TikTok Shop sayfası ↗</a> · <a href={`https://www.tiktok.com/search/video?q=${encodeURIComponent(String(u.ad).split(' ').slice(0, 6).join(' '))}`} target="_blank" rel="noopener noreferrer">TikTok'ta videolarını izle ↗</a></p>
+        )}
         {videolar.length ? (
           <div className="vid-liste">
             {videolar.map((v: any) => (
