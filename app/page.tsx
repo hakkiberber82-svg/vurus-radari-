@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { favoriDegistir, tekTusEkle } from './actions';
+import { favoriDegistir, tekTusEkle, topluEkle } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 
 export const dynamic = 'force-dynamic';
@@ -114,6 +114,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                 {u.satis_hizi && HIZ[u.satis_hizi] && <span className="hiz">{HIZ[u.satis_hizi]}</span>}
               </a>
               <div className="kart-ic">
+                <label className="sec"><input type="checkbox" name="anahtar" value={u.anahtar} form="toplu" /> Seç</label>
                 <h3><a href={`/urun/${encodeURIComponent(u.anahtar)}`}>{u.ad}</a></h3>
                 {u.kural_disi && <span className="tag t-bad" style={{ alignSelf: 'flex-start' }}>Kural dışı: {u.kural_disi}</span>}
                 <div className="fiyat">{para(u.fiyat)}{u.eski_fiyat ? <s>{para(u.eski_fiyat)}</s> : null}</div>
@@ -150,6 +151,11 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
           );
         })}
       </div>
+      <form id="toplu" action={topluEkle} className="toplu-bar">
+        <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=${asama}`} />
+        <span><b className="toplu-say" /> ürün seçildi <span className="mu">(en fazla 5)</span></span>
+        <GonderButon bekleme="Başlatılıyor…|Her ürün için tedarikçi aranıyor; sayfalar arka planda üretilip mağazaya eklenecek.">🚀 Seçilenleri mağazaya ekle</GonderButon>
+      </form>
       <p className="not">
         Vuruş puanı: reklamın ne kadar süredir açık olduğu, yeni reklam açılıp açılmadığı, AB erişimi ve az mağaza. Ürünü kopyalamak serbest; rakibin videosunu, fotoğrafını ve metnini kullanma.
       </p>

@@ -219,3 +219,28 @@ export async function analizRadara(form: FormData) {
   if (r.ok && r.anahtar) redirect(`/urun/${encodeURIComponent(r.anahtar)}`);
   redirect(`/analiz?id=${id}&mesaj=` + encodeURIComponent(r.mesaj));
 }
+
+// Radar'da işaretlenen 1–5 ürünü aynı anda mağazaya ekler (her biri için tedarikçi araması → sayfa → Shopify, arka planda)
+export async function topluEkle(form: FormData) {
+  const geri = String(form.get('geri') || '/');
+  const secilen = [...new Set(form.getAll('anahtar').map(String).filter(Boolean))];
+  const ekle = (m: string) => redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m)}`);
+  if (!secilen.length) ekle('Önce ürünleri işaretle.');
+  if (secilen.length > 5) ekle('Aynı anda en fazla 5 ürün eklenebilir (Apify aynı anda 5 iş çalıştırıyor). 5 tane seç, bitince sıradakileri ekle.');
+  const eksik = aiEksik() || shopifyEksik();
+  if (eksik) ekle(eksik);
+  const d = db();
+  const ok: string[] = [], hata: string[] = [];
+  for (const anahtar of secilen) {
+    try {
+      await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: true, son_islem: '⏳ Toplu ekleme: tedarikçi aranıyor, ardından sayfa ve görseller üretilecek.' }).eq('anahtar', anahtar);
+      const r = await tedarikciAra(anahtar);
+      if (r.ok) ok.push(anahtar);
+      else {
+        hata.push(`${anahtar.slice(0, 40)}: ${r.mesaj}`);
+        await d.from('urunler').update({ otomatik_ekle: false, son_islem: r.mesaj.slice(0, 300) }).eq('anahtar', anahtar);
+      }
+    } catch (e: any) { hata.push(`${anahtar.slice(0, 40)}: ${String(e?.message || e).slice(0, 120)}`); }
+  }
+  ekle(`🚀 ${ok.length} ürün kuyruğa alındı; her biri 3–5 dakikada Trendvo'da yayında olur.${hata.length ? ` Başlatılamayanlar: ${hata.join(' · ')}` : ''}`);
+}

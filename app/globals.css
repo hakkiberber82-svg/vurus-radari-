@@ -161,3 +161,13 @@ details.pn summary{font:700 19px var(--display);cursor:pointer}
 @keyframes don{to{transform:rotate(360deg)}}
 .bekle-not{display:block;flex-basis:100%;margin-top:8px;font-size:14px;color:var(--mu)}
 @media(prefers-reduced-motion:reduce){.donen{animation:none;border-right-color:currentColor;opacity:.6}}
+
+/* Toplu ekleme */
+.liste{counter-reset:secim}
+.sec{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;font-size:14px;color:var(--mu);cursor:pointer;user-select:none}
+.sec input{width:18px;height:18px;accent-color:var(--tabela)}
+.kart:has(.sec input:checked){outline:3px solid var(--tabela);outline-offset:-1px}
+.liste input[form="toplu"]:checked{counter-increment:secim}
+.toplu-bar{display:none;position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:50;align-items:center;gap:14px;background:var(--pn);border:1px solid var(--cizgi);border-radius:14px;padding:10px 12px 10px 16px;box-shadow:0 12px 30px rgba(15,27,45,.25);max-width:calc(100% - 24px);flex-wrap:wrap}
+body:has(input[form="toplu"]:checked) .toplu-bar{display:flex}
+.toplu-say::before{content:counter(secim);font:700 20px var(--display)}
