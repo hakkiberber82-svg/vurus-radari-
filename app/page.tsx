@@ -3,7 +3,7 @@ import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
 import { abdSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle } from './actions';
 import { GonderButon } from '@/components/GonderButon';
-import { ABD_SONUC } from '@/lib/abd';
+import { ABD_SONUC, abdDurum } from '@/lib/abd';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -47,6 +47,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
 
   const { data: son } = await d.from('taramalar').select('*').eq('ulke', ulke).eq('platform', 'meta').order('basladi', { ascending: false }).limit(1);
   const t = son?.[0];
+  const abdIlerleme = await abdDurum().catch(() => null);
   const link = (a: string) => `/?ulke=${ulke}&asama=${a}${kuralDisiGoster ? '&kural=1' : ''}`;
   const saat = t ? new Date(t.basladi).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null;
 
@@ -76,6 +77,14 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
       </div>
 
       {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
+      {abdIlerleme && (
+        <a className="pn ilerleme" href={`/?ulke=${ulke}&asama=abd`}>
+          <meta httpEquiv="refresh" content="15" />
+          <div className="ilerleme-ust"><span>{abdIlerleme.metin}</span><b>%{abdIlerleme.yuzde}</b></div>
+          <div className="ilerleme-bar"><span style={{ width: `${abdIlerleme.yuzde}%` }} /></div>
+          <small className="mu">{abdIlerleme.kalanDk ? `Yaklaşık ${abdIlerleme.kalanDk} dk kaldı · ` : ''}Sayfa 15 saniyede bir kendiliğinden yenilenir.</small>
+        </a>
+      )}
       <section className="tablo" aria-label="Peronda bekleyen ürünler">
         <div className="tablo-bas">
           <h2>Kalkışa hazır</h2>

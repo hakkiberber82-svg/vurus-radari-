@@ -160,3 +160,37 @@ export async function abdKarar(anahtar: string, s: AnalizSonuc): Promise<string>
   }).eq('anahtar', anahtar);
   return ABD_SONUC[sonuc][0];
 }
+
+// İlerleme çubuğu için: son ABD taramasının durumu (gerçek veri: Apify'daki reklam sayısı ve biten Almanya analizleri)
+export type AbdDurum = { yuzde: number; metin: string; kalanDk: number | null } | null;
+export async function abdDurum(): Promise<AbdDurum> {
+  const d = db();
+  const { data } = await d.from('taramalar').select('id,durum,basladi,apify_run_id,ozet').eq('platform', 'abd').order('basladi', { ascending: false }).limit(1);
+  const t = data?.[0];
+  if (!t || t.durum === 'hata') return null;
+  const gecenDk = (Date.now() - Date.parse(t.basladi)) / 60_000;
+  if (t.durum === 'basladi' || t.durum === 'isleniyor') {
+    if (gecenDk > 60) return null;
+    const hedef = Math.max(1, (t.ozet?.kelimeler?.length || 8) * KELIME_BASINA);
+    let adet = 0;
+    const tok = process.env.APIFY_TOKEN;
+    if (t.apify_run_id && tok) {
+      try {
+        const r = await fetch(`${API}/actor-runs/${encodeURIComponent(t.apify_run_id)}?token=${encodeURIComponent(tok)}`, { cache: 'no-store' });
+        const ds = (await r.json())?.data?.defaultDatasetId;
+        if (ds) adet = Number((await (await fetch(`${API}/datasets/${ds}?token=${encodeURIComponent(tok)}`, { cache: 'no-store' })).json())?.data?.itemCount || 0);
+      } catch { /* tahmini göster */ }
+    }
+    const oran = Math.min(0.97, adet / hedef);
+    const kalan = oran > 0.05 ? Math.round(gecenDk * (1 - oran) / oran) + 5 : null;
+    if (t.durum === 'isleniyor') return { yuzde: 60, metin: '🇺🇸 ABD reklamları işleniyor, en güçlü ürünler seçiliyor…', kalanDk: 6 };
+    return { yuzde: Math.round(5 + oran * 55), metin: `🇺🇸 ABD reklamları taranıyor: ${adet} / ${hedef} reklam`, kalanDk: kalan };
+  }
+  // Tarama bitti: seçilen ürünlerin Almanya analizleri
+  if (gecenDk > 120) return null;
+  const { data: us } = await d.from('urunler').select('puan_detay').eq('asama', 'abd').gte('guncellendi', t.basladi);
+  const hepsi = (us || []).filter((u: any) => u.puan_detay?.abd);
+  const biten = hepsi.filter((u: any) => u.puan_detay.abd.durum !== 'analiz').length;
+  if (!hepsi.length || biten >= hepsi.length) return null;
+  return { yuzde: Math.round(60 + (biten / hepsi.length) * 40), metin: `🇩🇪 Almanya analizi: ${biten} / ${hepsi.length} ürün bitti`, kalanDk: Math.max(1, (hepsi.length - biten) * 2) };
+}
