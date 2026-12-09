@@ -187,3 +187,7 @@ body:has(input[form="toplu"]:checked) .toplu-bar{display:flex}
 .vid-liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
 .vid{margin:0;display:flex;flex-direction:column;gap:6px}
 .vid video{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:#0f1a33}
+
+.lnk-buton{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:14px}
+.lnk-buton a{display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 10px;border-radius:10px;border:1.5px solid var(--pn2);background:#fff;font-weight:600;font-size:14px;text-decoration:none;color:inherit;text-align:center}
+.lnk-buton a:hover,.lnk-buton a:focus-visible{border-color:var(--tabela);background:var(--pn2)}

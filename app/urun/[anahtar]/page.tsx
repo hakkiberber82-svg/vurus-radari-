@@ -61,11 +61,12 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
           {u.tt_begeni != null && <><dt>TikTok etkileşim</dt><dd>❤️ {sayiYaz(u.tt_begeni)} beğeni{u.tt_ctr != null ? ` · CTR skoru ${Number(u.tt_ctr).toFixed(2)}` : ''}</dd></>}
           <dt>Yorum sayısı</dt><dd>{u.yorum ?? 'okunamadı'}{u.yorum_artis7 != null ? ` · son 7 gün ${u.yorum_artis7 > 0 ? '+' : ''}${u.yorum_artis7}` : ''}</dd>
         </dl>
-        <div className="lnk" style={{ marginTop: 10 }}>
-          <a href={u.ornek_link} target="_blank" rel="noopener noreferrer">Rakip ürün sayfası</a>
-          <a href={kutuphaneAra(u.ulke, aramaKelimesi)} target="_blank" rel="noopener noreferrer">Reklam kütüphanesinde ara</a>
-          <a href={`https://www.aliexpress.com/wholesale?SearchText=${encodeURIComponent(aramaKelimesi)}`} target="_blank" rel="noopener noreferrer">AliExpress'te ara</a>
-          <a href={`https://www.amazon.de/s?k=${encodeURIComponent(aramaKelimesi)}`} target="_blank" rel="noopener noreferrer">Amazon.de'de ara</a>
+        <div className="lnk-buton">
+          {u.ornek_link && <a href={u.ornek_link} target="_blank" rel="noopener noreferrer">🏪 Rakip sayfası</a>}
+          <a href={kutuphaneAra(u.ulke, aramaKelimesi)} target="_blank" rel="noopener noreferrer">📚 Reklam kütüphanesi</a>
+          <a href={`https://www.tiktok.com/search/video?q=${encodeURIComponent(aramaKelimesi)}`} target="_blank" rel="noopener noreferrer">🎵 TikTok videoları</a>
+          <a href={`https://www.aliexpress.com/wholesale?SearchText=${encodeURIComponent(aramaKelimesi)}`} target="_blank" rel="noopener noreferrer">🛍️ AliExpress</a>
+          <a href={`https://www.amazon.de/s?k=${encodeURIComponent(aramaKelimesi)}`} target="_blank" rel="noopener noreferrer">🛒 Amazon.de</a>
         </div>
       </div>
 
