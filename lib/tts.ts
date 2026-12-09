@@ -79,9 +79,10 @@ export async function ttsIsle(taramaId: number, runId: string): Promise<string> 
   const { problemSuz, problemAlanlari } = await import('./problem');
   const suzulen = await problemSuz(adaylar.filter(a => !yakin.has(`tt:${a.r.productId}`)).slice(0, 40), a => String(a.r.title), a => [(a.r.categoryNames || []).join(' > ')]);
   const problemMap = new Map(suzulen.map(x => [x.aday, x.p]));
-  const secilen = suzulen.map(x => x.aday).sort((a, b) => (b.puan + problemMap.get(b)!.puan) - (a.puan + problemMap.get(a)!.puan)).slice(0, Number(process.env.TTS_ADAY || 5));
-  const { analizBaslat } = await import('./analiz');
+  const secilen = suzulen.map(x => x.aday).sort((a, b) => (b.puan + problemMap.get(b)!.puan) - (a.puan + problemMap.get(a)!.puan)).slice(0, Number(process.env.TTS_ADAY || 10) + 10);
+  const { zincirBaslat } = await import('./abd');
   const sonuclar: string[] = [];
+  let sira = 0;
   for (const a of secilen) {
     const r = a.r;
     const anahtar = `tt:${r.productId}`;
@@ -95,12 +96,11 @@ export async function ttsIsle(taramaId: number, runId: string): Promise<string> 
       anahtar, ulke: 'DE', ad, ornek_link: r.url, gorsel_url: r.imageUrl || (r.imageUrls || [])[0] || null,
       magazalar: [r.shopName].filter(Boolean), magaza_sayisi: 1, aktif_reklam: 0, son7: 0, ilk_reklam: r.launchDate || null,
       puan: a.puan, puan_detay: { abd }, asama: 'abd', not_metni: `🇺🇸 TikTok Shop: 30 günde ${a.satis} satış, büyüme %${Math.round(a.buyume)}.`,
-      son_islem: "🇩🇪 Almanya'da reklam analizi yapılıyor…", guncellendi: new Date().toISOString(),
+      son_islem: '🛒 Kontrol sırasında…', guncellendi: new Date().toISOString(),
       ...problemAlanlari(problemMap.get(a)!),
     }, { onConflict: 'anahtar' });
-    const b = await analizBaslat(ad, 'DE', { abd: anahtar, kelimeBasina: 30, maksKelime: 2 });
-    if (!b.ok) await d.from('urunler').update({ puan_detay: { abd: { ...abd, durum: 'hata' } }, son_islem: `Almanya analizi başlamadı: ${b.mesaj}`.slice(0, 300) }).eq('anahtar', anahtar);
-    sonuclar.push(`${ad.slice(0, 50)}${b.ok ? '' : ' (analiz başlamadı)'}`);
+    if (sira++ < Number(process.env.TTS_ADAY || 10)) { const b = await zincirBaslat(anahtar); sonuclar.push(`${ad.slice(0, 50)}${b.ok ? '' : ' (kontrol başlamadı)'}`); }
+    else await d.from('urunler').update({ puan_detay: { abd: { ...abd, durum: 'aday' } }, son_islem: '⏸ Aday: henüz kontrol edilmedi.' }).eq('anahtar', anahtar);
   }
   const maliyet = bilgi.usd ?? 0.03 + ham.length * 0.0027;
   await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number(maliyet.toFixed(3)), ozet: { urun: ham.length, aday: adaylar.length, problem_gecen: suzulen.length, secilen: sonuclar } }).eq('id', taramaId);

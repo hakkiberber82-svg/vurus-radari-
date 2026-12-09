@@ -280,6 +280,13 @@ export async function pazarKontrol(form: FormData) {
   redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(m)}#amazon`);
 }
 
+export async function zincirKontrol(form: FormData) {
+  const anahtar = String(form.get('anahtar') || '');
+  let m: string;
+  try { const { zincirBaslat } = await import('@/lib/abd'); m = (await zincirBaslat(anahtar)).mesaj; } catch (e: any) { m = String(e?.message || e); }
+  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(m + ' – 2–5 dakika sürer.')}#ekle`);
+}
+
 export async function ttsSimdi(form: FormData) {
   const geri = String(form.get('geri') || '/?asama=abd');
   let m: string;

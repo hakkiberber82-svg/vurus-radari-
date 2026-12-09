@@ -24,7 +24,7 @@ export const PAZAR_KARAR: Record<PazarSonuc['karar'], [string, string]> = {
 const ESIK_UCUZ = Number(process.env.PAZAR_UCUZ_EUR || 18);
 const ESIK_UYGUN = Number(process.env.PAZAR_UYGUN_EUR || 30);
 
-export async function pazarBaslat(anahtar: string, kelime: string, opt: { otomatik?: boolean; analizId?: number } = {}): Promise<{ ok: boolean; mesaj: string }> {
+export async function pazarBaslat(anahtar: string, kelime: string, opt: { otomatik?: boolean; analizId?: number; abdZincir?: boolean } = {}): Promise<{ ok: boolean; mesaj: string }> {
   const t = process.env.APIFY_TOKEN;
   const url = uygulamaUrl();
   if (!t || !url) return { ok: false, mesaj: 'APIFY_TOKEN veya APP_URL eksik.' };
@@ -39,7 +39,7 @@ export async function pazarBaslat(anahtar: string, kelime: string, opt: { otomat
   try {
     const r = await fetch(`${API}/acts/${AKTOR}/runs?token=${encodeURIComponent(t)}&timeout=300&maxTotalChargeUsd=0.08&webhooks=${encodeURIComponent(webhooks)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ searchQueries: [kelime], country: 'DE', language: 'AUTO', maxResultsPerQuery: 12, maxPages: 1, sortBy: 'relevance', includeSponsored: true, concurrency: 2 }),
+      body: JSON.stringify({ searchQueries: [kelime], country: 'DE', language: 'AUTO', maxResultsPerQuery: 10, maxPages: 1, sortBy: 'relevance', includeSponsored: true, concurrency: 2 }),
     });
     if (!r.ok) throw new Error(`Apify ${r.status}: ${(await r.text()).slice(0, 300)}`);
     const j = await r.json();
@@ -92,6 +92,11 @@ export async function pazarIsle(taramaId: number, runId: string): Promise<string
   await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: bilgi.usd ?? 0.03, ozet: { ...o, sonuc } }).eq('id', taramaId);
 
   const etiket = PAZAR_KARAR[sonuc.karar][0];
+  if (o.abdZincir) {
+    const { zincirDevam } = await import('./abd');
+    const m = await zincirDevam(o.anahtar, sonuc.karar === 'ucuz', `${etiket}${sonuc.ortanca != null ? ` (ortanca ${sonuc.ortanca.toFixed(2).replace('.', ',')} €)` : ''}`);
+    return `${o.urun}: ${etiket} – ${m}`;
+  }
   const ozetMetin = `${etiket}${sonuc.ortanca != null ? ` · ${sonuc.ilan} ilan, ortanca ${sonuc.ortanca.toFixed(2).replace('.', ',')} €` : ''}${sonuc.satisMetni ? ` · ${sonuc.satisMetni}` : ''}`;
   if (o.otomatik) {
     // Otomatik eklemede son kapı: Amazon'da ucuzsa ürün eklenmez

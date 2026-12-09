@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { ASAMA, PuanCubugu, kutuphaneAra, para, sayiYaz, tarih } from '@/components/Ufak';
-import { aiTaslakUret, karKaydet, notKaydet, pazarKontrol, shopifyGonder, tedarikBul, tekTusEkle } from '../../actions';
+import { aiTaslakUret, karKaydet, notKaydet, pazarKontrol, zincirKontrol, shopifyGonder, tedarikBul, tekTusEkle } from '../../actions';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 import { ABD_SONUC } from '@/lib/abd';
 
@@ -145,6 +145,13 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
           );
         })()}
         {(sp.mesaj || (u.son_islem && !araniyor && !/^(🧪|⏳ İşlem sürüyor)/.test(u.son_islem) && !(u.puan_detay?.abd?.de && /Boşluk|Erken –|Geç –/.test(u.son_islem)))) && <p className="bilgi">{sp.mesaj || eskiEtiket(String(u.son_islem))}</p>}
+        {u.puan_detay?.abd?.durum === 'aday' && (
+          <form action={zincirKontrol} style={{ margin: '8px 0' }}>
+            <input type="hidden" name="anahtar" value={anahtar} />
+            <GonderButon className="ghost" bekleme="Başlatılıyor…">🛒🇩🇪 Amazon + Almanya kontrolü yap (~0,06 $)</GonderButon>
+          </form>
+        )}
+        {['pazar', 'analiz'].includes(u.puan_detay?.abd?.durum) && <p className="sm">⏳ {u.puan_detay.abd.durum === 'pazar' ? 'Amazon.de fiyatı kontrol ediliyor…' : 'Almanya reklam analizi yapılıyor…'}<meta httpEquiv="refresh" content="20" /></p>}
         {u.puan_detay?.abd?.de && (
           <p className="sm">🇺🇸→🇩🇪 Almanya reklam analizi: <b>{ABD_SONUC[u.puan_detay.abd.de.sonuc as 'erken'][0]}</b> ({u.puan_detay.abd.de.aktifSatici} aktif, {u.puan_detay.abd.de.satici} denemiş)</p>
         )}

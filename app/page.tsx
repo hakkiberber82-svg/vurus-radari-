@@ -13,7 +13,7 @@ const SIRA = ['peron', 'isiniyor', 'izleniyor', 'kalkti', 'bitti'];
 const ASAMA_AD: Record<string, string> = { peron: 'Peronda', isiniyor: 'Isınıyor', izleniyor: 'İzleniyor', abd: '🇺🇸 ABD', kalkti: 'Kalktı', bitti: 'Test bitti' };
 const HIZ: Record<string, string> = { hizlaniyor: '🚀 Satış hızlanıyor', sabit: 'Satış sabit', yavasliyor: '📉 Yavaşlıyor' };
 const ABD_SIRA: Record<string, number> = { bosluk: 0, erken: 1, gec: 3 };
-const abdSira = (u: any) => ABD_SIRA[u.puan_detay?.abd?.de?.sonuc] ?? 2;
+const abdSira = (u: any) => { const a = u.puan_detay?.abd; return a?.durum === 'elendi' ? 6 : a?.durum === 'aday' ? 4 : ABD_SIRA[a?.de?.sonuc] ?? 2; };
 const gunOnce = (s?: string | null) => (s ? Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 86_400_000)) : null);
 const bg = (u?: string | null) => (u ? { backgroundImage: `url("${u.replace(/"/g, '%22')}")` } : undefined);
 
@@ -169,7 +169,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                       {a.kaynak === 'tiktok'
                         ? <><b>🎵🇺🇸</b> TikTok Shop: 30 günde {sayiYaz(a.satis30)} satış{a.buyume != null ? `, büyüme %${a.buyume}` : ''}{a.fiyatUsd ? ` · ${Number(a.fiyatUsd).toFixed(2)} $` : ''}</>
                         : <><b>🇺🇸</b> {a.enUzunGun} gündür, {a.reklam} reklam, {a.magaza} mağaza{a.fiyatUsd ? ` · ${a.fiyatUsd.toFixed(2)} $` : ''}</>}
-                      <small> · {de ? `${de[0]}${a.de.aktifSatici ? ` (${a.de.aktifSatici} aktif satıcı)` : ''}` : a.durum === 'hata' ? 'Almanya analizi başlamadı' : "🇩🇪 analiz ediliyor…"}</small>
+                      <small> · {de ? `${de[0]}${a.de.aktifSatici ? ` (${a.de.aktifSatici} aktif satıcı)` : ''}` : a.durum === 'hata' ? 'Kontrol başlamadı' : a.durum === 'aday' ? '⏸ Aday – Detay\'dan kontrol et' : a.durum === 'elendi' ? '🔴 Amazon\'da ucuz – elendi' : a.durum === 'pazar' ? '🛒 Amazon kontrol ediliyor…' : '🇩🇪 analiz ediliyor…'}</small>
                     </div>
                   );
                 })()}
