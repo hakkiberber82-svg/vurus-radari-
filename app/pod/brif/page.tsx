@@ -45,14 +45,14 @@ export default async function Brif({ searchParams }: { searchParams: Promise<{ i
                     <GonderButon className={g ? 'ghost' : ''} bekleme="Görsel üretiliyor…|30–60 saniye sürer.">{g ? 'Yeniden üret' : 'Baskı görselini üret'} (~0,05 $)</GonderButon>
                   </form>
                   {g && <a className="sm" href={g} download style={{ fontWeight: 600 }}>PNG'yi indir</a>}
-                  {g && !b.gorseller?.[`urun_${i}`] && (
+                  {g && (
                     <form action={podMagazayaGonder} style={{ marginTop: 8 }}>
                       <input type="hidden" name="id" value={b.id} /><input type="hidden" name="i" value={i} />
                       <select name="renk" defaultValue="koyu" style={{ marginBottom: 6, width: '100%' }}>
                         <option value="koyu">Koyu hoodie (siyah, lacivert, antrasit): açık renkli baskı için</option>
                         <option value="acik">Açık hoodie (beyaz, gri, kum): koyu renkli baskı için</option>
                       </select>
-                      <GonderButon bekleme="Hoodie hazırlanıyor…|Mockup + Shopify + Printful, 1–2 dakika sürer.">👕 Trendvo'ya hoodie olarak ekle</GonderButon>
+                      <GonderButon className={b.gorseller?.[`urun_${i}`] ? 'ghost' : ''} bekleme="Hoodie hazırlanıyor…|Mockup + Shopify + Printful, 1–2 dakika sürer.">{b.gorseller?.[`urun_${i}`] ? '👕 Yeni tasarımla tekrar ekle (eski taslağı Shopify\'da sil)' : "👕 Trendvo'ya hoodie olarak ekle"}</GonderButon>
                     </form>
                   )}
                   {b.gorseller?.[`urun_${i}`] && (

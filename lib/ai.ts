@@ -274,7 +274,9 @@ export async function urunGorselleriUret(referansUrl: string, sahneler: string[]
 }
 
 export async function tasarimGorseliUret(istem: string, klasor: string): Promise<string> {
-  const prompt = `${istem}. Print-ready apparel design only, centered, no t-shirt mockup, no watermark, crisp edges, correct German spelling of the quoted text.`;
+  // Yapay zekâ bazen tasarımın yanına küçük bir hoodie/tişört önizlemesi çiziyor; bu baskıya da giriyor. Ürün kelimelerini temizle, açıkça yasakla.
+  const temiz = istem.replace(/\b(t-?shirt|tee|hoodie|sweatshirt|shirt|mug|tasse|garment|apparel|mockup|mock-up)s?\b/gi, 'print');
+  const prompt = `${temiz}. ONE single standalone artwork only, centered, filling the canvas. Do NOT draw any hoodie, shirt, garment, mug, product, model, preview, thumbnail or second smaller copy of the design. No mockup, no watermark, crisp edges, correct German spelling of the quoted text.`;
   const b64 = (await openaiGorsel('/images/generations', (model, sade) => sade
     ? { model, size: '1024x1024', prompt: prompt + ' Plain white background.' }
     : { model, size: '1024x1024', quality: process.env.OPENAI_IMAGE_QUALITY || 'medium', background: 'transparent', prompt }))[0];
