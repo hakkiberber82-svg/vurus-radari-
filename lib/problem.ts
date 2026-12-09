@@ -6,7 +6,7 @@ export async function problemAnalizi(ulke = 'DE', maks = 60): Promise<string> {
   if (!process.env.ANTHROPIC_API_KEY) return 'Problem analizi: ANTHROPIC_API_KEY yok';
   const d = db();
   const { data: urunler, error } = await d.from('urunler').select('anahtar,ad,asama')
-    .eq('ulke', ulke).is('problem_tarih', null).in('asama', ['peron', 'isiniyor', 'izleniyor', 'abd']).is('kural_disi', null)
+    .eq('ulke', ulke).or('problem_tarih.is.null,problem_analiz->>urun_adi.is.null').in('asama', ['peron', 'isiniyor', 'izleniyor', 'abd']).is('kural_disi', null)
     .order('puan', { ascending: false }).limit(maks);
   if (error) return `Problem analizi: ${error.message} (migration_problem.sql çalıştırıldı mı?)`;
   if (!urunler?.length) return 'Problem analizi: yeni ürün yok';

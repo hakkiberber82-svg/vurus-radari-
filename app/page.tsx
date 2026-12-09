@@ -105,7 +105,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
               <a key={u.anahtar} className="satir-t" href={`/urun/${encodeURIComponent(u.anahtar)}`}>
                 <span className="gleis" title="Bu ürünü reklamla satan Shopify mağazası sayısı">{u.magaza_sayisi}</span>
                 <span className="kucuk-g" style={bg(u.gorsel_url)} />
-                <span className="ad">{u.ad}<small>İlk reklam {gunOnce(u.ilk_reklam) ?? '–'} gün önce, {(u.magazalar || []).slice(0, 2).join(', ')}</small></span>
+                <span className="ad">{u.problem_analiz?.urun_adi || u.ad}<small>İlk reklam {gunOnce(u.ilk_reklam) ?? '–'} gün önce, {(u.magazalar || []).slice(0, 2).join(', ')}</small></span>
                 <span className="deger gizle">{u.aktif_reklam}<small>{u.son7 ? `+${u.son7} bu hafta` : 'ürün reklamı'}</small></span>
                 <span className="deger gizle">{para(u.fiyat)}<small>rakip fiyatı</small></span>
                 <span className={`durum-t ${u.asama}`}>{u.asama === 'peron' ? 'Şimdi bin' : 'Isınıyor'}</span>
@@ -159,7 +159,8 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
               </a>
               <div className="kart-ic">
                 <label className="sec"><input type="checkbox" name="anahtar" value={u.anahtar} form="toplu" /> Seç</label>
-                <h3><a href={`/urun/${encodeURIComponent(u.anahtar)}`}>{u.ad}</a></h3>
+                <h3><a href={`/urun/${encodeURIComponent(u.anahtar)}`}>{u.problem_analiz?.urun_adi || u.ad}</a></h3>
+                {u.problem_analiz?.urun_adi && <small className="mu" style={{ marginTop: -4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical' as const }} title="Rakibin reklam/sayfa başlığı">Rakip başlığı: {u.ad}</small>}
                 {u.problem_puan != null && (
                   <div className={`dert ${u.problem_puan >= 50 ? 'iyi' : ''}`} title={u.problem_analiz?.not || ''}>
                     <b>🧩 {u.problem_puan}</b> {u.problem_analiz?.problem_tr || (u.problem_puan < 30 ? 'Belirgin bir dert çözmüyor' : '')}

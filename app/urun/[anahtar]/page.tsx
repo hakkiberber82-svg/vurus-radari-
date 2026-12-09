@@ -50,7 +50,8 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
       <p className="sm"><a href="/">← Radar</a></p>
       <div className="pn">
         <span className={`tag ${cls}`}>{ad}</span>{u.kural_disi && <span className="tag t-bad">Kural dışı: {u.kural_disi}</span>}{u.satis_hizi && u.satis_hizi !== 'bilinmiyor' ? <span className={`tag ${u.satis_hizi === 'hizlaniyor' ? 't-ok' : u.satis_hizi === 'yavasliyor' ? 't-bad' : ''}`}>{u.satis_hizi === 'hizlaniyor' ? '🚀 Satış hızlanıyor' : u.satis_hizi === 'yavasliyor' ? '📉 Yavaşlıyor' : '➖ Sabit'}</span> : null}
-        <h1 style={{ marginTop: 6 }}>{u.ad} <span className="mu">· {u.puan} puan</span></h1>
+        <h1 style={{ marginTop: 6 }}>{u.problem_analiz?.urun_adi || u.ad} <span className="mu">· {u.puan} puan</span></h1>
+        {u.problem_analiz?.urun_adi && <p className="sm mu" style={{ marginTop: -6 }}>Rakip başlığı: {u.ad}</p>}
         <PuanCubugu d={u.puan_detay} />
         <dl className="dl" style={{ marginTop: 10 }}>
           {u.problem_puan != null && <><dt>🧩 Problem puanı</dt><dd><b>{u.problem_puan}</b>/100 · {u.problem_analiz?.problem_tr || '–'}{u.hedef_kitle ? ` · ${u.hedef_kitle}` : ''}<div className="sm mu">{u.problem_analiz?.not}{u.problem_analiz ? ` (aciliyet ${u.problem_analiz.aciliyet}/10, wow ${u.problem_analiz.wow}/10, videoda anlatılabilirlik ${u.problem_analiz.gosterilebilir}/10)` : ''}</div></dd></>}

@@ -300,13 +300,15 @@ export async function aramaKelimeleriUret(sorgu: string): Promise<string[]> {
 }
 
 // Problem çözücü analizi: ucuz/hızlı modelle toplu (20'şer ürün)
-export type ProblemSonuc = { no: number; problem: string; problem_tr: string; hedef_kitle: string; puan: number; aciliyet: number; wow: number; gosterilebilir: number; siradan: boolean; riskli?: boolean; risk_nedeni?: string; not: string };
+export type ProblemSonuc = { no: number; urun_adi?: string; urun_adi_de?: string; problem: string; problem_tr: string; hedef_kitle: string; puan: number; aciliyet: number; wow: number; gosterilebilir: number; siradan: boolean; riskli?: boolean; risk_nedeni?: string; not: string };
 export async function problemAnaliziUret(urunler: { no: number; ad: string; reklamlar: string[] }[]): Promise<ProblemSonuc[]> {
   const model = process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5';
   const sistem = 'Sen Almanya pazarı için dropshipping ürün analistisin. Kazanan ürünler net ve acil bir derdi çözer, videoda 3 saniyede anlaşılır, mağazada kolay bulunmaz. Dürüst ve sert puanla: sıradan ürünlere düşük puan ver.';
   const istek = `Her ürün için analiz yap:
 - problem: Almanca, müşterinin kendi ağzından kısa dert cümlesi (ör. "Mein Hund zieht ständig an der Leine"). Gerçek bir dert çözmüyorsa boş bırak.
 - problem_tr: aynı derdin Türkçesi.
+- urun_adi: Türkçe, ürünün GERÇEKTE ne olduğu, 2-6 kelime (reklam başlığı slogan/indirim/yanlış olabilir; ör. "Elektromobil için yağmur pançosu", "Katlanır duvar kurutmalığı").
+- urun_adi_de: aynı ürünün Almanca kısa adı, 2-5 kelime (ör. "Elektromobil Regenponcho").
 - hedef_kitle: Türkçe, kısa (ör. "köpek sahipleri, şehirde yaşayanlar").
 - aciliyet, wow, gosterilebilir: 0-10.
 - siradan: süpermarkette/Amazon'da her yerde olan basit ürünse true.
@@ -318,8 +320,8 @@ export async function problemAnaliziUret(urunler: { no: number; ad: string; rekl
 Ürünler:
 ${urunler.map(u => `${u.no}. ${u.ad}${u.reklamlar.length ? ` | reklamdan: ${u.reklamlar.map(r => r.replace(/\s+/g, ' ').slice(0, 160)).join(' / ')}` : ''}`).join('\n')}`;
   const sema = { type: 'object', properties: { sonuclar: { type: 'array', items: { type: 'object', properties: {
-    no: { type: 'number' }, problem: S, problem_tr: S, hedef_kitle: S, puan: { type: 'number' }, aciliyet: { type: 'number' }, wow: { type: 'number' }, gosterilebilir: { type: 'number' }, siradan: { type: 'boolean' }, riskli: { type: 'boolean' }, risk_nedeni: S, not: S,
-  }, required: ['no', 'problem', 'problem_tr', 'hedef_kitle', 'puan', 'aciliyet', 'wow', 'gosterilebilir', 'siradan', 'not'] } } }, required: ['sonuclar'] };
+    no: { type: 'number' }, urun_adi: S, urun_adi_de: S, problem: S, problem_tr: S, hedef_kitle: S, puan: { type: 'number' }, aciliyet: { type: 'number' }, wow: { type: 'number' }, gosterilebilir: { type: 'number' }, siradan: { type: 'boolean' }, riskli: { type: 'boolean' }, risk_nedeni: S, not: S,
+  }, required: ['no', 'urun_adi', 'urun_adi_de', 'problem', 'problem_tr', 'hedef_kitle', 'puan', 'aciliyet', 'wow', 'gosterilebilir', 'siradan', 'not'] } } }, required: ['sonuclar'] };
   const r = await claudeJson<{ sonuclar: ProblemSonuc[] }>(sistem, istek, sema, 6000, model);
   return Array.isArray(r?.sonuclar) ? r.sonuclar : [];
 }
