@@ -3,6 +3,10 @@ import { db } from '@/lib/db';
 import { ASAMA, PuanCubugu, kutuphaneAra, para, sayiYaz, tarih } from '@/components/Ufak';
 import { aiTaslakUret, karKaydet, notKaydet, pazarKontrol, shopifyGonder, tedarikBul, tekTusEkle } from '../../actions';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
+import { ABD_SONUC } from '@/lib/abd';
+
+// Eski kayıtlardaki yanıltıcı etiketi güncel haliyle göster
+const eskiEtiket = (m: string) => m.replace("🟢 Boşluk – Almanya'da satan yok", "🟢 Reklam boşluğu – Almanya'da Meta reklamı yok").replace("🟡 Erken – Almanya'da birkaç satıcı yeni", "🟡 Erken – Almanya'da birkaç reklamcı yeni").replace("🔴 Geç – Almanya'da dolu", "🔴 Geç – Almanya'da reklamcı çok").replace(/\(\d+ aktif satıcı, \d+ satıcı denemiş\)\.?/, '').trim();
 import { karHesapla } from '@/lib/tedarik';
 import { GonderButon } from '@/components/GonderButon';
 
@@ -120,7 +124,17 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
       <div className="pn" id="ai">
         <h2 style={{ marginTop: 0 }}>Mağazama ekle</h2>
         <p className="sm mu">Tek tuş: tedarikçiyi bulur, Claude Fable ile satış odaklı Almanca ürün sayfası yazar, tedarikçi fotoğrafından 3 yeni görsel üretir, ürünü doğru koleksiyona koyup mağazanda yayınlar. Rakibin fotoğrafı ve metni kullanılmaz.</p>
-        {(sp.mesaj || u.son_islem) && <p className="bilgi">{sp.mesaj || u.son_islem}</p>}
+        {(sp.mesaj || (u.son_islem && !(u.puan_detay?.abd?.de && /Boşluk|Erken –|Geç –/.test(u.son_islem)))) && <p className="bilgi">{sp.mesaj || eskiEtiket(String(u.son_islem))}</p>}
+        {u.puan_detay?.abd?.de && (
+          <p className="sm">🇺🇸→🇩🇪 Almanya reklam analizi: <b>{ABD_SONUC[u.puan_detay.abd.de.sonuc as 'erken'][0]}</b> ({u.puan_detay.abd.de.aktifSatici} aktif, {u.puan_detay.abd.de.satici} denemiş)</p>
+        )}
+        {(!pz || pz.durum !== 'bitti') ? (
+          <p className="uyari sm">🛒 Amazon.de fiyatı henüz kontrol edilmedi. Eklemeden önce <a href="#amazon">aşağıdan kontrol et</a>: Amazon'da çok ucuzsa reklamla satmak zor.</p>
+        ) : pz.karar === 'ucuz' ? (
+          <p className="uyari sm">⚠️ {PAZAR_KARAR.ucuz[0]}: Amazon'da ortanca {para(pz.ortanca)}. Bu ürünü eklemeni önermiyorum.</p>
+        ) : (
+          <p className="sm">🛒 {PAZAR_KARAR[pz.karar as 'yok'][0]}{pz.ortanca != null ? ` · ortanca ${para(pz.ortanca)}` : ''}</p>
+        )}
         <div className="satir" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
           <form action={tekTusEkle}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><GonderButon style={{ background: 'var(--ok)', fontSize: 19, padding: '12px 18px' }} bekleme="Mağazana ekleniyor…|Tedarikçi, Almanca sayfa, 3 görsel ve Shopify adımları çalışıyor. 1–3 dakika sürer; bu sayfayı kapatma.">🚀 Tek tuşla mağazama ekle</GonderButon></form>
           <form action={tekTusEkle}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="0" /><GonderButon className="ghost" bekleme="Taslak hazırlanıyor…|Sayfa ve görseller üretiliyor, sonra Shopify'a taslak olarak gönderilecek. 1–3 dakika; sayfayı kapatma.">Taslak olarak ekle</GonderButon></form>
