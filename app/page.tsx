@@ -170,7 +170,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                     <div className={`dert ${de?.[1] === 'iyi' ? 'iyi' : ''}`}>
                       {a.kaynak === 'tiktok'
                         ? <><b>🎵🇺🇸</b> TikTok Shop: 30 günde {sayiYaz(a.satis30)} satış{a.buyume != null ? `, büyüme %${a.buyume}` : ''}{a.fiyatUsd ? ` · ${Number(a.fiyatUsd).toFixed(2)} $` : ''}</>
-                        : <><b>🇺🇸</b> {a.enUzunGun} gündür, {a.reklam} reklam, {a.magaza} mağaza{a.fiyatUsd ? ` · ${a.fiyatUsd.toFixed(2)} $` : ''}</>}
+                        : <><b>🇺🇸</b> {a.enUzunGun} gündür, {a.reklam} reklam{a.yeni7 ? ` (+${a.yeni7} bu hafta 🚀)` : ''}, {a.magaza} mağaza{a.fiyatUsd ? ` · ${a.fiyatUsd.toFixed(2)} $` : ''}</>}
                       <small> · {de ? `${de[0]}${a.de.aktifSatici ? ` (${a.de.aktifSatici} aktif satıcı)` : ''}` : a.durum === 'hata' ? 'Kontrol başlamadı' : a.durum === 'aday' ? '⏸ Aday – Detay\'dan kontrol et' : a.durum === 'elendi' ? '🔴 Amazon\'da ucuz – elendi' : a.durum === 'pazar' ? '🛒 Amazon kontrol ediliyor…' : '🇩🇪 analiz ediliyor…'}</small>
                     </div>
                   );
@@ -196,11 +196,18 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                   <div><b>{gun ?? '–'}</b><span>gündür satışta</span></div>
                 </div>
                 ) : (
+                <>
+                {(u.toplam_erisim || u.son7) ? (
+                  <div className={`dert ${(u.erisim_artis_yuzde ?? 0) > 0 || (u.son7 ?? 0) >= 2 ? 'iyi' : ''}`} title="Ölçeklenme: satıcı bu ürüne para basıyor mu?">
+                    <b>🚀</b> {u.toplam_erisim ? `${sayiYaz(u.toplam_erisim)} AB erişimi` : ''}{u.erisim_artis_yuzde != null ? ` · ${u.erisim_artis_yuzde > 0 ? '+' : ''}${Math.round(u.erisim_artis_yuzde)}% dünden` : ''}{u.son7 ? ` · +${u.son7} yeni reklam (7 gün)` : ''}
+                  </div>
+                ) : null}
                 <div className="olcu">
                   <div><b>{u.magaza_sayisi}</b><span>satan mağaza</span></div>
                   <div><b>{u.aktif_reklam}</b><span>bu ürünün reklamı</span>{u.son7 ? <div className="art">+{u.son7} bu hafta</div> : null}</div>
                   <div><b>{gun ?? '–'}</b><span>gündür yayında</span></div>
                 </div>
+                </>
                 )}
                 <div className="sm mu" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <span>

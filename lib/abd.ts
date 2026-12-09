@@ -36,6 +36,7 @@ export type AbdBilgi = {
   reklam: number; aktif: number; magaza: number; enUzunGun: number; ilk: string | null; link: string; fiyatUsd: number | null;
   videolar?: { id: string; video: string | null; gorsel: string | null; sayfa: string; baslik: string; gun: number }[];
   durum: 'aday' | 'pazar' | 'analiz' | 'bitti' | 'hata' | 'elendi';
+  yeni7?: number;
   kaynak?: 'meta' | 'tiktok'; satis30?: number | null; gelir30?: number | null; buyume?: number | null; kategori?: string | null;
   de?: { karar: AnalizSonuc['karar']; satici: number; aktifSatici: number; sonuc: 'bosluk' | 'erken' | 'gec' };
 };
@@ -105,8 +106,10 @@ export function abdAdaylari(ham: any[], bugun = Date.now()) {
     const magazalar = [...new Set(rs.map(r => r.pageName || r.alanAdi))];
     const orn = rs.find(r => r.gorsel) || rs[0];
     // Puan: çoğalma 40 (reklam kopyası), dayanıklılık 35 (en uzun gün), yayılma 25 (farklı mağaza)
-    const puan = Math.min(40, reklam * 4) + Math.min(35, Math.round(Math.min(enUzunGun, 70) / 2)) + Math.min(25, (magazalar.length - 1) * 12);
-    return { kok, rs, orn, reklam, aktif: rs.length, magazalar, enUzunGun, ilk: rs.map(r => r.startDate).filter(Boolean).sort()[0] || null, puan };
+    // ABD'de Meta erişim yayınlamıyor (sadece AB): ölçeklenme = aynı ürüne çok reklam varyantı + son 7 günde yeni reklam
+    const yeni7 = rs.filter(r => r.startDate && bugun - Date.parse(r.startDate) <= 7 * GUN).reduce((t, r) => t + r.kopya, 0);
+    const puan = Math.min(35, reklam * 3.5) + Math.min(30, Math.round(Math.min(enUzunGun, 60) / 2)) + Math.min(20, (magazalar.length - 1) * 10) + Math.min(15, yeni7 * 3);
+    return { kok, rs, orn, reklam, aktif: rs.length, magazalar, enUzunGun, yeni7, ilk: rs.map(r => r.startDate).filter(Boolean).sort()[0] || null, puan };
   }).filter(a => a.enUzunGun >= 10 || a.reklam >= 4).sort((a, b) => b.puan - a.puan);
 }
 
@@ -138,7 +141,7 @@ export async function abdIsle(taramaId: number, runId: string): Promise<string> 
     const det = detaylar[i];
     const ad = (det?.baslik || insanAdi(a.orn.handle!) || a.kok).slice(0, 140);
     const anahtar = `us:${a.kok}`;
-    const abd: AbdBilgi = { reklam: a.reklam, aktif: a.aktif, magaza: a.magazalar.length, enUzunGun: a.enUzunGun, ilk: a.ilk, link: a.orn.linkUrl, fiyatUsd: det?.fiyat ?? null, durum: 'analiz',
+    const abd: AbdBilgi = { yeni7: a.yeni7, reklam: a.reklam, aktif: a.aktif, magaza: a.magazalar.length, enUzunGun: a.enUzunGun, ilk: a.ilk, link: a.orn.linkUrl, fiyatUsd: det?.fiyat ?? null, durum: 'analiz',
       videolar: [...a.rs].sort((x, y) => Number(!!y.video) - Number(!!x.video) || (x.startDate || '').localeCompare(y.startDate || '')).slice(0, 6)
         .map(r => ({ id: r.id, video: r.video, gorsel: r.gorsel, sayfa: r.pageName, baslik: (r.baslik || r.metin).slice(0, 120), gun: r.startDate ? Math.round((Date.now() - Date.parse(r.startDate)) / GUN) : 0 })) };
     await d.from('urunler').upsert({
