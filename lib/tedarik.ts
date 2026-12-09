@@ -27,9 +27,21 @@ export async function tedarikciAra(anahtar: string): Promise<{ ok: boolean; mesa
   const webhook = `${uygulamaUrl()}/api/apify-webhook?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&tarama=${tr.id}&ulke=${u.ulke}&tur=tedarik&anahtar=${encodeURIComponent(anahtar)}`;
   const webhooks = Buffer.from(JSON.stringify([{ eventTypes: ['ACTOR.RUN.SUCCEEDED', 'ACTOR.RUN.FAILED', 'ACTOR.RUN.TIMED_OUT', 'ACTOR.RUN.ABORTED'], requestUrl: webhook }])).toString('base64');
   try {
+    // Reklam görselleri (yazı, insan, sahne) eşleşmeyi bozar: rakibin Shopify ürün sayfasındaki temiz ürün fotoğrafını öne al
+    const gorseller = [u.gorsel_url];
+    try {
+      const { data: uu } = await d.from('urunler').select('ornek_link').eq('anahtar', anahtar).maybeSingle();
+      const link = String(uu?.ornek_link || '');
+      if (/\/products\//.test(link)) {
+        const { alanAdi, handleAl } = await import('./score');
+        const { urunDetayi } = await import('./shopify');
+        const det = await urunDetayi(alanAdi(link), handleAl(link) || '');
+        if (det?.gorsel) gorseller.unshift(det.gorsel.startsWith('//') ? `https:${det.gorsel}` : det.gorsel);
+      }
+    } catch { /* temiz görsel opsiyonel */ }
     const r = await fetch(`${API}/acts/${AKTOR}/runs?token=${encodeURIComponent(t)}&timeout=300&webhooks=${encodeURIComponent(webhooks)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ imageUrls: [u.gorsel_url], targets: ['aliexpress'], maxProducts: TEDARIK_ADET, maxRetries: 1 }),
+      body: JSON.stringify({ imageUrls: [...new Set(gorseller)].slice(0, 2), targets: ['aliexpress'], maxProducts: TEDARIK_ADET, maxRetries: 1 }),
     });
     if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 300)}`);
     const j = await r.json();
@@ -56,15 +68,9 @@ const fiyatSayi = (v: any): number | null => {
   return m ? Number(m[1].replace(',', '.')) : null;
 };
 
-export async function tedarikIsle(taramaId: number, anahtar: string, runId: string): Promise<string> {
-  const d = db();
-  const bilgi = await calistirmaBilgisi(runId);
-  if (bilgi.durum !== 'SUCCEEDED') {
-    await d.from('taramalar').update({ durum: 'hata', hata: `Apify durumu: ${bilgi.durum}`, bitti: new Date().toISOString(), maliyet_usd: bilgi.usd ?? 0 }).eq('id', taramaId);
-    return 'Tedarik araması başarısız';
-  }
-  const ham = await veriCek(bilgi.datasetId);
-  const satirlar = ham.map((x: any, i: number) => {
+
+function satirCevir(ham: any[], anahtar: string): any[] {
+  return ham.map((x: any, i: number) => {
     let fiyat = fiyatSayi(ilk(x, ['price_min', 'price', 'priceMin', 'salePrice', 'minPrice', 'price.min', 'prices.min', 'priceRange.min']));
     // AliExpress "yeni kullanıcı / Dollar Express" fiyatları (%50+ indirim) gerçek alış fiyatı değildir: normal fiyatı al
     const indirim = Number(ilk(x, ['price_discount_pct', 'raw.price_discount'])) || 0;
@@ -85,6 +91,52 @@ export async function tedarikIsle(taramaId: number, anahtar: string, runId: stri
       benzerlik: fiyatSayi(ilk(x, ['similarity_score', 'similarity', 'score'])),
     };
   }).filter(Boolean) as any[];
+}
+
+export async function tedarikIsle(taramaId: number, anahtar: string, runId: string): Promise<string> {
+  const d = db();
+  const bilgi = await calistirmaBilgisi(runId);
+  if (bilgi.durum !== 'SUCCEEDED') {
+    await d.from('taramalar').update({ durum: 'hata', hata: `Apify durumu: ${bilgi.durum}`, bitti: new Date().toISOString(), maliyet_usd: bilgi.usd ?? 0 }).eq('id', taramaId);
+    return 'Tedarik araması başarısız';
+  }
+  const ham = await veriCek(bilgi.datasetId);
+  const gorulen = new Set<string>();
+  const satirlar = satirCevir(ham, anahtar).filter((x: any) => { const k = (String(x.link).match(/item\/(\d+)/) || [])[1] || x.link; if (gorulen.has(k)) return false; gorulen.add(k); return true; });
+  const { data: uad } = await d.from('urunler').select('ad,problem').eq('anahtar', anahtar).maybeSingle();
+  const urunAdi = String(uad?.ad || anahtar);
+  // Kelimeyle AliExpress araması (çok satanlar, Almanya fiyatı): görsel aramanın kaçırdıklarını yakalar
+  try {
+    const { ingilizceArama } = await import('./ai');
+    const kw = await ingilizceArama(urunAdi);
+    if (kw && process.env.APIFY_TOKEN) {
+      const r = await fetch(`${API}/acts/thirdwatch~aliexpress-product-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(process.env.APIFY_TOKEN)}&timeout=150&maxTotalChargeUsd=0.06`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ queries: [kw], maxResults: 12, sortBy: 'orders', country: 'DE' }),
+      });
+      if (r.ok) {
+        const kwHam = await r.json();
+        const kwSatir = satirCevir(Array.isArray(kwHam) ? kwHam : [], anahtar).map((x: any, i: number) => ({ ...x, kaynak: 'aliexpress-kelime', sira: 100 + i }));
+        const id = (l: string) => (l.match(/item\/(\d+)/) || [])[1] || l;
+        const var_ = new Set(satirlar.map((x: any) => id(x.link)));
+        satirlar.push(...kwSatir.filter((x: any) => !var_.has(id(x.link))));
+      }
+    }
+  } catch { /* kelime araması opsiyonel */ }
+  // Yapay zekâ eşleştirme: aynı işi gören ürünler öne (görünüşü benzeyen ama işlevi farklı ürünler arkaya)
+  try {
+    const { ayniUrunSec } = await import('./ai');
+    const ayni = new Set(await ayniUrunSec(`${urunAdi}${uad?.problem ? ` (${uad.problem})` : ''}`, satirlar.map((x: any) => x.baslik)));
+    satirlar.forEach((x: any, i: number) => { x.benzerlik = ayni.has(i) ? 1 : 0; });
+    const kw = (x: any) => (x.sira >= 100 ? 1 : 0);
+    satirlar.sort((a: any, b: any) => (b.benzerlik - a.benzerlik) || (kw(a) - kw(b)) || (kw(a) ? (b.satis || 0) - (a.satis || 0) : a.sira - b.sira));
+    satirlar.forEach((x: any, i: number) => { x.sira = i + 1; });
+  } catch { /* eşleştirme opsiyonel */ }
+  // "Yeni kullanıcı / 1 $" kampanya fiyatları gerçek alış değildir: eşleşenlerin ortancasının %40'ının altı yok sayılır
+  const ef = satirlar.filter((x: any) => x.benzerlik !== 0 && x.fiyat_eur > 0).map((x: any) => x.fiyat_eur).sort((a: number, b: number) => a - b);
+  const ort = ef.length ? ef[Math.floor(ef.length / 2)] : 0;
+  satirlar.forEach((x: any) => { if (ort && x.fiyat_eur != null && x.fiyat_eur < ort * 0.4) x.fiyat_eur = null; });
+
   // CJdropshipping (CJ_API_KEY varsa): Almanya deposundaki eşleşmeler en üste, sonra AliExpress
   try {
     const { cjAktif, cjAra } = await import('./cj');
@@ -104,7 +156,7 @@ export async function tedarikIsle(taramaId: number, anahtar: string, runId: stri
   await d.from('tedarikci').delete().eq('urun_anahtari', anahtar);
   if (satirlar.length) await d.from('tedarikci').insert(satirlar);
   // Alış fiyatı önerisi: en benzer ilk 3 sonuçtan en ucuz € fiyatı (kullanıcı değiştirmediyse)
-  const ilk3 = satirlar.sort((a, b) => a.sira - b.sira).slice(0, 3).map(s => s.fiyat_eur).filter((v): v is number => v != null && v > 0);
+  const ilk3 = satirlar.sort((a, b) => a.sira - b.sira).filter(s => s.benzerlik !== 0).slice(0, 3).map(s => s.fiyat_eur).filter((v): v is number => v != null && v > 0);
   const { data: u } = await d.from('urunler').select('alis_elle').eq('anahtar', anahtar).maybeSingle();
   if (ilk3.length && !u?.alis_elle) await d.from('urunler').update({ alis: Math.min(...ilk3) }).eq('anahtar', anahtar);
   await d.from('taramalar').update({
