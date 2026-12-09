@@ -9,6 +9,7 @@ import { tiktokCalistir, tiktokNormalize } from './tiktok';
 import { yorumlariGuncelle } from './yorum';
 import { casusCalistir } from './casus';
 import { otomatikEkle } from './otomatik';
+import { problemAnalizi } from './problem';
 
 const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
 
@@ -195,6 +196,7 @@ export async function taramayiIsle(taramaId: number, ulke: string, runId: string
   // 6c) Rakip mağaza casusu: yeni eklenen ürünler (sadece DE; AT/CH aynı mağazalar)
   if (ulke === 'DE') { try { await casusCalistir('DE'); } catch { /* opsiyonel */ } }
   // Her sabah en iyi yeni ürünleri Trendvo'ya otomatik ekle (OTOMATIK_EKLE_ADET, varsayılan 1)
+  try { await problemAnalizi(ulke, 60); } catch { /* opsiyonel */ }
   if (ulke === 'DE') { try { await otomatikEkle('DE'); } catch { /* opsiyonel */ } }
 
   // 7) Testi kaybedenler: dün ısınıyor/peron olup bugün listede olmayanlar

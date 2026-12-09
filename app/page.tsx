@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { favoriDegistir, otomatikSimdi, tekTusEkle, topluEkle } from './actions';
+import { favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 
 export const dynamic = 'force-dynamic';
@@ -29,8 +29,8 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const sayac: Record<string, number> = {};
   for (const u of urunler) sayac[u.asama] = (sayac[u.asama] || 0) + 1;
   const goster = urunler
-    .filter((u: any) => asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : u.asama === asama)
-    .sort((a: any, b: any) => SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
+    .filter((u: any) => asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'problem' ? (u.problem_puan ?? 0) >= 60 : u.asama === asama)
+    .sort((a: any, b: any) => asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
     .slice(0, 120);
   const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama))
     .sort((a: any, b: any) => SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan).slice(0, 6);
@@ -48,6 +48,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const saat = t ? new Date(t.basladi).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null;
 
   const filtreler: [string, string, number][] = [
+    ['problem', '🧩 Problem çözenler', urunler.filter((u: any) => (u.problem_puan ?? 0) >= 60).length],
     ['aktif', 'Peron ve ısınan', (sayac.peron || 0) + (sayac.isiniyor || 0)],
     ['peron', 'Peronda', sayac.peron || 0],
     ['isiniyor', 'Isınıyor', sayac.isiniyor || 0],
@@ -106,6 +107,11 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
         <span className="sm">🤖 <b>Otomatik ekleme açık:</b> her sabah en iyi yeni ürün Trendvo'ya kendiliğinden eklenir.</span>
         <GonderButon className="ghost" bekleme="Başlatılıyor…|En iyi yeni ürün seçiliyor; sayfalar arka planda üretilecek.">Şimdi 1 ürün ekle</GonderButon>
       </form>
+      <form action={problemSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
+        <input type="hidden" name="ulke" value={ulke} /><input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=problem`} />
+        <span className="sm">🧩 <b>Problem çözücü analizi:</b> her ürünün hangi derdi çözdüğü ve ne kadar güçlü olduğu (0–100). Her sabah yeni ürünler kendiliğinden analiz edilir.</span>
+        <GonderButon className="ghost" bekleme="Analiz ediliyor…|Ürünler 20'şerli gruplar halinde puanlanıyor (1–2 dakika).">Şimdi analiz et</GonderButon>
+      </form>
       {!goster.length && <div className="pn mu">Bu filtrede ürün yok. Her sabahki taramayla liste dolar.</div>}
       <div className="liste">
         {goster.map((u: any) => {
@@ -121,6 +127,12 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
               <div className="kart-ic">
                 <label className="sec"><input type="checkbox" name="anahtar" value={u.anahtar} form="toplu" /> Seç</label>
                 <h3><a href={`/urun/${encodeURIComponent(u.anahtar)}`}>{u.ad}</a></h3>
+                {u.problem_puan != null && (
+                  <div className={`dert ${u.problem_puan >= 60 ? 'iyi' : ''}`} title={u.problem_analiz?.not || ''}>
+                    <b>🧩 {u.problem_puan}</b> {u.problem_analiz?.problem_tr || (u.problem_puan < 30 ? 'Belirgin bir dert çözmüyor' : '')}
+                    {u.hedef_kitle ? <small> · {u.hedef_kitle}</small> : null}
+                  </div>
+                )}
                 {u.kural_disi && <span className="tag t-bad" style={{ alignSelf: 'flex-start' }}>Kural dışı: {u.kural_disi}</span>}
                 <div className="fiyat">{para(u.fiyat)}{u.eski_fiyat ? <s>{para(u.eski_fiyat)}</s> : null}</div>
                 <div className="olcu">

@@ -267,3 +267,11 @@ alter table ai_taslak add column if not exists durum text;
 create table if not exists ayarlar (anahtar text primary key, deger text);
 alter table ayarlar enable row level security;
 grant all on ayarlar to service_role;
+
+-- Problem çözücü radar (v7)
+alter table urunler add column if not exists problem_puan int;
+alter table urunler add column if not exists problem text;
+alter table urunler add column if not exists hedef_kitle text;
+alter table urunler add column if not exists problem_analiz jsonb;
+alter table urunler add column if not exists problem_tarih timestamptz;
+create index if not exists urunler_problem on urunler (ulke, problem_puan desc);

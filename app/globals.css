@@ -171,3 +171,8 @@ details.pn summary{font:700 19px var(--display);cursor:pointer}
 .toplu-bar{display:none;position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:50;align-items:center;gap:14px;background:var(--pn);border:1px solid var(--cizgi);border-radius:14px;padding:10px 12px 10px 16px;box-shadow:0 12px 30px rgba(15,27,45,.25);max-width:calc(100% - 24px);flex-wrap:wrap}
 body:has(input[form="toplu"]:checked) .toplu-bar{display:flex}
 .toplu-say::before{content:counter(secim);font:700 20px var(--display)}
+
+.dert{font-size:14px;line-height:1.35;background:#F6F8FB;border-radius:8px;padding:7px 9px;color:var(--tx)}
+.dert b{font:700 15px var(--display);margin-right:4px}
+.dert.iyi{background:#E3F6EC}
+.dert small{color:var(--mu)}

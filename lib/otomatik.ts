@@ -5,6 +5,7 @@ import { db } from './db';
 import { tedarikciAra } from './tedarik';
 import { aiEksik } from './ai';
 import { shopifyEksik } from './shopifyAdmin';
+import { problemAnalizi } from './problem';
 
 export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   const adet = Number(process.env.OTOMATIK_EKLE_ADET ?? 1);
@@ -21,12 +22,19 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   ]);
   const atla = new Set<string>([...(eklenen || []).map((x: any) => x.anahtar), ...(denenen || []).map((x: any) => x.ozet?.anahtar).filter(Boolean)]);
 
+  // Önce analiz edilmemiş adayları puanlat (ucuz model), sonra problem çözenleri tercih et
+  try { await problemAnalizi(ulke, 40); } catch { /* opsiyonel */ }
   const { data: adaylar } = await d.from('urunler')
-    .select('anahtar,ad,puan,asama,gorsel_url')
+    .select('anahtar,ad,puan,asama,gorsel_url,problem_puan')
     .eq('ulke', ulke).in('asama', ['peron', 'isiniyor']).is('kural_disi', null).not('gorsel_url', 'is', null)
     .order('puan', { ascending: false }).limit(60);
-  const secilen = (adaylar || []).filter((u: any) => !atla.has(u.anahtar) && !String(u.anahtar).startsWith('analiz:')).slice(0, adet);
-  if (!secilen.length) return 'Otomatik ekleme: uygun yeni ürün yok';
+  const esik = Number(process.env.PROBLEM_ESIK ?? 60);
+  const uygun = (adaylar || []).filter((u: any) => !atla.has(u.anahtar) && !String(u.anahtar).startsWith('analiz:'));
+  const problemli = uygun.filter((u: any) => (u.problem_puan ?? -1) >= esik)
+    .sort((a: any, b: any) => (b.puan + b.problem_puan) - (a.puan + a.problem_puan));
+  // Problem analizi henüz yoksa (migration çalışmadıysa) eski davranış: sadece Radar puanı
+  const secilen = (problemli.length ? problemli : uygun.every((u: any) => u.problem_puan == null) ? uygun : []).slice(0, adet);
+  if (!secilen.length) return `Otomatik ekleme: problem puanı ${esik}+ olan yeni ürün yok`;
 
   const sonuc: string[] = [];
   for (const u of secilen) {

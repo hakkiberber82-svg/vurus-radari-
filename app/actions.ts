@@ -283,3 +283,11 @@ export async function linktenEkle(form: FormData) {
     ? `🚀 "${det!.baslik}" ekleniyor${sec ? ` (${sec.varyantlar.length} varyant: ${sec.options.map(o => o.ad).join(', ')})` : ''}. 3–5 dakika sonra bu sayfayı yenile.`
     : r.mesaj));
 }
+
+// Problem çözücü analizini şimdi çalıştır (en fazla 60 ürün, ucuz model)
+export async function problemSimdi(form: FormData) {
+  const geri = String(form.get('geri') || '/?asama=problem');
+  let m: string;
+  try { const { problemAnalizi } = await import('@/lib/problem'); m = await problemAnalizi(String(form.get('ulke') || 'DE'), 60); } catch (e: any) { m = String(e?.message || e); }
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m)}`);
+}

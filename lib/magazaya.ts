@@ -21,7 +21,7 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   const alis = u.alis != null ? Number(u.alis) : ref.fiyat_eur != null ? Number(ref.fiyat_eur) : null;
   const m = await urunMetniUret({
     ad: u.ad, rakipBaslik: u.ad, tedarikBaslik: ref.baslik, tedarikler: adaylar.map((t: any) => `${t.baslik} (${t.fiyat_eur ?? '?'} €)`), fiyat: u.satis_fiyat ? Number(u.satis_fiyat) : u.fiyat ? Number(u.fiyat) : null,
-    alis, notlar: u.not_metni, reklamMetinleri: (rk || []).map((x: any) => String(x.metin)),
+    alis, notlar: [u.problem ? `Çözdüğü dert (müşteri ağzından): ${u.problem}` : '', u.hedef_kitle ? `Hedef kitle: ${u.hedef_kitle}` : '', u.not_metni || ''].filter(Boolean).join(' | ') || null, reklamMetinleri: (rk || []).map((x: any) => String(x.metin)),
   });
   // Fable ürünü en iyi anlatan tedarikçiyi seçer; görseller ve alış fiyatı ondan alınır
   const sec = Number(m.tedarikci_sec);
