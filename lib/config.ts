@@ -41,8 +41,8 @@ export function aktifUlkeler(): UlkeAyar[] {
 export const BUTCE = {
   reklamBasinaUsd: 0.0005,
   calistirmaUsd: 0.005,
-  magazaBasinaReklam: 30,
-  kelimeBasinaReklam: 30,
+  magazaBasinaReklam: Number(process.env.TARAMA_REKLAM || 40),
+  kelimeBasinaReklam: Number(process.env.TARAMA_REKLAM || 40),
   maksMagaza: 10,       // Apify tek çalıştırmada en fazla 20 görev kabul ediyor
   maksKelime: 8,
   aylikLimitUsd: Number(process.env.AYLIK_LIMIT_USD || 10),

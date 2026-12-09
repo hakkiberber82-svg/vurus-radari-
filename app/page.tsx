@@ -32,7 +32,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const sayac: Record<string, number> = {};
   for (const u of urunler) sayac[u.asama] = (sayac[u.asama] || 0) + 1;
   const goster = urunler
-    .filter((u: any) => asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'problem' ? (u.problem_puan ?? 0) >= 60 : u.asama === asama)
+    .filter((u: any) => asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
     .sort((a: any, b: any) => asama === 'abd' ? abdSira(a) - abdSira(b) || b.puan - a.puan : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
     .slice(0, 120);
   const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama))
@@ -53,7 +53,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
 
   const filtreler: [string, string, number][] = [
     ['abd', '🇺🇸→🇩🇪 Fırsatlar', sayac.abd || 0],
-    ['problem', '🧩 Problem çözenler', urunler.filter((u: any) => (u.problem_puan ?? 0) >= 60).length],
+    ['problem', '🧩 Problem çözenler', urunler.filter((u: any) => (u.problem_puan ?? 0) >= 50).length],
     ['aktif', 'Peron ve ısınan', (sayac.peron || 0) + (sayac.isiniyor || 0)],
     ['peron', 'Peronda', sayac.peron || 0],
     ['isiniyor', 'Isınıyor', sayac.isiniyor || 0],
@@ -118,7 +118,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
       {asama === 'abd' && (
         <form action={abdSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=abd`} />
-          <span className="sm">🇺🇸→🇩🇪 <b>ABD → Almanya boşluğu:</b> her pazartesi ABD'de uzun süredir dönen ve çoğalan reklamlar bulunur, en güçlü 4 ürün Almanya'da reklam analizinden geçer. <b>🟢 Boşluk</b> = ABD'de tutuyor, Almanya'da satan yok.</span>
+          <span className="sm">🇺🇸→🇩🇪 <b>ABD → Almanya boşluğu:</b> her pazartesi ABD'de uzun süredir dönen ve çoğalan reklamlar bulunur, en güçlü 6 ürün Almanya'da reklam analizinden geçer. <b>🟢 Boşluk</b> = ABD'de tutuyor, Almanya'da satan yok.</span>
           <GonderButon className="ghost" bekleme="Başlatılıyor…|ABD reklamları taranıyor; adaylar 10–20 dakikada Almanya analizine girer.">Şimdi ABD tara</GonderButon>
         </form>
       )}
@@ -148,7 +148,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                 <label className="sec"><input type="checkbox" name="anahtar" value={u.anahtar} form="toplu" /> Seç</label>
                 <h3><a href={`/urun/${encodeURIComponent(u.anahtar)}`}>{u.ad}</a></h3>
                 {u.problem_puan != null && (
-                  <div className={`dert ${u.problem_puan >= 60 ? 'iyi' : ''}`} title={u.problem_analiz?.not || ''}>
+                  <div className={`dert ${u.problem_puan >= 50 ? 'iyi' : ''}`} title={u.problem_analiz?.not || ''}>
                     <b>🧩 {u.problem_puan}</b> {u.problem_analiz?.problem_tr || (u.problem_puan < 30 ? 'Belirgin bir dert çözmüyor' : '')}
                     {u.hedef_kitle ? <small> · {u.hedef_kitle}</small> : null}
                   </div>
@@ -179,7 +179,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                 <div className="alt">
                   <div className="lnk">
                     {u.ornek_link && <a href={u.ornek_link} target="_blank" rel="noopener noreferrer">Rakip sayfası ↗</a>}
-                    <a href={`/urun/${encodeURIComponent(u.anahtar)}`}>Detay</a>
+                    <a href={`/urun/${encodeURIComponent(u.anahtar)}#videolar`}>{u.video_url || u.puan_detay?.abd?.videolar?.some((v: any) => v.video) ? '🎬 Videolar' : 'Detay'}</a>
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                   <form action={tekTusEkle}>

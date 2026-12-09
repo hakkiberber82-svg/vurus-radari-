@@ -183,3 +183,7 @@ body:has(input[form="toplu"]:checked) .toplu-bar{display:flex}
 .ilerleme-bar span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--tabela),var(--ok));transition:width .6s;animation:ilerle 1.6s ease-in-out infinite alternate}
 @keyframes ilerle{from{opacity:.75}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.ilerleme-bar span{animation:none}}
+
+.vid-liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.vid{margin:0;display:flex;flex-direction:column;gap:6px}
+.vid video{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:#0f1a33}

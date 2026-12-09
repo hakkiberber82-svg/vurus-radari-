@@ -33,6 +33,7 @@ async function abdKelimeleri(): Promise<string[]> {
 
 export type AbdBilgi = {
   reklam: number; aktif: number; magaza: number; enUzunGun: number; ilk: string | null; link: string; fiyatUsd: number | null;
+  videolar?: { id: string; video: string | null; gorsel: string | null; sayfa: string; baslik: string; gun: number }[];
   durum: 'analiz' | 'bitti' | 'hata';
   de?: { karar: AnalizSonuc['karar']; satici: number; aktifSatici: number; sonuc: 'bosluk' | 'erken' | 'gec' };
 };
@@ -60,7 +61,7 @@ export async function abdBaslat(elle = false): Promise<{ ok: boolean; mesaj: str
   const { data: son } = await d.from('taramalar').select('id').eq('platform', 'abd').neq('durum', 'hata').gte('basladi', sinir).limit(1);
   if (son?.length) return { ok: false, mesaj: elle ? 'Bugün zaten bir ABD taraması yapıldı.' : 'ABD taraması bu hafta yapıldı.' };
   const aramalar = await abdKelimeleri();
-  const adaySayisi = Number(process.env.ABD_ADAY || 4);
+  const adaySayisi = Number(process.env.ABD_ADAY || 6);
   const tahmin = BUTCE.calistirmaUsd + aramalar.length * KELIME_BASINA * BUTCE.reklamBasinaUsd + adaySayisi * (BUTCE.calistirmaUsd + 60 * BUTCE.reklamBasinaUsd);
   const harcama = await aylikHarcama();
   if (harcama + tahmin > BUTCE.aylikLimitUsd) return { ok: false, mesaj: `Aylık bütçe doldu (${harcama.toFixed(2)} $ / ${BUTCE.aylikLimitUsd} $). ABD taraması yapılmadı.` };
@@ -123,7 +124,7 @@ export async function abdIsle(taramaId: number, runId: string): Promise<string> 
   const anahtarlar = adaylar.map(a => `us:${a.kok}`);
   const { data: varolan } = await d.from('urunler').select('anahtar,guncellendi').in('anahtar', anahtarlar.length ? anahtarlar : ['-']);
   const yakin = new Set((varolan || []).filter((x: any) => Date.now() - Date.parse(x.guncellendi) < 60 * GUN).map((x: any) => x.anahtar));
-  const secilen = adaylar.filter(a => !yakin.has(`us:${a.kok}`)).slice(0, Number(process.env.ABD_ADAY || 4));
+  const secilen = adaylar.filter(a => !yakin.has(`us:${a.kok}`)).slice(0, Number(process.env.ABD_ADAY || 6));
   const detaylar = await sinirli(secilen, 4, a => urunDetayi(a.orn.alanAdi, a.orn.handle!));
 
   const { analizBaslat } = await import('./analiz');
@@ -132,7 +133,9 @@ export async function abdIsle(taramaId: number, runId: string): Promise<string> 
     const det = detaylar[i];
     const ad = (det?.baslik || insanAdi(a.orn.handle!) || a.kok).slice(0, 140);
     const anahtar = `us:${a.kok}`;
-    const abd: AbdBilgi = { reklam: a.reklam, aktif: a.aktif, magaza: a.magazalar.length, enUzunGun: a.enUzunGun, ilk: a.ilk, link: a.orn.linkUrl, fiyatUsd: det?.fiyat ?? null, durum: 'analiz' };
+    const abd: AbdBilgi = { reklam: a.reklam, aktif: a.aktif, magaza: a.magazalar.length, enUzunGun: a.enUzunGun, ilk: a.ilk, link: a.orn.linkUrl, fiyatUsd: det?.fiyat ?? null, durum: 'analiz',
+      videolar: [...a.rs].sort((x, y) => Number(!!y.video) - Number(!!x.video) || (x.startDate || '').localeCompare(y.startDate || '')).slice(0, 6)
+        .map(r => ({ id: r.id, video: r.video, gorsel: r.gorsel, sayfa: r.pageName, baslik: (r.baslik || r.metin).slice(0, 120), gun: r.startDate ? Math.round((Date.now() - Date.parse(r.startDate)) / GUN) : 0 })) };
     await d.from('urunler').upsert({
       anahtar, ulke: 'DE', ad, ornek_link: a.orn.linkUrl, gorsel_url: det?.gorsel || a.orn.gorsel, video_url: a.orn.video,
       magazalar: a.magazalar.slice(0, 10), magaza_sayisi: a.magazalar.length, aktif_reklam: a.reklam, son7: 0, ilk_reklam: a.ilk,

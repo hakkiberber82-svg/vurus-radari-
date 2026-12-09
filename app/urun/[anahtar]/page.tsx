@@ -30,6 +30,11 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
   const kar = satis && u.alis != null ? karHesapla({ satis, alis: Number(u.alis), kargo: Number(kargo), cpa: Number(cpa) }) : null;
   const KARAR: Record<string, [string, string]> = { kar: ['Kâr eder', 't-ok'], ince: ['İnce marj', 't-est'], zarar: ['Zarar eder', 't-bad'] };
   const [ad, cls] = ASAMA[u.asama] || ['?', ''];
+  const abdVid = (u.puan_detay?.abd?.videolar || []) as any[];
+  const videolar = [
+    ...(reklamlar || []).filter((r: any) => r.video_url).map((r: any) => ({ id: r.ad_archive_id, video: r.video_url, gorsel: r.gorsel_url, sayfa: r.page_name, baslik: (r.metin || r.baslik || '').slice(0, 120), aktif: r.aktif, tiktok: r.platform === 'tiktok', gun: r.start_date ? Math.round((Date.now() - Date.parse(r.start_date)) / 86_400_000) : 0 })),
+    ...abdVid.filter(v => v.video).map(v => ({ ...v, aktif: true, tiktok: false, abd: true })),
+  ].sort((a: any, b: any) => Number(b.aktif) - Number(a.aktif) || b.gun - a.gun).slice(0, 8);
   const aramaKelimesi = (u.ad || '').split(' ').slice(0, 4).join(' ');
 
   return (
@@ -147,6 +152,25 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
         </form>
       </div>
 
+
+      <div className="pn" id="videolar">
+        <h2 style={{ marginTop: 0 }}>🎬 Reklam videoları ({videolar.length})</h2>
+        {videolar.length ? (
+          <div className="vid-liste">
+            {videolar.map((v: any) => (
+              <figure key={v.id} className="vid">
+                <video src={v.video} poster={v.gorsel || undefined} controls playsInline preload="none" />
+                <figcaption className="sm">
+                  <b>{v.abd ? '🇺🇸 ' : ''}{v.sayfa}</b> · {v.gun} gündür {v.aktif ? 'yayında' : '(kapandı)'}
+                  <span className="mu"> · {v.baslik}</span>
+                  <a href={v.tiktok ? `https://library.tiktok.com/ads/detail/?ad_id=${String(v.id).replace(/^tt_/, '')}` : `https://www.facebook.com/ads/library/?id=${v.id}`} target="_blank" rel="noopener noreferrer"> Kütüphanede aç ↗</a>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        ) : <p className="sm mu">Bu ürünün kayıtlı reklamlarında video yok (sadece görsel reklam olabilir).</p>}
+        <p className="sm mu">En uzun süredir dönen videolar önce. Video açılmazsa linkin süresi dolmuştur; "Kütüphanede aç" ile izle. Kanca, açı ve gösterim fikri için incele; rakibin videosunu kendi reklamında kullanma, kendi çekimini yap.</p>
+      </div>
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>Günlük geçmiş</h2>
         <table><thead><tr><th>Tarih</th><th>Aşama</th><th>Puan</th><th>Reklam</th><th>Mağaza</th><th>AB erişimi</th></tr></thead>
