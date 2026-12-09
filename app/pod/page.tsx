@@ -1,6 +1,6 @@
 import { KATEGORI_AD, Kategori, TemaSatiri, temaIstatistikleri, temaReklamlari } from '@/lib/pod';
 import { tarih } from '@/components/Ufak';
-import { podBrifUret, podTara, podAbdTara } from '../actions';
+import { podBrifUret, podTara, podAbdTara, podFormatUret } from '../actions';
 import { podAbdSon } from '@/lib/podAbd';
 import { GonderButon } from '@/components/GonderButon';
 
@@ -53,7 +53,10 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
         <p><a href={filtre(tip)}>← POD Radarı</a></p>
         <h1>👕 {ad}</h1>
         <p className="sm mu">{reklamlar.length} aktif reklam · {mag.size} mağaza · {reklamlar.filter((r: any) => r.start_date && Date.now() - Date.parse(r.start_date) >= 30 * 86_400_000).length} tanesi 30+ gündür yayında{tip ? ` · sadece ${tip}` : ''}</p>
-        <form action={podBrifUret} className="satir" style={{ margin: '8px 0 12px' }}><input type="hidden" name="tema" value={sp.tema} /><input type="hidden" name="tip" value={tip || ''} /><GonderButon bekleme="Fikirler üretiliyor…|Claude 6 özgün tasarım fikri yazıyor, 20–60 saniye.">Bu niş için tasarım brifi üret</GonderButon></form>
+        <div className="satir" style={{ margin: '8px 0 12px', gap: 10, flexWrap: 'wrap' }}>
+          <form action={podFormatUret}><input type="hidden" name="tema" value={sp.tema} /><input type="hidden" name="tip" value={tip || ''} /><GonderButon bekleme="Kazanan formatlar analiz ediliyor…|En uzun süredir yayında olan reklamlar inceleniyor, 30–60 saniye.">🏆 Kazanan formatları bul + özgün tasarım</GonderButon></form>
+          <form action={podBrifUret}><input type="hidden" name="tema" value={sp.tema} /><input type="hidden" name="tip" value={tip || ''} /><GonderButon className="ghost" bekleme="Fikirler üretiliyor…|Claude 6 özgün tasarım fikri yazıyor, 20–60 saniye.">Serbest tasarım brifi</GonderButon></form>
+        </div>
         <p className="sm">Sıralama: <b>en uzun süredir yayında olan önce.</b> Bir reklam 30+ gündür kapanmadıysa satıcıya para kazandırıyor demektir (✅ Kanıtlı). Son 7 günde başlayanlar sadece test (🧪), henüz bir şey kanıtlamaz.</p>
         <p className="uyari sm">Bu reklamlar TEMA kanıtıdır. Tasarımları, sözleri ve fotoğrafları kopyalama; aynı kitleye kendi özgün tasarımını yap.</p>
         <div className="pn">

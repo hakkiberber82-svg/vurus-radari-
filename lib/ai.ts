@@ -367,3 +367,28 @@ export async function podSloganUret(temalar: { ad: string; ornekler: string[] }[
     3000, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
   return Array.isArray(r?.sonuclar) ? r.sonuclar : [];
 }
+
+// Kazanan FORMAT analizi: kanıtlı (uzun süredir yayında, çok mağazada) POD reklamlarının hangi tasarım FORMATI ile
+// sattığını bulur (ör. "müşterinin seçtiği 4 ikon + isim", "çocuk fotoğraflı 90'lar bootleg kolaj"). Format telifli değildir;
+// rakibin çizimi, sloganı ve fotoğrafı ise kopyalanmaz: her fikir özgün Almanca slogan ve özgün çizimle gelir.
+export type PodFormat = PodFikir & { format: string; kanit: string; guven: 'yüksek' | 'orta' | 'düşük' };
+export async function podFormatAnalizi(o: { tema: string; tip?: string | null; reklamlar: { gun: number; magaza: string; metin: string }[] }): Promise<PodFormat[]> {
+  const sistem = `Sen Almanya POD pazarında kazanan ürünleri ayırt eden bir analistsin ve tasarımcısın.
+- Kanıt sırası: uzun süredir kapanmayan reklam (30+ gün çok güçlü, 14+ orta, 7 altı sadece test) > aynı formatı kullanan farklı mağaza sayısı > aynı mağazanın aynı formata açtığı birden çok reklam.
+- Dürüst ol: kanıt zayıfsa guven "düşük" yaz; "%100 tutar" gibi kesinlik yok.
+- Çıktı FORMAT ve ÖZGÜN fikir olmalı. Rakibin sloganını, çizimini, fotoğrafını, marka adını KOPYALAMA veya yakın taklit etme. Telifli karakter, logo, ünlü kişi yok.
+- Sadece istenen JSON'u döndür.`;
+  const istek = `Niş: ${o.tema}  Ürün tipi: ${o.tip || 'T-Shirt/Hoodie'}
+Reklamlar (gün = kaç gündür yayında, mağaza, metin):
+${o.reklamlar.slice(0, 30).map((r, i) => `${i + 1}. [${r.gun} gün · ${r.magaza}] ${r.metin.replace(/\s+/g, ' ').slice(0, 220)}`).join('\n')}
+
+En güçlü kanıta sahip en fazla 4 FORMATI bul ve her biri için özgün bir tasarım fikri üret. JSON:
+{"formatlar":[{"format":"formatın kısa Türkçe adı","kanit":"Türkçe: hangi reklamlar, kaç gün, kaç mağaza","guven":"yüksek|orta|düşük","ad":"fikir adı","slogan":"YENİ Almanca slogan (en fazla 6 kelime)","ceviri":"Türkçesi","konsept":"Türkçe: neden bu formatta tutar","stil":"tipografi/illüstrasyon stili","renkler":"baskı renkleri + kumaş rengi","urun":"T-Shirt/Hoodie/Tasse","gorsel_istemi":"English prompt for an ORIGINAL print-ready design in this format: centered print design, plain background, no mockup, exact German text in quotes, flat vector style; no logos, no real people"}]}`;
+  const r = await claudeJson<{ formatlar: PodFormat[] }>(sistem, istek, {
+    type: 'object', properties: { formatlar: { type: 'array', items: { type: 'object', properties: {
+      format: S, kanit: S, guven: S, ad: S, slogan: S, ceviri: S, konsept: S, stil: S, renkler: S, urun: S, gorsel_istemi: S,
+    }, required: ['format', 'kanit', 'guven', 'ad', 'slogan', 'ceviri', 'konsept', 'stil', 'renkler', 'urun', 'gorsel_istemi'] } } }, required: ['formatlar'],
+  }, 5000);
+  const sira: Record<string, number> = { 'yüksek': 0, orta: 1, 'düşük': 2 };
+  return (Array.isArray(r?.formatlar) ? r.formatlar : []).sort((a, b) => (sira[a.guven] ?? 3) - (sira[b.guven] ?? 3));
+}

@@ -208,6 +208,24 @@ export async function podBrifUret(form: FormData) {
   redirect(`/pod/brif?${id ? `id=${id}` : ''}${mesaj ? `&mesaj=${encodeURIComponent(mesaj)}` : ''}`);
 }
 
+export async function podFormatUret(form: FormData) {
+  const tema = String(form.get('tema'));
+  const tip = String(form.get('tip') || '') || null;
+  let id: number | null = null; let mesaj = '';
+  try {
+    const reklamlar = await temaReklamlari('DE', tema, tip);
+    const ad = tema.includes(':') ? tema.split(':')[1] : tema;
+    const { podFormatAnalizi } = await import('@/lib/ai');
+    const gun = (s?: string | null) => (s ? Math.floor((Date.now() - Date.parse(s)) / 86_400_000) : 0);
+    // En uzun süredir yayında olanlar önce (temaReklamlari zaten böyle sıralar)
+    const fikirler = await podFormatAnalizi({ tema: ad, tip, reklamlar: reklamlar.map((r: any) => ({ gun: gun(r.start_date), magaza: String(r.alan_adi || r.page_name || ''), metin: String(r.metin || r.baslik || '') })) });
+    if (!fikirler.length) throw new Error('Kanıtlı format bulunamadı.');
+    const { data } = await db().from('pod_brif').insert({ tema, tip, fikirler }).select('id').single();
+    id = data?.id ?? null;
+  } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }
+  redirect(`/pod/brif?${id ? `id=${id}` : ''}${mesaj ? `&mesaj=${encodeURIComponent(mesaj)}` : ''}`);
+}
+
 export async function podGorselUret(form: FormData) {
   const id = Number(form.get('id')); const i = Number(form.get('i'));
   const git = (m?: string) => redirect(`/pod/brif?id=${id}${m ? `&mesaj=${encodeURIComponent(m)}` : ''}#f${i}`);

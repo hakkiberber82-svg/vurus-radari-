@@ -34,6 +34,7 @@ export default async function Brif({ searchParams }: { searchParams: Promise<{ i
                 {g ? <a href={g} target="_blank" rel="noopener noreferrer" style={{ background: 'repeating-conic-gradient(#E1E7EF 0 25%, #fff 0 50%) 0 0/20px 20px' }}><img src={g} alt={f.slogan} style={{ width: '100%', aspectRatio: '1/1', objectFit: 'contain' }} /></a> : null}
                 <div className="nis-ic">
                   <span className="karar">{f.urun || b.tip || 'T-Shirt'}</span>
+                  {f.format && <div className={`dert ${f.guven === 'yüksek' ? 'iyi' : ''}`}><b>🏆 {f.format}</b> · güven: {f.guven}<small> · {f.kanit}</small></div>}
                   <div style={{ font: '700 30px/1.1 var(--display)' }}>„{f.slogan}”</div>
                   <div className="sm mu">{f.ceviri}</div>
                   <h3>{f.ad}</h3>
