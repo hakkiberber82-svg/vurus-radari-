@@ -301,3 +301,11 @@ ${urunler.map(u => `${u.no}. ${u.ad}${u.reklamlar.length ? ` | reklamdan: ${u.re
   const r = await claudeJson<{ sonuclar: ProblemSonuc[] }>(sistem, istek, sema, 6000, model);
   return Array.isArray(r?.sonuclar) ? r.sonuclar : [];
 }
+
+// CJ araması için Almanca/Türkçe ürün adından kısa İngilizce arama ifadesi (ucuz model)
+export async function ingilizceArama(ad: string): Promise<string> {
+  const r = await claudeJson<{ kelime: string }>('Kısa ve doğru e-ticaret arama ifadeleri üretirsin.',
+    `Ürün: "${ad}"\nCJdropshipping'de bu ürünü bulmak için 2-4 kelimelik İngilizce arama ifadesi yaz (marka, emoji, "angebot" gibi kelimeler olmadan).`,
+    { type: 'object', properties: { kelime: S }, required: ['kelime'] }, 200, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
+  return String(r?.kelime || '').trim();
+}

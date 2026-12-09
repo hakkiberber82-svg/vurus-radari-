@@ -85,6 +85,22 @@ export async function tedarikIsle(taramaId: number, anahtar: string, runId: stri
       benzerlik: fiyatSayi(ilk(x, ['similarity_score', 'similarity', 'score'])),
     };
   }).filter(Boolean) as any[];
+  // CJdropshipping (CJ_API_KEY varsa): Almanya deposundaki eşleşmeler en üste, sonra AliExpress
+  try {
+    const { cjAktif, cjAra } = await import('./cj');
+    if (cjAktif()) {
+      const { data: uu } = await d.from('urunler').select('ad').eq('anahtar', anahtar).maybeSingle();
+      const { ingilizceArama } = await import('./ai');
+      const kelime = await ingilizceArama(String(uu?.ad || anahtar)).catch(() => '');
+      const cj = await cjAra(anahtar, kelime, 4);
+      const deDepo = cj.filter(c => c.kaynak === 'cj-DE');
+      const digerCj = cj.filter(c => c.kaynak !== 'cj-DE');
+      // Sıra: CJ DE deposu → AliExpress ilk 3 → diğer CJ → kalan AliExpress (Fable ilk 5 içinden en uygun olanı seçer)
+      const ali = satirlar.sort((a: any, b: any) => a.sira - b.sira);
+      const yeni = [...deDepo, ...ali.slice(0, 3), ...digerCj, ...ali.slice(3)];
+      satirlar.splice(0, satirlar.length, ...yeni.map((x: any, i: number) => ({ ...x, sira: i + 1 })));
+    }
+  } catch { /* CJ opsiyonel; AliExpress sonuçlarıyla devam */ }
   await d.from('tedarikci').delete().eq('urun_anahtari', anahtar);
   if (satirlar.length) await d.from('tedarikci').insert(satirlar);
   // Alış fiyatı önerisi: en benzer ilk 3 sonuçtan en ucuz € fiyatı (kullanıcı değiştirmediyse)
