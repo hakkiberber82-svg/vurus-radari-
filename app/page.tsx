@@ -186,11 +186,19 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                 })()}
                 {u.kural_disi && <span className="tag t-bad" style={{ alignSelf: 'flex-start' }}>Kural dışı: {u.kural_disi}</span>}
                 <div className="fiyat">{!u.fiyat && u.puan_detay?.abd?.fiyatUsd ? <>{Number(u.puan_detay.abd.fiyatUsd).toFixed(2).replace('.', ',')} $ <small className="mu">ABD fiyatı</small></> : <>{para(u.fiyat)}{u.eski_fiyat ? <s>{para(u.eski_fiyat)}</s> : null}</>}</div>
+                {u.puan_detay?.abd?.kaynak === 'tiktok' ? (
+                <div className="olcu">
+                  <div><b>{sayiYaz(u.puan_detay.abd.satis30)}</b><span>satış / 30 gün</span></div>
+                  <div><b>%{u.puan_detay.abd.buyume ?? '–'}</b><span>büyüme</span></div>
+                  <div><b>{gun ?? '–'}</b><span>gündür satışta</span></div>
+                </div>
+                ) : (
                 <div className="olcu">
                   <div><b>{u.magaza_sayisi}</b><span>mağaza</span></div>
                   <div><b>{u.aktif_reklam}</b><span>reklam</span>{u.son7 ? <div className="art">+{u.son7} bu hafta</div> : null}</div>
                   <div><b>{gun ?? '–'}</b><span>gündür yayında</span></div>
                 </div>
+                )}
                 <div className="sm mu" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <span>
                     {u.yorum != null ? `${sayiYaz(u.yorum)} yorum${u.yorum_artis7 ? ` (+${u.yorum_artis7})` : ''}` : (u.magazalar || []).slice(0, 2).join(', ')}
