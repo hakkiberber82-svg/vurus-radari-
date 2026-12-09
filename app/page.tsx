@@ -4,6 +4,7 @@ import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
 import { abdSimdi, ttsSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 import { ABD_SONUC, abdDurum, ELE, ELEKTRIK } from '@/lib/abd';
+import { kanitAnaliz } from '@/lib/kanit';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 
 export const dynamic = 'force-dynamic';
@@ -35,8 +36,8 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const PZ: Record<string, number> = { uygun: 0, yok: 0, dikkat: 1, ucuz: 5 };
   const abdRank = (u: any) => { const a = u.puan_detay?.abd; if (a?.durum === 'elendi') return 9; if (a?.durum === 'aday') return 6; const de = a?.de?.sonuc; const p: any = abdPazar.get(u.anahtar); return (de === 'gec' ? 3 : de ? 0 : 2) + (p?.durum === 'bitti' ? PZ[p.karar] ?? 1 : 1); };
   const goster = urunler
-    .filter((u: any) => asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
-    .sort((a: any, b: any) => asama === 'abd' ? abdRank(a) - abdRank(b) || (b.puan + (b.problem_puan ?? 0)) - (a.puan + (a.problem_puan ?? 0)) : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
+    .filter((u: any) => asama === 'kanit' ? kanitAnaliz(u).kanitli && !ELE.test(String(u.ad || '')) && u.problem_analiz?.riskli !== true : asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
+    .sort((a: any, b: any) => asama === 'kanit' ? kanitAnaliz(b).skor - kanitAnaliz(a).skor || (b.problem_puan ?? 0) - (a.problem_puan ?? 0) || b.puan - a.puan : asama === 'abd' ? abdRank(a) - abdRank(b) || (b.puan + (b.problem_puan ?? 0)) - (a.puan + (a.problem_puan ?? 0)) : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
     .slice(0, 120);
   const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama))
     .sort((a: any, b: any) => SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan).slice(0, 6);
@@ -56,6 +57,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const saat = t ? new Date(t.basladi).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null;
 
   const filtreler: [string, string, number][] = [
+    ['kanit', '💰 Kanıtlı kazananlar', urunler.filter((u: any) => kanitAnaliz(u).kanitli && !ELE.test(String(u.ad || '')) && u.problem_analiz?.riskli !== true).length],
     ['abd', '🇺🇸→🇩🇪 Fırsatlar', sayac.abd || 0],
     ['problem', '🧩 Problem çözenler', urunler.filter((u: any) => (u.problem_puan ?? 0) >= 50).length],
     ['aktif', 'Peron ve ısınan', (sayac.peron || 0) + (sayac.isiniyor || 0)],
@@ -189,6 +191,12 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                 {(ELE.test(String(u.ad || '')) || u.problem_analiz?.riskli === true) && <span className="tag t-bad" style={{ alignSelf: 'flex-start' }}>⛔ Eklenemez: tıbbi/takviye/kozmetik/marka</span>}
                 {ELEKTRIK.test(String(u.ad || '')) && !ELE.test(String(u.ad || '')) && <span className="tag t-est" style={{ alignSelf: 'flex-start' }} title="Almanya'da elektrikli cihaz satışı için WEEE (stiftung ear) kaydı ve CE işareti gerekir. Tedarikçide WEEE numarası yoksa satma.">⚡ Elektrikli: WEEE/CE kontrol et</span>}
                 {u.kural_disi && <span className="tag t-bad" style={{ alignSelf: 'flex-start' }}>Kural dışı: {u.kural_disi}</span>}
+                {(() => {
+                  const k = kanitAnaliz(u);
+                  if (k.sprey) return <div className="dert" title="Çok reklam ama reklam başına erişim düşük ya da reklamlar çok yeni: genelde Çinli/test mağazalarının deneme reklamları. Satış kanıtı değil."><b>🎯</b> Sprey reklam: çok reklam, az erişim (test makinesi, kanıt değil)</div>;
+                  if (!k.sinyaller.length) return null;
+                  return <div className={`dert ${k.kanitli ? 'iyi' : ''}`}><b>{k.kanitli ? '💰 Kanıtlı' : '💰'}</b> {k.sinyaller.join(' · ')}</div>;
+                })()}
                 <div className="fiyat">{!u.fiyat && u.puan_detay?.abd?.fiyatUsd ? <>{Number(u.puan_detay.abd.fiyatUsd).toFixed(2).replace('.', ',')} $ <small className="mu">ABD fiyatı</small></> : <>{para(u.fiyat)}{u.eski_fiyat ? <s>{para(u.eski_fiyat)}</s> : null}</>}</div>
                 {u.puan_detay?.abd?.kaynak === 'tiktok' ? (
                 <div className="olcu">

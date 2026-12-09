@@ -75,13 +75,15 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
 
   // 2. öncelik: Almanya radarında yükselen ürünler (reklam analizinden geçmesi şart)
   const { data: adaylar } = await d.from('urunler')
-    .select('anahtar,ad,puan,asama,gorsel_url,problem_puan')
-    .eq('ulke', ulke).in('asama', ['peron', 'isiniyor']).is('kural_disi', null).not('gorsel_url', 'is', null)
+    .select('anahtar,ad,puan,asama,gorsel_url,problem_puan,ilk_reklam,aktif_reklam,toplam_erisim,erisim_artis_yuzde,son7,magaza_sayisi,ornek_link,puan_detay')
+    .eq('ulke', ulke).in('asama', ['peron', 'isiniyor', 'kalkti']).is('kural_disi', null).not('gorsel_url', 'is', null)
     .order('puan', { ascending: false }).limit(60);
   const esik = Number(process.env.PROBLEM_ESIK ?? 60);
   const uygun = (adaylar || []).filter((u: any) => !atla.has(u.anahtar) && !String(u.anahtar).startsWith('analiz:') && !ELE.test(String(u.ad || '')) && !ELEKTRIK.test(String(u.ad || '')));
-  const problemli = uygun.filter((u: any) => (u.problem_puan ?? -1) >= esik)
-    .sort((a: any, b: any) => (b.puan + b.problem_puan) - (a.puan + a.problem_puan));
+  // Önce kanıtlı kazananlar (para kazandığı belli olan), sprey reklamlı test ürünleri hiç alınmaz
+  const { kanitAnaliz } = await import('./kanit');
+  const problemli = uygun.filter((u: any) => (u.problem_puan ?? -1) >= esik && !kanitAnaliz(u).sprey && (u.asama !== 'kalkti' || kanitAnaliz(u).kanitli))
+    .sort((a: any, b: any) => (Number(kanitAnaliz(b).kanitli) - Number(kanitAnaliz(a).kanitli)) || kanitAnaliz(b).skor - kanitAnaliz(a).skor || (b.puan + b.problem_puan) - (a.puan + a.problem_puan));
   // Problem analizi henüz yoksa (migration çalışmadıysa) eski davranış: sadece Radar puanı
   const secilen = (problemli.length ? problemli : uygun.every((u: any) => u.problem_puan == null) ? uygun : []).slice(0, adet * 3);
   if (!secilen.length) return `Otomatik ekleme: problem puanı ${esik}+ olan yeni ürün yok`;
