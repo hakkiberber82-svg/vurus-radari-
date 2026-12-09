@@ -55,7 +55,7 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
         <dl className="dl" style={{ marginTop: 10 }}>
           {u.problem_puan != null && <><dt>🧩 Problem puanı</dt><dd><b>{u.problem_puan}</b>/100 · {u.problem_analiz?.problem_tr || '–'}{u.hedef_kitle ? ` · ${u.hedef_kitle}` : ''}<div className="sm mu">{u.problem_analiz?.not}{u.problem_analiz ? ` (aciliyet ${u.problem_analiz.aciliyet}/10, wow ${u.problem_analiz.wow}/10, videoda anlatılabilirlik ${u.problem_analiz.gosterilebilir}/10)` : ''}</div></dd></>}
           <dt>Mağazalar</dt><dd>{(u.magazalar || []).join(', ')}</dd>
-          <dt>Aktif reklam</dt><dd>{u.aktif_reklam} · son 7 gün {u.son7}</dd>
+          <dt>Bu ürünün aktif reklamı</dt><dd>{u.aktif_reklam} · son 7 gün {u.son7}</dd>
           <dt>İlk reklam</dt><dd>{tarih(u.ilk_reklam)}</dd>
           <dt>Mağazaya eklendi</dt><dd>{tarih(u.eklendi)}</dd>
           <dt>Rakip fiyatı</dt><dd>{para(u.fiyat)} {u.eski_fiyat ? `(üstü çizili ${para(u.eski_fiyat)})` : ''}</dd>

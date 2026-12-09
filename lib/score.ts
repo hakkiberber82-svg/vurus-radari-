@@ -142,7 +142,9 @@ function jaccard(a: Set<string>, b: Set<string>): number {
 export function grupla(reklamlar: Reklam[], detay: Map<string, UrunDetay>): Map<string, Reklam[]> {
   const sayfaAnahtari = (r: Reklam) => r.handle ? `${r.alanAdi}/${r.handle}` : `${r.alanAdi}/#${r.pageId}`;
   const sayfalar = new Map<string, Reklam[]>();
-  for (const r of reklamlar) { const k = sayfaAnahtari(r); (sayfalar.get(k) || sayfalar.set(k, []).get(k)!).push(r); }
+  // Sadece belirli bir ÜRÜN sayfasına (/products/...) giden reklamlar sayılır. Ana sayfaya / koleksiyona giden reklamlar
+  // mağazanın genel reklamıdır; bunları "ürün" gibi saymak mağazanın toplam reklamını ürüne yazmak olur.
+  for (const r of reklamlar) { if (!r.handle) continue; const k = sayfaAnahtari(r); (sayfalar.get(k) || sayfalar.set(k, []).get(k)!).push(r); }
   const anahtarlar = [...sayfalar.keys()];
   const ebeveyn = new Map(anahtarlar.map(k => [k, k]));
   const bul = (k: string): string => { let p = ebeveyn.get(k)!; while (p !== ebeveyn.get(p)) p = ebeveyn.get(p)!; ebeveyn.set(k, p); return p; };

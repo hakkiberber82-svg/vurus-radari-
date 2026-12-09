@@ -104,7 +104,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                 <span className="gleis" title="Bu ürünü reklamla satan Shopify mağazası sayısı">{u.magaza_sayisi}</span>
                 <span className="kucuk-g" style={bg(u.gorsel_url)} />
                 <span className="ad">{u.ad}<small>İlk reklam {gunOnce(u.ilk_reklam) ?? '–'} gün önce, {(u.magazalar || []).slice(0, 2).join(', ')}</small></span>
-                <span className="deger gizle">{u.aktif_reklam}<small>{u.son7 ? `+${u.son7} bu hafta` : 'aktif'}</small></span>
+                <span className="deger gizle">{u.aktif_reklam}<small>{u.son7 ? `+${u.son7} bu hafta` : 'ürün reklamı'}</small></span>
                 <span className="deger gizle">{para(u.fiyat)}<small>rakip fiyatı</small></span>
                 <span className={`durum-t ${u.asama}`}>{u.asama === 'peron' ? 'Şimdi bin' : 'Isınıyor'}</span>
               </a>
@@ -196,8 +196,8 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                 </div>
                 ) : (
                 <div className="olcu">
-                  <div><b>{u.magaza_sayisi}</b><span>mağaza</span></div>
-                  <div><b>{u.aktif_reklam}</b><span>reklam</span>{u.son7 ? <div className="art">+{u.son7} bu hafta</div> : null}</div>
+                  <div><b>{u.magaza_sayisi}</b><span>satan mağaza</span></div>
+                  <div><b>{u.aktif_reklam}</b><span>bu ürünün reklamı</span>{u.son7 ? <div className="art">+{u.son7} bu hafta</div> : null}</div>
                   <div><b>{gun ?? '–'}</b><span>gündür yayında</span></div>
                 </div>
                 )}
