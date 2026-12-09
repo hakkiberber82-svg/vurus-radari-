@@ -3,7 +3,7 @@ import { aktifUlkeler, BUTCE } from '@/lib/config';
 import { buAyHarcama } from '@/lib/scan';
 import { tarih } from '@/components/Ufak';
 import { baglantiDurumu } from '@/lib/shopifyAdmin';
-import { cjBaglantiTest, cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
+import { cjBaglantiTest, printfulBaglantiTest, cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,6 +46,13 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
           : <p className="uyari">❌ CJ_API_KEY tanımlı değil.</p>}
         <p className="sm mu">Siparişler: Trendvo, CJ'deki Shopify uygulamasıyla bağlı; siparişler CJ'ye otomatik düşer, takip numarası Shopify'a döner.</p>
         <form action={cjBaglantiTest}><button type="submit">Bağlantıyı test et</button></form>
+      </div>
+      <div className="pn">
+        <h2 style={{ marginTop: 0 }}>Printful (POD)</h2>
+        {process.env.PRINTFUL_TOKEN
+          ? <p className="bilgi">🔑 Token tanımlı. POD ürünleri Trendvo'da oluşturulur, Printful baskı ve gönderimi yapar.</p>
+          : <p className="uyari">❌ PRINTFUL_TOKEN tanımlı değil.</p>}
+        <form action={printfulBaglantiTest}><button type="submit">Bağlantıyı test et</button></form>
       </div>
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>Bütçe ve tarama</h2>

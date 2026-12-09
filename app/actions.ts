@@ -399,3 +399,9 @@ export async function cjBaglantiTest() {
   const r = await cjTest();
   redirect('/ayarlar?mesaj=' + encodeURIComponent(r.mesaj));
 }
+
+export async function printfulBaglantiTest() {
+  const { printfulTest } = await import('@/lib/printful');
+  const r = await printfulTest();
+  redirect('/ayarlar?mesaj=' + encodeURIComponent(r.mesaj));
+}
