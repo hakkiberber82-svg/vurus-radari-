@@ -107,8 +107,9 @@ export async function tedarikIsle(taramaId: number, anahtar: string, runId: stri
   const urunAdi = String(uad?.ad || anahtar);
   // Kelimeyle AliExpress araması (çok satanlar, Almanya fiyatı): görsel aramanın kaçırdıklarını yakalar
   try {
-    const { ingilizceArama } = await import('./ai');
-    const kw = await ingilizceArama(urunAdi);
+    const { urunAramaKelimeleri } = await import('./ai');
+    const { data: rk } = await d.from('reklamlar').select('metin,baslik').eq('urun_anahtari', anahtar).not('metin', 'is', null).limit(3);
+    const kw = (await urunAramaKelimeleri({ ad: urunAdi, problem: uad?.problem, metinler: (rk || []).map((x: any) => `${x.baslik || ''} ${x.metin || ''}`) })).en;
     if (kw && process.env.APIFY_TOKEN) {
       const r = await fetch(`${API}/acts/thirdwatch~aliexpress-product-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(process.env.APIFY_TOKEN)}&timeout=150&maxTotalChargeUsd=0.06`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },

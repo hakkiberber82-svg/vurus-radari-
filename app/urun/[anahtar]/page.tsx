@@ -41,7 +41,9 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
     ...(reklamlar || []).filter((r: any) => r.video_url).map((r: any) => ({ id: r.ad_archive_id, video: r.video_url, gorsel: r.gorsel_url, sayfa: r.page_name, baslik: (r.metin || r.baslik || '').slice(0, 120), aktif: r.aktif, tiktok: r.platform === 'tiktok', gun: r.start_date ? Math.round((Date.now() - Date.parse(r.start_date)) / 86_400_000) : 0 })),
     ...abdVid.filter(v => v.video).map(v => ({ ...v, aktif: true, tiktok: false, abd: true })),
   ].sort((a: any, b: any) => Number(b.aktif) - Number(a.aktif) || b.gun - a.gun).slice(0, 8);
-  const aramaKelimesi = (u.ad || '').split(' ').slice(0, 4).join(' ');
+  const { aramaKelimeleri } = await import('@/lib/aramaKelime');
+  const ak = await aramaKelimeleri(anahtar).catch(() => ({ en: (u.ad || '').split(' ').slice(0, 4).join(' '), de: (u.ad || '').split(' ').slice(0, 4).join(' '), tanim: '' }));
+  const aramaKelimesi = ak.de;
 
   return (
     <>
@@ -61,11 +63,12 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
           {u.tt_begeni != null && <><dt>TikTok etkileşim</dt><dd>❤️ {sayiYaz(u.tt_begeni)} beğeni{u.tt_ctr != null ? ` · CTR skoru ${Number(u.tt_ctr).toFixed(2)}` : ''}</dd></>}
           <dt>Yorum sayısı</dt><dd>{u.yorum ?? 'okunamadı'}{u.yorum_artis7 != null ? ` · son 7 gün ${u.yorum_artis7 > 0 ? '+' : ''}${u.yorum_artis7}` : ''}</dd>
         </dl>
+        {ak.tanim && <p className="sm" style={{ marginTop: 12 }}>🔎 <b>Ürün:</b> {ak.tanim} <span className="mu">· arama: „{ak.en}” / „{ak.de}”</span></p>}
         <div className="lnk-buton">
           {u.ornek_link && <a href={u.ornek_link} target="_blank" rel="noopener noreferrer">🏪 Rakip sayfası</a>}
           <a href={kutuphaneAra(u.ulke, aramaKelimesi)} target="_blank" rel="noopener noreferrer">📚 Reklam kütüphanesi</a>
-          <a href={`https://www.tiktok.com/search/video?q=${encodeURIComponent(aramaKelimesi)}`} target="_blank" rel="noopener noreferrer">🎵 TikTok videoları</a>
-          <a href={`https://www.aliexpress.com/wholesale?SearchText=${encodeURIComponent(aramaKelimesi)}`} target="_blank" rel="noopener noreferrer">🛍️ AliExpress</a>
+          <a href={`https://www.tiktok.com/search/video?q=${encodeURIComponent(ak.en)}`} target="_blank" rel="noopener noreferrer">🎵 TikTok videoları</a>
+          <a href={`https://www.aliexpress.com/wholesale?SearchText=${encodeURIComponent(ak.en)}`} target="_blank" rel="noopener noreferrer">🛍️ AliExpress</a>
           <a href={`https://www.amazon.de/s?k=${encodeURIComponent(aramaKelimesi)}`} target="_blank" rel="noopener noreferrer">🛒 Amazon.de</a>
         </div>
       </div>

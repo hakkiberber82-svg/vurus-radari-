@@ -320,3 +320,17 @@ export async function ayniUrunSec(urun: string, basliklar: string[]): Promise<nu
     300, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
   return Array.isArray(r?.ayni) ? r.ayni.filter(n => Number.isInteger(n) && n >= 1 && n <= basliklar.length).map(n => n - 1) : [];
 }
+
+// Reklam başlığı ("NEU: Lockstoff, 2x stärker") arama için işe yaramaz: ürünün gerçekte ne olduğunu
+// reklam metni ve problem analiziyle anlayıp İngilizce (AliExpress/TikTok) ve Almanca (Amazon/Meta) arama ifadesi üretir.
+export async function urunAramaKelimeleri(g: { ad: string; problem?: string | null; hedef?: string | null; metinler?: string[] }): Promise<{ en: string; de: string; tanim: string }> {
+  const r = await claudeJson<{ en: string; de: string; tanim: string }>(
+    'E-ticaret ürün tanımlayıcısısın. Reklam başlıkları pazarlama sloganı olabilir; ürünün gerçekte NE olduğunu bul.',
+    `Reklam başlığı: "${g.ad}"\n${g.problem ? `Çözdüğü dert: ${g.problem}\n` : ''}${g.hedef ? `Hedef kitle: ${g.hedef}\n` : ''}${(g.metinler || []).length ? `Reklam metinleri:\n${(g.metinler || []).map(m => '- ' + m.replace(/\s+/g, ' ').slice(0, 250)).join('\n')}\n` : ''}
+en: AliExpress'te bu ürünü bulmak için 2-5 kelimelik İngilizce genel ürün adı (marka, slogan, "neu", "angebot" yok).
+de: Amazon.de'de aramak için 2-4 kelimelik Almanca genel ürün adı.
+tanim: Türkçe, ürünün ne olduğu tek kısa cümle.`,
+    { type: 'object', properties: { en: S, de: S, tanim: S }, required: ['en', 'de', 'tanim'] },
+    300, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
+  return { en: String(r?.en || '').trim(), de: String(r?.de || '').trim(), tanim: String(r?.tanim || '').trim() };
+}
