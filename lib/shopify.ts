@@ -43,6 +43,39 @@ export async function urunDetayi(alanAdi: string, handle: string): Promise<UrunD
   } catch { return null; }
 }
 
+// Mağaza profili: Çinli/test "çöp" mağazası mı? Tüm ürün listesine bakar.
+// İşaretler: yetişkin ürünü, tıklama tuzağı başlıklar (%-indirim, LAST DAY…), az ürünle çok alakasız kategori.
+export const TUZAK = /(\d{2}\s?%\s?(rabatt|off)|last day|nur (noch )?heute|nur für kurze zeit|sonderangebot|limited time|flash sale|confidential delivery|buy \d+ get|🔥.*💥|💥.*🔥)/i;
+const KATEGORI: [string, RegExp][] = [
+  ['mutfak', /küche|kitchen|kochen|pfanne|messer|knife|cup|becher|tasse|flasche|bottle/i],
+  ['evcil', /hund|katze|dog|cat|pet|haustier/i],
+  ['güzellik', /haar|hair|haut|skin|beauty|make-?up|nagel|nail|wimper/i],
+  ['giyim', /shirt|hoodie|jacke|jacket|hose|pants|kleid|dress|schuh|shoe|socken|bh\b|bra\b/i],
+  ['alet', /werkzeug|tool|bohr|drill|schraub|auto|car\b/i],
+  ['oyuncak', /spielzeug|toy|kinder|baby/i],
+  ['ev', /lampe|lamp|kissen|pillow|decke|blanket|regal|garten|garden|putz|clean/i],
+  ['elektronik', /usb|bluetooth|kabel|ladeg|charger|kopfhörer|headphone|led\b/i],
+  ['dış mekân', /regenschirm|umbrella|camping|wandern|outdoor/i],
+  ['sağlık', /massage|schmerz|pain|haltung|posture|fitness|sculpt/i],
+  ['yetişkin', /dildo|vibrat|sex|erotik|erotic/i],
+];
+export type MagazaProfil = { cop: boolean; neden: string; urun: number };
+export async function magazaProfili(alanAdi: string): Promise<MagazaProfil | null> {
+  const r = await getir(`https://${alanAdi}/products.json?limit=250`, 10000);
+  if (!r || !r.ok) return null;
+  let urunler: any[] = [];
+  try { urunler = (await r.json())?.products || []; } catch { return null; }
+  if (!urunler.length) return { cop: false, neden: '', urun: 0 };
+  const basliklar = urunler.map((p: any) => `${p.title || ''} ${p.product_type || ''}`);
+  const tuzak = basliklar.filter(b => TUZAK.test(b)).length / basliklar.length;
+  const kategoriler = new Set(KATEGORI.filter(([, re]) => basliklar.some(b => re.test(b))).map(([k]) => k));
+  const nedenler: string[] = [];
+  if (kategoriler.has('yetişkin')) nedenler.push('yetişkin ürünü de satıyor');
+  if (tuzak >= 0.3) nedenler.push(`başlıkların %${Math.round(tuzak * 100)}'i indirim tuzağı`);
+  if (kategoriler.size >= 5 && urunler.length <= 60) nedenler.push(`${urunler.length} üründe ${kategoriler.size} alakasız kategori`);
+  return { cop: nedenler.length > 0, neden: nedenler.join(', '), urun: urunler.length };
+}
+
 // Basit eşzamanlılık sınırı
 export async function sinirli<T, R>(liste: T[], esz: number, fn: (x: T) => Promise<R>): Promise<R[]> {
   const sonuc: R[] = new Array(liste.length);

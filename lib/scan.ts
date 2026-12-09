@@ -1,7 +1,7 @@
 // Vuruş Radarı – tarama akışı: başlat (cron) → Apify → webhook → işle
 import { db, bugunStr, hepsiniCek } from './db';
 import { taramaBaslat, veriCek, calistirmaBilgisi } from './apify';
-import { shopifyMi, urunDetayi, sinirli } from './shopify';
+import { shopifyMi, urunDetayi, sinirli, magazaProfili, MagazaProfil } from './shopify';
 import { normalize, buyukMarkaMi, funnelMi, grupla, puanla, sinyalMi, Reklam, UrunDetay, Onceki } from './score';
 import { BUTCE, ESIK, ULKELER, limit } from './config';
 import { telegramGonder } from './bildirim';
@@ -167,6 +167,24 @@ export async function taramayiIsle(taramaId: number, ulke: string, runId: string
     detayByAnahtar.set(a, grupDetay(k));
     return puanla(a, rs, grupDetay(k), oncekiler.get(a) ?? null, bugun);
   }).filter(sinyalMi);
+
+  // 6b) Çöp/test mağazası profili (haftada bir yenilenir): ürünü satan TÜM mağazalar çöpse ürün kural dışı
+  const adAlan = new Map(reklamlar.map(r => [r.id, r.alanAdi] as [string, string]));
+  const urunAlan = new Map(sonuc.map(u => [u.anahtar, [...new Set(u.reklamIdleri.map(id => adAlan.get(id)).filter(Boolean) as string[])]]));
+  const tumAlan = [...new Set([...urunAlan.values()].flat())];
+  const profil = new Map<string, MagazaProfil>();
+  const { data: prRows } = tumAlan.length ? await d.from('ayarlar').select('anahtar,deger').in('anahtar', tumAlan.map(a => `mprofil:${a}`)) : { data: [] as any[] };
+  for (const x of prRows || []) { try { const v = JSON.parse(x.deger); if (Date.now() - Date.parse(v.tarih) < 7 * 86_400_000) profil.set(String(x.anahtar).slice(8), v); } catch { /* bozuk */ } }
+  const yeniAlan = tumAlan.filter(a => !profil.has(a)).slice(0, 25);
+  const yeniPr = await sinirli(yeniAlan, 5, a => magazaProfili(a).catch(() => null));
+  const prYaz: any[] = [];
+  yeniAlan.forEach((a, i) => { const v = yeniPr[i]; if (v) { profil.set(a, v); prYaz.push({ anahtar: `mprofil:${a}`, deger: JSON.stringify({ ...v, tarih: new Date().toISOString() }) }); } });
+  if (prYaz.length) await d.from('ayarlar').upsert(prYaz, { onConflict: 'anahtar' });
+  for (const u of sonuc) {
+    const alanlar = urunAlan.get(u.anahtar) || [];
+    const prs = alanlar.map(a => profil.get(a)).filter(Boolean) as MagazaProfil[];
+    if (!u.kuralDisi && prs.length && prs.length === alanlar.length && prs.every(p => p.cop)) u.kuralDisi = `Test mağazası: ${prs[0].neden}`;
+  }
 
   const urunSatirlari = sonuc.map(u => {
     const det = detayByAnahtar.get(u.anahtar);
