@@ -19,6 +19,9 @@ const GENEL_KELIMELER = ['TikTok made me buy it', 'as seen on TikTok'];
 const KELIME_BASINA = 40;
 // Dropshipping'e uymayan ya da Almanya'da hukuken riskli kategoriler (gıda takviyesi, ilaç, kozmetik iddiaları, kişiselleştirilmiş takı, araç parçası)
 // Kozmetik (krem, serum, makyaj, şampuan…) AB'de CPNP kaydı ve sorumlu kişi ister → dropshipping'e uygun değil
+// Elektrikli cihazlar: Almanya'da WEEE (stiftung ear) kaydı + CE gerekir; engellenmez ama işaretlenir, otomatik eklenmez
+export const ELEKTRIK = /\b(electric|elektrisch|elektro|rechargeable|akku|batter(y|ies)|usb|cordless|kabellos|wireless|bluetooth|led|lamp|lampe|heater|heizung|fan|ventilator|blow ?dryer|f(ö|oe)hn|dryer|trimmer|shaver|rasierer|massag(er|e gun)|vacuum|sauger|charger|ladeger(ä|ae)t|power ?bank|speaker|lautsprecher|camera|kamera|projector|beamer|heated|beheizt|smart|motor|mixer|blender|toaster|kettle|wasserkocher)\b/i;
+
 export const ELE = /\b(gumm(y|ies)|supplement|capsules?|vitamins?|sea ?moss|probiotic|collagen|serum|mascara|creams?|lotion|moisturi[sz]er|lip ?(gloss|stick|oil|balm|liner)|foundation|concealer|toner|shampoo|conditioner|perfume|fragrance|sunscreen|spf|skin ?care|face ?mask|eyeliner|blush|bronzer|nail polish|hair ?oil|oil treatment|warts?|cbd|thc|weight ?loss|testosterone|glucose|blood (sugar|pressure)|oximeter|hearing aid|medical|thermometer|personali[sz]ed|custom name|tires?|insurance|loan|course|ebook|coaching)\b/i;
 
 // Almanya'daki aktif ürün kelimelerini İngilizceye çevirip ABD'de aynı kategorilerde arar
