@@ -129,12 +129,12 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
                   <small>{g.enEski} gün{g.erisim ? ` · ${(g.erisim / 1000).toFixed(g.erisim >= 10000 ? 0 : 1)}B erişim` : ''}{g.artis ? ` · ${g.artis > 0 ? '+' : ''}${g.artis}%` : ''}</small>
                   <small>{g.magaza}</small>
                 </a>
-                <form action={podGrupIslem}><input type="hidden" name="ids" value={g.rs.map((r: any) => r.ad_archive_id).join(',')} /><input type="hidden" name="tip" value={tip || ''} /><input type="hidden" name="mod" value="tasarla" /><GonderButon className="mini" bekleme="Tasarlanıyor…|30–60 sn">🎨 Tasarla</GonderButon></form>
-                <form action={podGrupIslem}><input type="hidden" name="ids" value={g.rs.map((r: any) => r.ad_archive_id).join(',')} /><input type="hidden" name="tip" value={tip || ''} /><input type="hidden" name="mod" value="olcekle" /><GonderButon className="mini ghost" bekleme="Ölçekleniyor…|30–60 sn">🚀 Ölçekle</GonderButon></form>
+                <form action={podGrupIslem}><input type="hidden" name="ids" value={g.rs.map((r: any) => r.ad_archive_id).join(',')} /><input type="hidden" name="tip" value={tip || ''} /><input type="hidden" name="mod" value="tasarla" /><GonderButon className="mini" bekleme="Tasarlanıyor…|30–60 sn">🎨 Bu nişe benzer tasarla</GonderButon></form>
+                <form action={podGrupIslem}><input type="hidden" name="ids" value={g.rs.map((r: any) => r.ad_archive_id).join(',')} /><input type="hidden" name="tip" value={tip || ''} /><input type="hidden" name="mod" value="olcekle" /><GonderButon className="mini ghost" bekleme="Ölçekleniyor…|30–60 sn">🚀 Başka nişlere uyarla</GonderButon></form>
               </div>))}
           </div>
         )}
-        <p className="sm"><b>🎨 Tasarla:</b> bu nişte, kazanan formatta özgün tasarım fikirleri. <b>🚀 Ölçekle:</b> aynı kazanan formatı 6 komşu nişe taşı (ör. iş esprisi → elektrikçi, hemşire, kamyoncu…). İkisinde de slogan ve çizim özgün, kopya yok.</p>
+        <p className="sm"><b>🎨 Bu nişe benzer tasarla:</b> aynı kitleye, kazanan formatta özgün tasarım fikirleri. <b>🚀 Başka nişlere uyarla:</b> aynı kazanan formatı 6 komşu nişe taşı (ör. iş esprisi → elektrikçi, hemşire, kamyoncu…). İkisinde de slogan ve çizim özgün, kopya yok.</p>
         <p className="sm mu">Bir satıcı aynı tasarım için çok sayıda reklam varyantı açıyor, yenilerini ekliyor ve erişim büyüyorsa o tasarım satıyor demektir; kaybedene kimse para basmaz. Erişim artışı her sabahki taramayla birikir.</p>
       </div>
       <div className="pn">
