@@ -114,7 +114,7 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
               </a>
             ))}
           </div>
-        ) : araniyor ? <p className="bilgi">⏳ Tedarikçi aranıyor… 1–3 dakika sonra sayfayı yenile.</p>
+        ) : araniyor ? <p className="bilgi">⏳ Tedarikçi aranıyor… (sayfa kendiliğinden yenilenir)</p>
           : sonArama?.durum === 'hata' ? <p className="uyari">Son arama başarısız: {sonArama.hata}</p>
           : sonArama?.durum === 'bitti' ? <p className="sm mu">Son aramada eşleşen tedarikçi bulunamadı.</p>
           : <p className="sm mu">Henüz arama yapılmadı.</p>}
@@ -126,9 +126,25 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
       </div>
 
       <div className="pn" id="ai">
-        <h2 style={{ marginTop: 0 }}>Mağazama ekle</h2>
+        <h2 style={{ marginTop: 0 }} id="ekle">Mağazama ekle</h2>
         <p className="sm mu">Tek tuş: tedarikçiyi bulur, Claude Fable ile satış odaklı Almanca ürün sayfası yazar, tedarikçi fotoğrafından 3 yeni görsel üretir, ürünü doğru koleksiyona koyup mağazanda yayınlar. Rakibin fotoğrafı ve metni kullanılmaz.</p>
-        {(sp.mesaj || (u.son_islem && !(u.puan_detay?.abd?.de && /Boşluk|Erken –|Geç –/.test(u.son_islem)))) && <p className="bilgi">{sp.mesaj || eskiEtiket(String(u.son_islem))}</p>}
+        {(() => {
+          const si = String(u.son_islem || '');
+          const adim = araniyor || si.startsWith('⏳ İşlem sürüyor') ? 1 : si.startsWith('🧪') ? 2 : 0;
+          if (!adim) return null;
+          const ad = ['Tedarikçi bulunuyor (AliExpress fotoğraf + kelime araması)', 'Araştırma: tedarikçi sayfası + Amazon.com yorumları', 'Almanca sayfa, görseller ve Shopify'];
+          return (
+            <div className="adimlar" aria-live="polite">
+              <meta httpEquiv="refresh" content="15" />
+              {ad.map((a, i) => {
+                const n = i + 1, durum = n < adim ? 'bitti' : n === adim ? 'aktif' : 'bekliyor';
+                return <div key={a} className={`adim ${durum}`}><span>{durum === 'bitti' ? '✓' : durum === 'aktif' ? <i className="donen" /> : n}</span>{a}</div>;
+              })}
+              <small className="mu">Sayfa 15 saniyede bir kendiliğinden yenilenir. Bitince sonuç burada görünür.</small>
+            </div>
+          );
+        })()}
+        {(sp.mesaj || (u.son_islem && !araniyor && !/^(🧪|⏳ İşlem sürüyor)/.test(u.son_islem) && !(u.puan_detay?.abd?.de && /Boşluk|Erken –|Geç –/.test(u.son_islem)))) && <p className="bilgi">{sp.mesaj || eskiEtiket(String(u.son_islem))}</p>}
         {u.puan_detay?.abd?.de && (
           <p className="sm">🇺🇸→🇩🇪 Almanya reklam analizi: <b>{ABD_SONUC[u.puan_detay.abd.de.sonuc as 'erken'][0]}</b> ({u.puan_detay.abd.de.aktifSatici} aktif, {u.puan_detay.abd.de.satici} denemiş)</p>
         )}

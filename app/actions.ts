@@ -156,21 +156,33 @@ export async function tekTusEkle(form: FormData) {
   let mesaj: string;
   try {
     await d.from('urunler').update({ son_islem: null }).eq('anahtar', anahtar);
+    // Amazon.de fiyat kontrolü yoksa paralelde başlat (eklemeyi bekletmez)
+    try {
+      const { pazarSonuclari, pazarBaslat } = await import('@/lib/pazar');
+      if (!(await pazarSonuclari([anahtar])).has(anahtar)) {
+        const { aramaKelimeleri } = await import('@/lib/aramaKelime');
+        await pazarBaslat(anahtar, (await aramaKelimeleri(anahtar)).de);
+      }
+    } catch { /* opsiyonel */ }
     const { data: td } = await d.from('tedarikci').select('id').eq('urun_anahtari', anahtar).not('gorsel', 'is', null).limit(1);
     if (td?.length) {
-      mesaj = (await magazayaEkle(anahtar, yayinla)).mesaj;
+      // Araştırma + sayfa + Shopify ayrı çağrıda çalışır; sayfa ilerlemeyi kendisi gösterir
+      await d.from('urunler').update({ son_islem: '🧪 Araştırma (AliExpress sayfası + Amazon.com), Almanca sayfa ve görseller hazırlanıyor (2–4 dk)…' }).eq('anahtar', anahtar);
+      const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
+      try { await fetch(`${base}/api/ekle?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&anahtar=${encodeURIComponent(anahtar)}&mod=${yayinla ? 'yayinla' : 'taslak'}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
+      mesaj = '';
     } else {
       const eksik = aiEksik() || shopifyEksik();
       if (eksik) mesaj = eksik;
       else {
         await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: yayinla }).eq('anahtar', anahtar);
         const r = await tedarikciAra(anahtar);
-        mesaj = r.ok ? 'Tedarikçi aranıyor; bulununca sayfa üretilip mağazana otomatik eklenecek (3–5 dakika). Sonra bu sayfayı yenile.' : r.mesaj;
+        mesaj = r.ok ? '' : r.mesaj;
         if (r.ok) await d.from('urunler').update({ son_islem: '⏳ İşlem sürüyor: tedarikçi aranıyor, ardından sayfa ve görseller üretilecek. 3–5 dakika sonra sayfayı yenile.' }).eq('anahtar', anahtar);
       }
     }
   } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }
-  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(mesaj)}`);
+  redirect(mesaj ? `${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(mesaj)}` : `${urunYolu(anahtar)}#ekle`);
 }
 
 export async function podBrifUret(form: FormData) {

@@ -191,3 +191,12 @@ body:has(input[form="toplu"]:checked) .toplu-bar{display:flex}
 .lnk-buton{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:14px}
 .lnk-buton a{display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 10px;border-radius:10px;border:1.5px solid var(--pn2);background:#fff;font-weight:600;font-size:14px;text-decoration:none;color:inherit;text-align:center}
 .lnk-buton a:hover,.lnk-buton a:focus-visible{border-color:var(--tabela);background:var(--pn2)}
+
+.adimlar{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:12px;background:var(--pn2);margin:10px 0}
+.adim{display:flex;align-items:center;gap:10px;font-size:15px}
+.adim>span{flex:0 0 26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:#fff;color:#7C8BA3}
+.adim.bitti>span{background:var(--ok);color:#fff}.adim.aktif{font-weight:600}.adim.aktif>span{background:var(--tabela)}
+.adim.bekliyor{color:#7C8BA3}
+.donen{width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:don 0.9s linear infinite}
+@keyframes don{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.donen{animation:none}}
