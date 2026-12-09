@@ -52,3 +52,29 @@ export async function sinirli<T, R>(liste: T[], esz: number, fn: (x: T) => Promi
   }));
   return sonuc;
 }
+
+// Rakip Shopify ürününün seçenek yapısı (Beden, Renk vb.). Sadece seçenek adları/değerleri ve fiyat oranları alınır;
+// rakibin görseli ve metni kullanılmaz.
+export type Secenekler = { options: { ad: string; degerler: string[] }[]; varyantlar: { degerler: string[]; fiyat: number }[] };
+const temiz = (s: unknown) => String(s ?? '').replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, '').replace(/[：:]+\s*$/u, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+export async function urunSecenekleri(link: string): Promise<Secenekler | null> {
+  let u: URL;
+  try { u = new URL(link); } catch { return null; }
+  const m = /\/products\/([^/?#]+)/.exec(u.pathname);
+  if (!m) return null;
+  const r = await getir(`https://${u.hostname}/products/${m[1]}.js`);
+  if (!r || !r.ok) return null;
+  try {
+    const j = await r.json();
+    const ops = (Array.isArray(j.options) ? j.options : []).slice(0, 3).map((o: any) => ({ ad: temiz(o?.name ?? o), degerler: [] as string[] }))
+      .filter((o: any) => o.ad && !/^title$/i.test(o.ad));
+    if (!ops.length) return null;
+    const tum = (Array.isArray(j.variants) ? j.variants : []).map((v: any) => ({
+      degerler: [v.option1, v.option2, v.option3].slice(0, ops.length).map(temiz), fiyat: Number(v.price) / 100 || 0, var: v.available !== false,
+    })).filter((v: any) => v.degerler.every(Boolean));
+    const secili = (tum.some((v: any) => v.var) ? tum.filter((v: any) => v.var) : tum).slice(0, 60);
+    if (secili.length < 2) return null;
+    ops.forEach((o: any, i: number) => { o.degerler = [...new Set<string>(secili.map((v: any) => v.degerler[i]))]; });
+    return { options: ops, varyantlar: secili.map((v: any) => ({ degerler: v.degerler, fiyat: v.fiyat })) };
+  } catch { return null; }
+}

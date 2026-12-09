@@ -252,3 +252,34 @@ export async function otomatikSimdi(form: FormData) {
   try { const { otomatikEkle } = await import('@/lib/otomatik'); m = await otomatikEkle('DE'); } catch (e: any) { m = String(e?.message || e); }
   redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m + ' – ürün 3–5 dakikada Trendvo\'da yayında olur.')}`);
 }
+
+// Rakip Shopify ürün linkinden doğrudan Trendvo'ya ekle (seçenekleri/varyantlarıyla)
+export async function linktenEkle(form: FormData) {
+  const link = String(form.get('link') || '').trim();
+  const git = (m: string) => redirect('/analiz?mesaj=' + encodeURIComponent(m));
+  let u: URL | null = null;
+  try { u = new URL(link); } catch { /* */ }
+  const handle = u ? /\/products\/([^/?#]+)/.exec(u.pathname)?.[1] : null;
+  if (!u || !handle) git('Geçerli bir Shopify ürün linki yapıştır (…/products/… içeren).');
+  const eksik = aiEksik() || shopifyEksik();
+  if (eksik) git(eksik);
+  const { urunDetayi, urunSecenekleri } = await import('@/lib/shopify');
+  const alan = u!.hostname.replace(/^www\./, '');
+  const det = await urunDetayi(alan, decodeURIComponent(handle!));
+  if (!det?.baslik || !det.gorsel) git('Bu linkten ürün bilgisi okunamadı (Shopify mağazası değil ya da erişim engelli).');
+  const sec = await urunSecenekleri(link).catch(() => null);
+  const anahtar = `link:${alan}:${decodeURIComponent(handle!)}`.slice(0, 200);
+  const d = db();
+  const { error } = await d.from('urunler').upsert({
+    anahtar, ulke: 'DE', ad: det!.baslik, ornek_link: `https://${alan}/products/${handle}`, gorsel_url: det!.gorsel,
+    fiyat: det!.fiyat, eklendi: det!.eklendi, magazalar: [alan], magaza_sayisi: 1, asama: 'izleniyor',
+    otomatik_ekle: true, otomatik_yayinla: true, guncellendi: new Date().toISOString(),
+    son_islem: '⏳ Linkten ekleme: tedarikçi aranıyor, ardından sayfa ve görseller üretilecek.',
+  }, { onConflict: 'anahtar' });
+  if (error) git('Kayıt hatası: ' + error.message);
+  const r = await tedarikciAra(anahtar);
+  if (!r.ok) await d.from('urunler').update({ otomatik_ekle: false, son_islem: r.mesaj.slice(0, 300) }).eq('anahtar', anahtar);
+  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=` + encodeURIComponent(r.ok
+    ? `🚀 "${det!.baslik}" ekleniyor${sec ? ` (${sec.varyantlar.length} varyant: ${sec.options.map(o => o.ad).join(', ')})` : ''}. 3–5 dakika sonra bu sayfayı yenile.`
+    : r.mesaj));
+}

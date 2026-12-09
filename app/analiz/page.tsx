@@ -2,7 +2,7 @@ import { db } from '@/lib/db';
 import { KARAR, type AnalizSonuc } from '@/lib/analiz';
 import { kutuphaneAra, sayiYaz, tarih } from '@/components/Ufak';
 import { GonderButon } from '@/components/GonderButon';
-import { analizRadara, urunAnalizEt } from '../actions';
+import { analizRadara, linktenEkle, urunAnalizEt } from '../actions';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -37,6 +37,13 @@ export default async function Analiz({ searchParams }: { searchParams: Promise<{
           <option value="DE">🇩🇪 DE</option><option value="AT">🇦🇹 AT</option><option value="CH">🇨🇭 CH</option>
         </select>
         <GonderButon bekleme="Başlatılıyor…|Arama kelimeleri hazırlanıyor, reklam kütüphanesi taranacak.">Analiz et</GonderButon>
+      </form>
+
+      <form action={linktenEkle} className="pn" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <b style={{ flex: '1 1 100%' }}>🔗 Linkten mağazaya ekle</b>
+        <span className="sm mu" style={{ flex: '1 1 100%', marginTop: -6 }}>Rakip Shopify ürün linkini yapıştır: seçenekleri (beden, renk…) okunur, tedarikçi bulunur, sayfa ve görseller üretilip Trendvo'ya eklenir. Rakibin fotoğrafı ve metni kullanılmaz.</span>
+        <input name="link" type="url" required placeholder="https://…/products/…" style={{ flex: '1 1 320px', padding: '11px 12px', fontSize: 16, borderRadius: 9, border: '1px solid var(--cizgi)' }} />
+        <GonderButon bekleme="Ekleniyor…|Ürün bilgisi okunuyor, tedarikçi aranıyor.">🚀 Mağazaya ekle</GonderButon>
       </form>
 
       {secili && (

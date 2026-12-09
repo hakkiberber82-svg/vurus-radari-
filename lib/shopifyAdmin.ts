@@ -55,6 +55,7 @@ export async function taslakOlustur(o: {
   baslik: string; aciklamaHtml: string; fiyat: number; eskiFiyat?: number | null; etiketler: string[]; urunTipi?: string;
   seoBaslik?: string; seoAciklama?: string; gorseller: string[]; yayinla?: boolean; koleksiyon?: string | null;
   sayfa?: object | null; mevcutId?: string | null;
+  secenekler?: { options: { ad: string; degerler: string[] }[]; varyantlar: { degerler: string[]; fiyat: number }[] } | null;
 }): Promise<{ id: string; adminUrl: string; handle: string; uyari: string[] }> {
   const uyari: string[] = [];
   // Temadaki "trend" ürün şablonu bu yapılandırılmış veriyi (vurus.sayfa) bölüm bölüm çizer.
@@ -68,14 +69,19 @@ export async function taslakOlustur(o: {
     const sayi = o.mevcutId.split('/').pop();
     return { id: o.mevcutId, adminUrl: `https://${magazaAdresi()}/admin/products/${sayi}`, handle: u.productUpdate.product.handle, uyari };
   }
+  // Varyantlı ürün: rakibin seçenek yapısı + bizim fiyatımız (pahalı varyantlar aynı oranda daha pahalı)
+  const sec = o.secenekler && o.secenekler.options.length && o.secenekler.varyantlar.length > 1 ? o.secenekler : null;
+  const minF = sec ? Math.min(...sec.varyantlar.map(v => v.fiyat).filter(f => f > 0)) || 0 : 0;
+  const vFiyat = (f: number) => { if (!minF || !f || Math.abs(f / minF - 1) < 0.02) return o.fiyat; return Math.max(1, Math.round(o.fiyat * (f / minF)) - 0.01); };
   const d = await gql(`mutation($product: ProductCreateInput!, $media: [CreateMediaInput!]) {
     productCreate(product: $product, media: $media) {
-      product { id handle variants(first: 1) { nodes { id } } }
+      product { id handle variants(first: 1) { nodes { id selectedOptions { name value } } } }
       userErrors { field message }
     } }`, {
     product: {
       title: o.baslik, descriptionHtml: o.aciklamaHtml, status: o.yayinla ? 'ACTIVE' : 'DRAFT', templateSuffix: 'trend', metafields, tags: o.etiketler, productType: o.urunTipi || undefined,
       seo: { title: o.seoBaslik || o.baslik, description: o.seoAciklama || undefined },
+      ...(sec ? { productOptions: sec.options.map(op => ({ name: op.ad, values: op.degerler.map(name => ({ name })) })) } : {}),
     },
     media: o.gorseller.map(src => ({ originalSource: src, mediaContentType: 'IMAGE', alt: o.baslik })),
   });
@@ -91,6 +97,28 @@ export async function taslakOlustur(o: {
     });
     const ue = v.productVariantsBulkUpdate?.userErrors;
     if (ue?.length) throw new Error('Fiyat ayarlanamadı: ' + ue.map((e: any) => e.message).join('; '));
+  }
+  if (sec && varyant) {
+    // İlk varyantı Shopify oluşturdu; kalan kombinasyonları ekle
+    const ilk = (pc.product.variants.nodes[0].selectedOptions || []).map((x: any) => x.value).join('|');
+    const kalan = sec.varyantlar.filter(vr => vr.degerler.join('|') !== ilk);
+    const ilkV = sec.varyantlar.find(vr => vr.degerler.join('|') === ilk);
+    try {
+      if (ilkV) await gql(`mutation($productId: ID!, $variants: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $productId, variants: $variants) { userErrors { message } } }`,
+        { productId: id, variants: [{ id: varyant, price: vFiyat(ilkV.fiyat).toFixed(2) }] });
+      if (kalan.length) {
+        const b = await gql(`mutation($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
+          productVariantsBulkCreate(productId: $productId, variants: $variants) { userErrors { field message } } }`, {
+          productId: id,
+          variants: kalan.map(vr => ({
+            optionValues: vr.degerler.map((name, i) => ({ optionName: sec.options[i].ad, name })),
+            price: vFiyat(vr.fiyat).toFixed(2), inventoryPolicy: 'CONTINUE', inventoryItem: { tracked: false },
+          })),
+        });
+        const be = b.productVariantsBulkCreate?.userErrors;
+        if (be?.length) uyari.push('Varyantlar: ' + be.map((e: any) => e.message).join('; ').slice(0, 200));
+      }
+    } catch (e: any) { uyari.push('Varyantlar eklenemedi: ' + String(e?.message || e).slice(0, 150)); }
   }
   // Genel mağaza: ürünü kategorisinin koleksiyonuna koy (yoksa oluştur)
   if (o.koleksiyon) {

@@ -2,6 +2,7 @@
 import { db } from './db';
 import { aiEksik, sayfaHtml, urunGorselleriUret, urunMetniUret } from './ai';
 import { shopifyEksik, taslakOlustur } from './shopifyAdmin';
+import { urunSecenekleri } from './shopify';
 
 const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const dokuzDokuz = (n: number) => Math.max(4.99, Math.round(n) - 0.01);
@@ -50,13 +51,15 @@ export async function shopifyaGonder(anahtar: string, yayinla: boolean): Promise
     sss: m.sss || [], kutu: m.kutu_icerigi || [], gorsel_yasam: g[1] || g[0] || '', gorsel_detay: g[2] || g[0] || '',
   };
   const kisa = `<p><strong>${esc(m.alt_baslik)}</strong></p><ul>${(m.maddeler || []).map((x: string) => `<li>${esc(x)}</li>`).join('')}</ul>${m.cozum ? `<p>${esc(m.cozum)}</p>` : ''}`;
-  const s = await taslakOlustur({
+  // Rakip sayfasında seçenekler (Beden, Renk…) varsa aynı yapıyı kur (sadece yeni ürünlerde)
+  const secenekler = !t.shopify_id && u.ornek_link ? await urunSecenekleri(u.ornek_link).catch(() => null) : null;
+  const s = await taslakOlustur({ secenekler,
     baslik: m.baslik, aciklamaHtml: kisa, sayfa, mevcutId: t.shopify_id || null, fiyat, etiketler: m.etiketler || [], urunTipi: m.urun_tipi,
     seoBaslik: m.seo_baslik, seoAciklama: m.seo_aciklama, gorseller: t.gorseller || [], yayinla, koleksiyon: m.koleksiyon || null,
   });
   await d.from('ai_taslak').update({ shopify_id: s.id, shopify_url: s.adminUrl, durum: yayinla ? 'yayinda' : 'taslak' }).eq('anahtar', anahtar);
   const ek = s.uyari.length ? ` (Not: ${s.uyari.join(' | ')})` : '';
-  return { ok: true, url: s.adminUrl, mesaj: (t.shopify_id ? 'Mağazadaki ürün güncellendi' : yayinla ? 'Ürün mağazanda yayında' : 'Ürün Shopify\'a taslak olarak eklendi') + ` – ${fiyat.toFixed(2).replace('.', ',')} €, koleksiyon: ${m.koleksiyon || '–'}.${ek}` };
+  return { ok: true, url: s.adminUrl, mesaj: (secenekler ? `[${secenekler.varyantlar.length} varyant] ` : '') + (t.shopify_id ? 'Mağazadaki ürün güncellendi' : yayinla ? 'Ürün mağazanda yayında' : 'Ürün Shopify\'a taslak olarak eklendi') + ` – ${fiyat.toFixed(2).replace('.', ',')} €, koleksiyon: ${m.koleksiyon || '–'}.${ek}` };
 }
 
 // Tüm akış. Tedarikçi yoksa false döner (çağıran tedarikçi aramasını başlatır).
