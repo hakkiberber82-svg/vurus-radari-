@@ -34,6 +34,16 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   const { data: abdUrunler } = await d.from('urunler').select('anahtar,ad,puan,gorsel_url,problem_puan,puan_detay')
     .eq('ulke', ulke).eq('asama', 'abd').is('kural_disi', null).not('gorsel_url', 'is', null).order('puan', { ascending: false }).limit(60);
   const SIRA: Record<string, number> = { erken: 0, bosluk: 1 };
+  // Amazon kontrolü yapılmamış eski ABD ürünlerini de kontrole gönder (en fazla 6)
+  {
+    const { pazarSonuclari: ps, pazarBaslat: pb } = await import('./pazar');
+    const varolan = await ps((abdUrunler || []).map((u: any) => u.anahtar));
+    const eksik = (abdUrunler || []).filter((u: any) => SIRA[u.puan_detay?.abd?.de?.sonuc] != null && !varolan.has(u.anahtar)).slice(0, 6);
+    for (const u of eksik.slice(1)) {
+      const { data: an } = await d.from('taramalar').select('ozet').eq('platform', 'analiz').eq('ozet->>abd', u.anahtar).order('basladi', { ascending: false }).limit(1);
+      await pb(u.anahtar, String(an?.[0]?.ozet?.kelimeler?.[0] || u.ad)).catch(() => null);
+    }
+  }
   const { pazarSonuclari, pazarBaslat, PAZAR_KARAR } = await import('./pazar');
   const pazar = await pazarSonuclari((abdUrunler || []).map((u: any) => u.anahtar));
   const abdAday = (abdUrunler || []).filter((u: any) => !atla.has(u.anahtar) && SIRA[u.puan_detay?.abd?.de?.sonuc] != null && (u.problem_puan == null || u.problem_puan >= esikAbd - 10) && pazar.get(u.anahtar)?.karar !== 'ucuz')
