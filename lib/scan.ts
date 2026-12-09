@@ -194,7 +194,7 @@ export async function taramayiIsle(taramaId: number, ulke: string, runId: string
   try { yorumOkunan = await yorumlariGuncelle(ulke, 40); } catch { /* yorumlar opsiyonel */ }
   // 6c) Rakip mağaza casusu: yeni eklenen ürünler (sadece DE; AT/CH aynı mağazalar)
   if (ulke === 'DE') { try { await casusCalistir('DE'); } catch { /* opsiyonel */ } }
-  // Her sabah en iyi yeni ürünleri Trendvo'ya otomatik ekle (OTOMATIK_EKLE_ADET, varsayılan 3)
+  // Her sabah en iyi yeni ürünleri Trendvo'ya otomatik ekle (OTOMATIK_EKLE_ADET, varsayılan 1)
   if (ulke === 'DE') { try { await otomatikEkle('DE'); } catch { /* opsiyonel */ } }
 
   // 7) Testi kaybedenler: dün ısınıyor/peron olup bugün listede olmayanlar

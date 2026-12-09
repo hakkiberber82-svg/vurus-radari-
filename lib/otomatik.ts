@@ -1,4 +1,4 @@
-// Otomatik ürün ekleme: her sabah Meta taraması bitince en iyi N ürünü (varsayılan 3) Trendvo'ya ekler.
+// Otomatik ürün ekleme: her sabah Meta taraması bitince en iyi N ürünü (varsayılan 1) Trendvo'ya ekler.
 // Akış ürün başına: tedarikçi araması (Apify) → webhook → AI sayfa + görseller → Shopify (yayında).
 // Kapatmak için Vercel'de OTOMATIK_EKLE_ADET=0.
 import { db } from './db';
@@ -7,7 +7,7 @@ import { aiEksik } from './ai';
 import { shopifyEksik } from './shopifyAdmin';
 
 export async function otomatikEkle(ulke = 'DE'): Promise<string> {
-  const adet = Number(process.env.OTOMATIK_EKLE_ADET ?? 3);
+  const adet = Number(process.env.OTOMATIK_EKLE_ADET ?? 1);
   if (!adet || adet < 1) return 'Otomatik ekleme kapalı';
   const eksik = aiEksik() || shopifyEksik();
   if (eksik) return `Otomatik ekleme yapılamadı: ${eksik}`;

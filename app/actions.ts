@@ -245,10 +245,10 @@ export async function topluEkle(form: FormData) {
   ekle(`🚀 ${ok.length} ürün kuyruğa alındı; her biri 3–5 dakikada Trendvo'da yayında olur.${hata.length ? ` Başlatılamayanlar: ${hata.join(' · ')}` : ''}`);
 }
 
-// Otomatik ekleme akışını beklemeden şimdi çalıştır (en iyi 3 yeni ürün)
+// Otomatik ekleme akışını beklemeden şimdi çalıştır (en iyi yeni ürün)
 export async function otomatikSimdi(form: FormData) {
   const geri = String(form.get('geri') || '/');
   let m: string;
   try { const { otomatikEkle } = await import('@/lib/otomatik'); m = await otomatikEkle('DE'); } catch (e: any) { m = String(e?.message || e); }
-  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m + ' – her ürün 3–5 dakikada Trendvo\'da yayında olur.')}`);
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m + ' – ürün 3–5 dakikada Trendvo\'da yayında olur.')}`);
 }

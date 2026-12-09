@@ -103,8 +103,8 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
 
       <form action={otomatikSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
         <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=${asama}`} />
-        <span className="sm">🤖 <b>Otomatik ekleme açık:</b> her sabah en iyi 3 yeni ürün Trendvo'ya kendiliğinden eklenir.</span>
-        <GonderButon className="ghost" bekleme="Başlatılıyor…|En iyi 3 yeni ürün seçiliyor; sayfalar arka planda üretilecek.">Şimdi 3 ürün ekle</GonderButon>
+        <span className="sm">🤖 <b>Otomatik ekleme açık:</b> her sabah en iyi yeni ürün Trendvo'ya kendiliğinden eklenir.</span>
+        <GonderButon className="ghost" bekleme="Başlatılıyor…|En iyi yeni ürün seçiliyor; sayfalar arka planda üretilecek.">Şimdi 1 ürün ekle</GonderButon>
       </form>
       {!goster.length && <div className="pn mu">Bu filtrede ürün yok. Her sabahki taramayla liste dolar.</div>}
       <div className="liste">
