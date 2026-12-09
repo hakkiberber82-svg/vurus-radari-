@@ -263,8 +263,18 @@ export async function podGorselUret(form: FormData) {
   const f = b?.fikirler?.[i];
   if (!f) git('Fikir bulunamadı.');
   try {
-    const url = await tasarimGorseliUret(f.gorsel_istemi, `pod/${id}`);
-    await d.from('pod_brif').update({ gorseller: { ...(b.gorseller || {}), [i]: url } }).eq('id', id);
+    // Partnerlook ("Kapitän / Leichtmatrose"): her parça ayrı baskı dosyası olur, tek görselde üst üste basılmaz
+    const parcalar = String(f.slogan || '').split(/\s+\/\s+|\s+&\s+|\s+\+\s+/).map((x: string) => x.trim()).filter(Boolean);
+    if (parcalar.length === 2) {
+      const [a, c] = parcalar;
+      const tek = (p: string, o: string) => `${f.gorsel_istemi}. IMPORTANT: this is ONE of two separate partner prints. Show ONLY the text "${p}" with its artwork. Do NOT include the text "${o}" anywhere.`;
+      const [u1, u2] = await Promise.all([tasarimGorseliUret(tek(a, c), `pod/${id}`), tasarimGorseliUret(tek(c, a), `pod/${id}`)]);
+      await d.from('pod_brif').update({ gorseller: { ...(b.gorseller || {}), [i]: u1, [`b_${i}`]: u2, [`motiv_${i}`]: [a, c] } }).eq('id', id);
+    } else {
+      const url = await tasarimGorseliUret(f.gorsel_istemi, `pod/${id}`);
+      const g = { ...(b.gorseller || {}), [i]: url }; delete g[`b_${i}`]; delete g[`motiv_${i}`];
+      await d.from('pod_brif').update({ gorseller: g }).eq('id', id);
+    }
   } catch (e: any) { git('Görsel hatası: ' + String(e?.message || e).slice(0, 300)); }
   git();
 }

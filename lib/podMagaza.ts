@@ -14,13 +14,17 @@ const FIYAT = Number(process.env.POD_HOODIE_FIYAT || 49.99);
 const fiyatBeden = (b: string) => (b === '2XL' ? FIYAT + 3 : b === '3XL' ? FIYAT + 5 : FIYAT);
 const bekle = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-type Eslesme = { shopifyVaryant: string; pfVaryant: number };
+type Eslesme = { shopifyVaryant: string; pfVaryant: number; dosya?: string };
 
 export async function podMagazayaEkle(briefId: number, i: number, renkSeti: 'koyu' | 'acik', yer: 'back' | 'front' = 'back'): Promise<{ ok: boolean; mesaj: string; url?: string }> {
   const d = db();
   const { data: b } = await d.from('pod_brif').select('*').eq('id', briefId).maybeSingle();
   const f = b?.fikirler?.[i];
   const tasarim: string | undefined = b?.gorseller?.[i];
+  // Partnerlook: iki ayrı motif → "Motiv" seçeneği, her varyant kendi baskı dosyasıyla
+  const tasarim2: string | undefined = b?.gorseller?.[`b_${i}`];
+  const motivler: string[] = tasarim2 && Array.isArray(b?.gorseller?.[`motiv_${i}`]) ? b.gorseller[`motiv_${i}`] : [];
+  const dosya = (m?: string) => (motivler.length && m === motivler[1] ? tasarim2! : tasarim!);
   if (!f || !tasarim) return { ok: false, mesaj: 'Önce baskı görselini üret.' };
 
   // 1) Katalog: hoodie varyantları (renk × beden)
@@ -41,25 +45,28 @@ export async function podMagazayaEkle(briefId: number, i: number, renkSeti: 'koy
   // Göğüs baskısı ortalı üstte; sırt baskısı da üstten başlar (rakiplerdeki gibi büyük sırt baskısı)
   // 3) Mockup: her renk için bir görsel (beden M), süreli linkleri kendi depomuza kaydet
   const ornek = renkler.map(r => pfVaryantlar.find((v: any) => v.color === r.pf && v.size === 'M') || pfVaryantlar.find((v: any) => v.color === r.pf)).filter(Boolean);
-  const gorevSonuc = await pf(`/mockup-generator/create-task/${HOODIE_ID}`, { method: 'POST', body: JSON.stringify({
-    variant_ids: ornek.map((v: any) => v.id), format: 'jpg', width: 1600,
-    files: [{ placement: yer, image_url: tasarim, position: konum }],
-  }) });
-  let mockuplar: string[] = [];
-  for (let t = 0; t < 8; t++) {
-    await bekle(t === 0 ? 11000 : 6000);
-    const g = await pf(`/mockup-generator/task?task_key=${encodeURIComponent(gorevSonuc.task_key)}`);
-    if (g?.status === 'completed') {
-      const { gorselKaydet } = await import('./ai');
-      const linkler = (g.mockups || []).map((m: any) => m.mockup_url || m.extra?.[0]?.url).filter(Boolean) as string[];
-      mockuplar = await Promise.all(linkler.slice(0, 4).map((u, k) => gorselKaydet(u, `pod/${briefId}/mockup-${i}-${k}-${Date.now()}.jpg`).catch(() => u)));
-      break;
+  const mockupUret = async (url: string, varyantlar: any[], etiket: string): Promise<string[]> => {
+    const gorev = await pf(`/mockup-generator/create-task/${HOODIE_ID}`, { method: 'POST', body: JSON.stringify({
+      variant_ids: varyantlar.map((v: any) => v.id), format: 'jpg', width: 1600,
+      files: [{ placement: yer, image_url: url, position: konum }],
+    }) });
+    for (let t = 0; t < 8; t++) {
+      await bekle(t === 0 ? 11000 : 6000);
+      const g = await pf(`/mockup-generator/task?task_key=${encodeURIComponent(gorev.task_key)}`);
+      if (g?.status === 'completed') {
+        const { gorselKaydet } = await import('./ai');
+        const linkler = (g.mockups || []).map((m: any) => m.mockup_url || m.extra?.[0]?.url).filter(Boolean) as string[];
+        return Promise.all(linkler.slice(0, 4).map((u, k) => gorselKaydet(u, `pod/${briefId}/mockup-${i}-${etiket}-${k}-${Date.now()}.jpg`).catch(() => u)));
+      }
+      if (g?.status === 'failed') throw new Error('Mockup üretilemedi: ' + (g.error || ''));
     }
-    if (g?.status === 'failed') throw new Error('Mockup üretilemedi: ' + (g.error || ''));
-  }
+    return [];
+  };
+  let mockuplar = await mockupUret(tasarim, ornek, 'a');
+  if (tasarim2) mockuplar = [...mockuplar.slice(0, 2), ...(await mockupUret(tasarim2, ornek.slice(0, 1), 'b').catch(() => [])), ...mockuplar.slice(2)];
 
   // 4) Shopify taslağı
-  const slogan = String(f.slogan || '').trim();
+  const slogan = String(f.slogan || '').trim().replace(/\s+\/\s+/g, ' & ');
   const baslik = `${slogan} ${yer === 'back' ? 'Rückendruck' : 'Frontdruck'} | Hoodie Unisex`;
   const tablo = await bedenTablosu().catch(() => '');
   const aciklama = `<p><strong>„${slogan}"</strong> – für alle, die wissen, wovon hier die Rede ist. Das Geschenk für Kollegen, Azubis und Meister.</p>
@@ -79,18 +86,26 @@ ${tablo ? `<details><summary><strong>Größentabelle (cm)</strong></summary>${ta
 <p>Auf links waschen, max. 30 °C, nicht in den Trockner, nicht direkt auf dem Druck bügeln.</p>
 <p><small>Du hast ein 14-tägiges Widerrufsrecht – Details findest du in unserer Widerrufsbelehrung.</small></p>`;
   const { taslakOlustur, urunVaryantlari } = await import('./shopifyAdmin');
-  const varyantlar = renkler.flatMap(r => BEDENLER.filter(bd => pfVaryantlar.some((v: any) => v.color === r.pf && v.size === bd)).map(bd => ({ degerler: [r.de, bd], fiyat: fiyatBeden(bd) })));
+  const bedenVar = (r: { pf: string }) => BEDENLER.filter(bd => pfVaryantlar.some((v: any) => v.color === r.pf && v.size === bd));
+  const varyantlar = motivler.length
+    ? motivler.flatMap(m => renkler.flatMap(r => bedenVar(r).map(bd => ({ degerler: [m, r.de, bd], fiyat: fiyatBeden(bd) }))))
+    : renkler.flatMap(r => bedenVar(r).map(bd => ({ degerler: [r.de, bd], fiyat: fiyatBeden(bd) })));
+  const secenekler = [
+    ...(motivler.length ? [{ ad: 'Motiv', degerler: motivler }] : []),
+    { ad: 'Farbe', degerler: renkler.map(r => r.de) },
+    { ad: 'Größe', degerler: BEDENLER.filter(bd => varyantlar.some(v => v.degerler[v.degerler.length - 1] === bd)) },
+  ];
   const sonuc = await taslakOlustur({
     baslik, aciklamaHtml: aciklama, fiyat: FIYAT, etiketler: ['pod', 'hoodie', 'printful', `brif-${briefId}`], urunTipi: 'Hoodie',
-    gorseller: [...mockuplar, tasarim], koleksiyon: 'Sprüche-Hoodies', sablon: null,
-    secenekler: { options: [{ ad: 'Farbe', degerler: renkler.map(r => r.de) }, { ad: 'Größe', degerler: BEDENLER.filter(bd => varyantlar.some(v => v.degerler[1] === bd)) }], varyantlar },
+    gorseller: [...mockuplar, tasarim, ...(tasarim2 ? [tasarim2] : [])], koleksiyon: motivler.length ? 'Partnerlook' : 'Sprüche-Hoodies', sablon: null,
+    secenekler: { options: secenekler, varyantlar },
   });
   // taslakOlustur fiyatı ilk varyanta göre oranlar; beden farkını doğrudan uygula
   const sv = await urunVaryantlari(sonuc.id);
   const eslesme: Eslesme[] = sv.map(v => {
     const renk = renkler.find(r => r.de === v.secenekler['Farbe']);
     const pv = pfVaryantlar.find((x: any) => x.color === renk?.pf && x.size === v.secenekler['Größe']);
-    return pv ? { shopifyVaryant: v.sayi, pfVaryant: pv.id } : null;
+    return pv ? { shopifyVaryant: v.sayi, pfVaryant: pv.id, dosya: dosya(v.secenekler['Motiv']) } : null;
   }).filter(Boolean) as Eslesme[];
   await d.from('ayarlar').upsert({ anahtar: `pf_bekleyen:${sonuc.id}`, deger: JSON.stringify({ tasarim, yer, eslesme, briefId, i, adminUrl: sonuc.adminUrl }) }, { onConflict: 'anahtar' });
   await d.from('pod_brif').update({ gorseller: { ...(b.gorseller || {}), [`urun_${i}`]: sonuc.adminUrl, [`pid_${i}`]: sonuc.id } }).eq('id', briefId);
@@ -120,7 +135,7 @@ export async function printfulBagla(urunId: string): Promise<{ bagli: number; to
   for (const e of k.eslesme) {
     if (e.tamam) { bagli++; continue; }
     try {
-      await pf(`/sync/variant/@${e.shopifyVaryant}`, { method: 'PUT', body: JSON.stringify({ variant_id: e.pfVaryant, files: [{ type: k.yer === 'back' ? 'back' : 'default', url: k.tasarim }] }) });
+      await pf(`/sync/variant/@${e.shopifyVaryant}`, { method: 'PUT', body: JSON.stringify({ variant_id: e.pfVaryant, files: [{ type: k.yer === 'back' ? 'back' : 'default', url: e.dosya || k.tasarim }] }) });
       e.tamam = true; bagli++;
     } catch { /* senkron henüz ürünü görmedi */ }
   }

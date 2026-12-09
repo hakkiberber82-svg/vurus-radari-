@@ -44,6 +44,12 @@ export default async function Brif({ searchParams }: { searchParams: Promise<{ i
                     <input type="hidden" name="id" value={b.id} /><input type="hidden" name="i" value={i} />
                     <GonderButon className={g ? 'ghost' : ''} bekleme="Görsel üretiliyor…|30–60 saniye sürer.">{g ? 'Yeniden üret' : 'Baskı görselini üret'} (~0,05 $)</GonderButon>
                   </form>
+                  {b.gorseller?.[`b_${i}`] && (
+                    <div className="sm" style={{ marginTop: 6 }}>
+                      👫 Partnerlook: 2. motif ({(b.gorseller[`motiv_${i}`] || [])[1]})
+                      <a href={b.gorseller[`b_${i}`]} target="_blank" rel="noopener noreferrer" style={{ display: 'block', background: 'repeating-conic-gradient(#E1E7EF 0 25%, #fff 0 50%) 0 0/20px 20px', marginTop: 4 }}><img src={b.gorseller[`b_${i}`]} alt="2. motif" style={{ width: '50%', aspectRatio: '1/1', objectFit: 'contain' }} /></a>
+                    </div>
+                  )}
                   {g && <a className="sm" href={g} download style={{ fontWeight: 600 }}>PNG'yi indir</a>}
                   {g && (
                     <form action={podMagazayaGonder} style={{ marginTop: 8 }}>
