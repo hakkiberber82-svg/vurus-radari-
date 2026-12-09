@@ -44,6 +44,12 @@ export async function podTara() {
   redirect('/pod?mesaj=' + encodeURIComponent(r.mesaj));
 }
 
+export async function podAbdTara() {
+  let m: string;
+  try { const { podAbdBaslat } = await import('@/lib/podAbd'); m = (await podAbdBaslat(true)).mesaj; } catch (e: any) { m = String(e?.message || e); }
+  redirect('/pod?mesaj=' + encodeURIComponent(m));
+}
+
 export async function topTara() {
   const r = await topBaslat('DE', true);
   redirect('/tiktok?mesaj=' + encodeURIComponent(r.mesaj));

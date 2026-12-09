@@ -1,6 +1,7 @@
 import { KATEGORI_AD, Kategori, TemaSatiri, temaIstatistikleri, temaReklamlari } from '@/lib/pod';
 import { tarih } from '@/components/Ufak';
-import { podBrifUret, podTara } from '../actions';
+import { podBrifUret, podTara, podAbdTara } from '../actions';
+import { podAbdSon } from '@/lib/podAbd';
 import { GonderButon } from '@/components/GonderButon';
 
 export const dynamic = 'force-dynamic';
@@ -87,6 +88,7 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
       {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
       <p className="sm mu" style={{ marginTop: -6 }}>{veri.toplam} aktif POD reklamı{veri.sonTarih ? `, son tarama ${tarih(veri.sonTarih)}` : ''}.</p>
 
+      <AbdTemalari />
       {!veri.firsatlar.length && <div className="pn">Henüz net bir niş yok. Birkaç günlük veri birikince en iyi 5 niş burada çıkar.</div>}
       <div className="nisler">
         {veri.firsatlar.map((f, i) => {
@@ -145,5 +147,32 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
       <form action={podTara} className="satir"><button className="ghost">POD'u şimdi tara</button></form>
       <p className="not">Şimdi gir: 2 veya daha fazla mağaza son 7 günde yeni reklam açıyor. Kanıtlı: 30 günden uzun süredir birden fazla mağazada yayında, henüz kalabalık değil. Reklamlar tema kanıtıdır; tasarım, söz ve fotoğraf kopyalanmaz.</p>
     </>
+  );
+}
+
+// 🇺🇸→🇩🇪 ABD'de yükselen, Almanya'da az olan POD temaları (haftalık)
+async function AbdTemalari() {
+  const v = await podAbdSon().catch(() => ({ firsatlar: [], tarih: null, durum: null }));
+  return (
+    <div className="pn">
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <h2 style={{ margin: 0 }}>🇺🇸→🇩🇪 Fırsat temaları</h2>
+        <form action={podAbdTara}><GonderButon className="ghost" bekleme="Başlatılıyor…|ABD POD reklamları taranıyor; temalar 10–15 dakikada gelir.">Şimdi ABD POD tara</GonderButon></form>
+      </div>
+      <p className="sm mu">ABD'de birden fazla mağazanın reklamını yaptığı ama Almanya'da az ya da hiç reklamı olmayan temalar. Haftada bir (cuma) güncellenir{v.tarih ? `, son: ${tarih(v.tarih)}` : ''}{v.durum && v.durum !== 'bitti' && v.durum !== 'hata' ? ' · şu an taranıyor…' : ''}. Tasarım kopyalanmaz: sloganlar Almanca ve özgündür.</p>
+      {!v.firsatlar.length ? <p className="sm">Henüz ABD taraması yok. Butona bas, 10–15 dakika sonra burada çıkar.</p> : (
+        <table>
+          <thead><tr><th>Tema</th><th>🇺🇸 Mağaza</th><th>🇺🇸 Reklam</th><th>🇩🇪 Reklam</th><th>Almanca slogan fikirleri</th></tr></thead>
+          <tbody>{v.firsatlar.map(f => (
+            <tr key={f.anahtar}>
+              <td><b>{f.ad}</b>{f.abdYeni7 ? <div className="sm mu">+{f.abdYeni7} bu hafta</div> : null}</td>
+              <td>{f.abdMagaza}</td><td>{f.abdReklam}</td>
+              <td>{f.deReklam ? f.deReklam : <span className="tag t-ok">0 – boşluk</span>}</td>
+              <td className="sm">{f.sloganlar.length ? <ul style={{ margin: 0, paddingLeft: 16 }}>{f.sloganlar.map(x => <li key={x}>„{x}”</li>)}</ul> : '–'}{f.not ? <div className="mu">{f.not}</div> : null}</td>
+            </tr>))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }

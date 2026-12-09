@@ -5,6 +5,7 @@ import { topBaslat } from '@/lib/tiktokTop';
 import { aktifUlkeler } from '@/lib/config';
 import { abdBaslat } from '@/lib/abd';
 import { ttsBaslat } from '@/lib/tts';
+import { podAbdBaslat } from '@/lib/podAbd';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -21,6 +22,8 @@ export async function GET(req: NextRequest) {
   if (tur === 'tiktok') sonuc.push({ ulke: 'DE', pod: await podBaslat('DE'), top: await topBaslat('DE') });
   // ABD → Almanya boşluğu: haftada iki kez, pazartesi ve perşembe sabahki Meta taramasıyla birlikte
   if (!tur && [1, 4].includes(new Date().getUTCDay())) { try { sonuc.push({ ulke: 'US', ...(await abdBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US', ok: false, mesaj: String(e?.message || e) }); } }
+  // POD ABD → Almanya temaları: haftada bir, cuma
+  if (!tur && new Date().getUTCDay() === 5) { try { sonuc.push({ ulke: 'US-POD', ...(await podAbdBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US-POD', ok: false, mesaj: String(e?.message || e) }); } }
   // TikTok Shop ABD → Almanya: haftada bir, çarşamba
   if (!tur && new Date().getUTCDay() === 3) { try { sonuc.push({ ulke: 'US-TTS', ...(await ttsBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US-TTS', ok: false, mesaj: String(e?.message || e) }); } }
   return NextResponse.json({ sonuc });

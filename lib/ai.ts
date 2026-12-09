@@ -343,3 +343,27 @@ tanim: Türkçe, ürünün ne olduğu tek kısa cümle.`,
     300, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
   return { en: String(r?.en || '').trim(), de: String(r?.de || '').trim(), tanim: String(r?.tanim || '').trim() };
 }
+
+// ABD POD reklamlarını Almanya POD temalarıyla aynı adlara eşler (tasarım değil, tema ölçülür)
+export async function podTemaEsle(temaListesi: string[], reklamlar: { no: number; metin: string }[]): Promise<{ no: number; temalar: string[]; tip: string }[]> {
+  const r = await claudeJson<{ sonuclar: { no: number; temalar: string[]; tip: string }[] }>(
+    'Print-on-demand (baskılı tişört/hoodie/kupa) pazar analistisin. Reklamın hangi TEMAYA hitap ettiğini bulursun.',
+    `Tema listesi (Kategori:Ad, Türkçe):\n${temaListesi.join(', ')}\n\nHer ABD reklamı için:
+- temalar: listeden uyanlar ("kategori:Ad" biçiminde, birebir aynı yaz). Listede olmayan net bir niş varsa yeni ekle: "hobi:Pickleball", "kisi:Bonus baba" gibi (Türkçe ad). En fazla 4.
+- tip: T-Shirt, Hoodie, Tasse ya da Diğer. Baskılı ürün değilse "Değil".
+
+Reklamlar:\n${reklamlar.map(x => `${x.no}. ${x.metin.replace(/\s+/g, ' ').slice(0, 260)}`).join('\n')}`,
+    { type: 'object', properties: { sonuclar: { type: 'array', items: { type: 'object', properties: { no: { type: 'number' }, temalar: { type: 'array', items: S }, tip: S }, required: ['no', 'temalar', 'tip'] } } }, required: ['sonuclar'] },
+    6000, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
+  return Array.isArray(r?.sonuclar) ? r.sonuclar : [];
+}
+
+// Almanya için özgün slogan fikirleri (ABD'deki tasarım kopyalanmaz)
+export async function podSloganUret(temalar: { ad: string; ornekler: string[] }[]): Promise<{ ad: string; sloganlar: string[]; not: string }[]> {
+  const r = await claudeJson<{ sonuclar: { ad: string; sloganlar: string[]; not: string }[] }>(
+    'Almanya pazarı için baskılı tişört/hoodie sloganı yazan esprili bir metin yazarısın. Özgün yazarsın; ABD sloganlarını çevirmez, kopyalamazsın. Marka, ünlü isim, film/dizi alıntısı yok.',
+    `Her tema için Almanca 3 kısa slogan (en fazla 6 kelime) ve Türkçe tek cümle not (Almanya'da nasıl konumlanır).\n${temalar.map(t => `- ${t.ad} (ABD'deki örnek reklam başlıkları, sadece tonu anlamak için: ${t.ornekler.slice(0, 3).join(' | ').slice(0, 300)})`).join('\n')}`,
+    { type: 'object', properties: { sonuclar: { type: 'array', items: { type: 'object', properties: { ad: S, sloganlar: { type: 'array', items: S }, not: S }, required: ['ad', 'sloganlar', 'not'] } } }, required: ['sonuclar'] },
+    3000, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
+  return Array.isArray(r?.sonuclar) ? r.sonuclar : [];
+}

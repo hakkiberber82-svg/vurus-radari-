@@ -16,7 +16,7 @@ export const KATEGORI_AD: Record<Kategori, string> = {
 };
 
 // [tema adı (Türkçe), kategori, Almanca kalıp]
-const SOZLUK: [string, Kategori, RegExp][] = [
+export const SOZLUK: [string, Kategori, RegExp][] = [
   ['Baba', 'kisi', /\b(papa|vater|vati|daddy|papi)s?\b/i],
   ['Anne', 'kisi', /\b(mama|mutter|mami|mom)s?\b/i],
   ['Dede', 'kisi', /\b(opa|opi|gro(ß|ss)vater)s?\b/i],
