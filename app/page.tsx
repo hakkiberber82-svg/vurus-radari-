@@ -176,7 +176,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                   );
                 })()}
                 {u.kural_disi && <span className="tag t-bad" style={{ alignSelf: 'flex-start' }}>Kural dışı: {u.kural_disi}</span>}
-                <div className="fiyat">{para(u.fiyat)}{u.eski_fiyat ? <s>{para(u.eski_fiyat)}</s> : null}</div>
+                <div className="fiyat">{!u.fiyat && u.puan_detay?.abd?.fiyatUsd ? <>{Number(u.puan_detay.abd.fiyatUsd).toFixed(2).replace('.', ',')} $ <small className="mu">ABD fiyatı</small></> : <>{para(u.fiyat)}{u.eski_fiyat ? <s>{para(u.eski_fiyat)}</s> : null}</>}</div>
                 <div className="olcu">
                   <div><b>{u.magaza_sayisi}</b><span>mağaza</span></div>
                   <div><b>{u.aktif_reklam}</b><span>reklam</span>{u.son7 ? <div className="art">+{u.son7} bu hafta</div> : null}</div>
