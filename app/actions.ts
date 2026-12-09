@@ -405,3 +405,26 @@ export async function printfulBaglantiTest() {
   const r = await printfulTest();
   redirect('/ayarlar?mesaj=' + encodeURIComponent(r.mesaj));
 }
+
+// 👕 POD tasarımını Trendvo'ya hoodie olarak ekle (Printful baskı + gönderim)
+export async function podMagazayaGonder(form: FormData) {
+  const id = Number(form.get('id')); const i = Number(form.get('i'));
+  const renk = String(form.get('renk') || 'koyu') === 'acik' ? 'acik' : 'koyu';
+  let mesaj = '';
+  try {
+    const { podMagazayaEkle } = await import('@/lib/podMagaza');
+    mesaj = (await podMagazayaEkle(id, i, renk)).mesaj;
+  } catch (e: any) { mesaj = '❌ ' + String(e?.message || e).slice(0, 300); }
+  redirect(`/pod/brif?id=${id}&mesaj=${encodeURIComponent(mesaj)}#f${i}`);
+}
+
+export async function podPrintfulTamamla(form: FormData) {
+  const id = Number(form.get('id')); const i = Number(form.get('i')); const pid = String(form.get('pid') || '');
+  let mesaj = '';
+  try {
+    const { printfulBagla } = await import('@/lib/podMagaza');
+    const r = await printfulBagla(pid);
+    mesaj = r.toplam && r.bagli >= r.toplam ? `✅ Printful bağlantısı tamam (${r.toplam} varyant).` : `🟡 Printful ${r.bagli}/${r.toplam} varyantı gördü. Biraz sonra tekrar dene; Printful > Stores > Trendvo'da ürün görünüyor mu bak.`;
+  } catch (e: any) { mesaj = '❌ ' + String(e?.message || e).slice(0, 300); }
+  redirect(`/pod/brif?id=${id}&mesaj=${encodeURIComponent(mesaj)}#f${i}`);
+}

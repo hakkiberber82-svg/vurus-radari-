@@ -217,6 +217,13 @@ async function yukle(png: Uint8Array, yol: string): Promise<string> {
   return s.getPublicUrl(yol).data.publicUrl as string;
 }
 
+// Dış bir görseli (ör. süreli Printful mockup linki) kalıcı olarak kendi depomuza al
+export async function gorselKaydet(url: string, yol: string): Promise<string> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Görsel indirilemedi (${r.status})`);
+  return yukle(new Uint8Array(await r.arrayBuffer()), yol);
+}
+
 async function openaiGorsel(yol: '/images/edits' | '/images/generations', kur: (model: string, sade: boolean) => FormData | object): Promise<string[]> {
   const k = process.env.OPENAI_API_KEY;
   if (!k) throw new Error('OPENAI_API_KEY eksik.');

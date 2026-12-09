@@ -1,6 +1,6 @@
 import { db } from '@/lib/db';
 import { tarih } from '@/components/Ufak';
-import { podGorselUret } from '../../actions';
+import { podGorselUret, podMagazayaGonder, podPrintfulTamamla } from '../../actions';
 import { GonderButon } from '@/components/GonderButon';
 
 export const dynamic = 'force-dynamic';
@@ -45,6 +45,25 @@ export default async function Brif({ searchParams }: { searchParams: Promise<{ i
                     <GonderButon className={g ? 'ghost' : ''} bekleme="Görsel üretiliyor…|30–60 saniye sürer.">{g ? 'Yeniden üret' : 'Baskı görselini üret'} (~0,05 $)</GonderButon>
                   </form>
                   {g && <a className="sm" href={g} download style={{ fontWeight: 600 }}>PNG'yi indir</a>}
+                  {g && !b.gorseller?.[`urun_${i}`] && (
+                    <form action={podMagazayaGonder} style={{ marginTop: 8 }}>
+                      <input type="hidden" name="id" value={b.id} /><input type="hidden" name="i" value={i} />
+                      <select name="renk" defaultValue="koyu" style={{ marginBottom: 6, width: '100%' }}>
+                        <option value="koyu">Koyu hoodie (siyah, lacivert, antrasit): açık renkli baskı için</option>
+                        <option value="acik">Açık hoodie (beyaz, gri, kum): koyu renkli baskı için</option>
+                      </select>
+                      <GonderButon bekleme="Hoodie hazırlanıyor…|Mockup + Shopify + Printful, 1–2 dakika sürer.">👕 Trendvo'ya hoodie olarak ekle</GonderButon>
+                    </form>
+                  )}
+                  {b.gorseller?.[`urun_${i}`] && (
+                    <div className="sm" style={{ marginTop: 8 }}>
+                      ✅ Trendvo'da taslak: <a href={b.gorseller[`urun_${i}`]} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 600 }}>Shopify'da aç</a>
+                      <form action={podPrintfulTamamla} style={{ marginTop: 6 }}>
+                        <input type="hidden" name="id" value={b.id} /><input type="hidden" name="i" value={i} /><input type="hidden" name="pid" value={b.gorseller[`pid_${i}`] || ''} />
+                        <GonderButon className="ghost" bekleme="Kontrol ediliyor…">🔗 Printful bağlantısını tamamla</GonderButon>
+                      </form>
+                    </div>
+                  )}
                 </div>
               </article>
             );

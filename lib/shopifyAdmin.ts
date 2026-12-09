@@ -54,7 +54,7 @@ async function gql<T = any>(sorgu: string, degiskenler: object): Promise<T> {
 export async function taslakOlustur(o: {
   baslik: string; aciklamaHtml: string; fiyat: number; eskiFiyat?: number | null; etiketler: string[]; urunTipi?: string;
   seoBaslik?: string; seoAciklama?: string; gorseller: string[]; yayinla?: boolean; koleksiyon?: string | null;
-  sayfa?: object | null; mevcutId?: string | null;
+  sayfa?: object | null; mevcutId?: string | null; sablon?: string | null;
   secenekler?: { options: { ad: string; degerler: string[] }[]; varyantlar: { degerler: string[]; fiyat: number }[] } | null;
 }): Promise<{ id: string; adminUrl: string; handle: string; uyari: string[] }> {
   const uyari: string[] = [];
@@ -79,7 +79,7 @@ export async function taslakOlustur(o: {
       userErrors { field message }
     } }`, {
     product: {
-      title: o.baslik, descriptionHtml: o.aciklamaHtml, status: o.yayinla ? 'ACTIVE' : 'DRAFT', templateSuffix: 'trend', metafields, tags: o.etiketler, productType: o.urunTipi || undefined,
+      title: o.baslik, descriptionHtml: o.aciklamaHtml, status: o.yayinla ? 'ACTIVE' : 'DRAFT', templateSuffix: o.sablon === undefined ? 'trend' : o.sablon, metafields, tags: o.etiketler, productType: o.urunTipi || undefined,
       seo: { title: o.seoBaslik || o.baslik, description: o.seoAciklama || undefined },
       ...(sec ? { productOptions: sec.options.map(op => ({ name: op.ad, values: op.degerler.map(name => ({ name })) })) } : {}),
     },
@@ -169,4 +169,13 @@ export async function baglantiDurumu(): Promise<{ bagli: boolean; magaza?: strin
   } catch (e: any) {
     return { bagli: false, magaza: magazaAdresi(), yontem, hata: String(e?.message || e).slice(0, 220) };
   }
+}
+
+// Ürünün tüm varyantları (Printful eşleştirmesi için): sayısal id + seçenek değerleri
+export async function urunVaryantlari(urunId: string): Promise<{ id: string; sayi: string; secenekler: Record<string, string> }[]> {
+  const d = await gql(`query($id: ID!) { product(id: $id) { variants(first: 100) { nodes { id selectedOptions { name value } } } } }`, { id: urunId });
+  return (d.product?.variants?.nodes || []).map((v: any) => ({
+    id: v.id, sayi: String(v.id).split('/').pop(),
+    secenekler: Object.fromEntries((v.selectedOptions || []).map((o: any) => [o.name, o.value])),
+  }));
 }
