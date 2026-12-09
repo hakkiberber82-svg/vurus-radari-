@@ -13,6 +13,9 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   const d = db();
   const { data: u } = await d.from('urunler').select('*').eq('anahtar', anahtar).maybeSingle();
   if (!u) return { ok: false, mesaj: 'Ürün bulunamadı.' };
+  // Yasal kapı: tıbbi cihaz, takviye, kozmetik, marka ürünü vb. mağazaya hiç eklenmez
+  const { ELE } = await import('./abd');
+  if (ELE.test(String(u.ad || '')) || u.problem_analiz?.riskli === true) return { ok: false, mesaj: `⛔ Bu ürün eklenemez: ${u.problem_analiz?.risk_nedeni || "tıbbi cihaz / takviye / kozmetik / kişiye özel ya da marka ürünü. Almanya'da ek izin (MDR/IVDR, CPNP) ya da marka hakkı gerekir."}` };
   const { data: td } = await d.from('tedarikci').select('*').eq('urun_anahtari', anahtar).order('sira').limit(5);
   const adaylar = (td || []).filter((t: any) => t.gorsel);
   let ref = adaylar[0];

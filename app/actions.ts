@@ -162,6 +162,9 @@ export async function tekTusEkle(form: FormData) {
   let mesaj: string;
   try {
     await d.from('urunler').update({ son_islem: null }).eq('anahtar', anahtar);
+    { const { data: uu } = await d.from('urunler').select('ad,problem_analiz').eq('anahtar', anahtar).maybeSingle();
+      const { ELE } = await import('@/lib/abd');
+      if (ELE.test(String(uu?.ad || '')) || uu?.problem_analiz?.riskli === true) throw new Error("⛔ Bu ürün eklenemez: tıbbi cihaz / takviye / kozmetik / marka ürünü. Almanya'da ek izin ya da marka hakkı gerekir."); }
     // Amazon.de fiyat kontrolü yoksa paralelde başlat (eklemeyi bekletmez)
     try {
       const { pazarSonuclari, pazarBaslat } = await import('@/lib/pazar');

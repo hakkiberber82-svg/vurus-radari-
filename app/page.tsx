@@ -3,7 +3,7 @@ import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
 import { abdSimdi, ttsSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle } from './actions';
 import { GonderButon } from '@/components/GonderButon';
-import { ABD_SONUC, abdDurum } from '@/lib/abd';
+import { ABD_SONUC, abdDurum, ELE } from '@/lib/abd';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 
 export const dynamic = 'force-dynamic';
@@ -186,6 +186,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                     </div>
                   );
                 })()}
+                {(ELE.test(String(u.ad || '')) || u.problem_analiz?.riskli === true) && <span className="tag t-bad" style={{ alignSelf: 'flex-start' }}>⛔ Eklenemez: tıbbi/takviye/kozmetik/marka</span>}
                 {u.kural_disi && <span className="tag t-bad" style={{ alignSelf: 'flex-start' }}>Kural dışı: {u.kural_disi}</span>}
                 <div className="fiyat">{!u.fiyat && u.puan_detay?.abd?.fiyatUsd ? <>{Number(u.puan_detay.abd.fiyatUsd).toFixed(2).replace('.', ',')} $ <small className="mu">ABD fiyatı</small></> : <>{para(u.fiyat)}{u.eski_fiyat ? <s>{para(u.eski_fiyat)}</s> : null}</>}</div>
                 {u.puan_detay?.abd?.kaynak === 'tiktok' ? (
