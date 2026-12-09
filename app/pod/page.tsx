@@ -1,4 +1,4 @@
-import { KATEGORI_AD, Kategori, TemaSatiri, temaIstatistikleri, temaReklamlari } from '@/lib/pod';
+import { KATEGORI_AD, Kategori, TemaSatiri, temaIstatistikleri, temaReklamlari, podMu } from '@/lib/pod';
 import { tarih } from '@/components/Ufak';
 import { podBrifUret, podTara, podAbdTara, podFormatUret } from '../actions';
 import { podAbdSon } from '@/lib/podAbd';
@@ -40,9 +40,14 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
   const filtre = (t: string | null) => `/pod${t ? `?tip=${t}` : ''}`;
   // Sekme sayıları: her ürün tipinde kaç aktif POD reklamı var
   const { db } = await import('@/lib/db');
-  const { data: tipler } = await db().from('pod_reklamlar').select('urun_tipi').eq('ulke', ulke).eq('aktif', true).limit(5000);
-  const tipSay: Record<string, number> = { hepsi: (tipler || []).length };
-  for (const x of tipler || []) tipSay[x.urun_tipi] = (tipSay[x.urun_tipi] || 0) + 1;
+  const { data: tumHam } = await db().from('pod_reklamlar').select('ad_archive_id,urun_tipi,baslik,metin,link_url,gorsel_url,start_date,page_name,alan_adi').eq('ulke', ulke).eq('aktif', true).limit(5000);
+  // Sayılar ve galeri, temalarla aynı POD filtresinden geçer (sekme sayısı ile liste tutarlı olsun)
+  const tum = (tumHam || []).filter((r: any) => podMu(`${r.baslik || ''} ${r.metin || ''}`, r.link_url));
+  const tipSay: Record<string, number> = { hepsi: tum.length };
+  for (const x of tum) tipSay[x.urun_tipi] = (tipSay[x.urun_tipi] || 0) + 1;
+  const gunOnce = (d?: string | null) => (d ? Math.floor((Date.now() - Date.parse(d)) / 86_400_000) : 0);
+  const galeri = tum.filter((r: any) => !tip || r.urun_tipi === tip).filter((r: any) => r.gorsel_url)
+    .sort((a: any, b: any) => String(a.start_date || '9').localeCompare(String(b.start_date || '9'))).slice(0, 24);
 
   if (sp.tema) {
     const reklamlar = await temaReklamlari(ulke, sp.tema, tip);
@@ -97,6 +102,20 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
       {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
       <p className="sm mu" style={{ marginTop: -6 }}>{tip ? <b>Sadece {tip}: </b> : null}{veri.toplam} aktif POD reklamı{veri.sonTarih ? `, son tarama ${tarih(veri.sonTarih)}` : ''}.</p>
 
+      <div className="pn">
+        <h2 style={{ marginTop: 0 }}>{tip ? `${tip} reklamları` : 'Tüm POD reklamları'} <span className="mu sm">· en uzun süredir yayında olan önce</span></h2>
+        {!galeri.length ? <p className="sm mu">Bu tipte görselli reklam yok.</p> : (
+          <div className="pod-galeri">
+            {galeri.map((r: any) => { const g = gunOnce(r.start_date); return (
+              <a key={r.ad_archive_id} href={`https://www.facebook.com/ads/library/?id=${r.ad_archive_id}`} target="_blank" rel="noopener noreferrer" className="pod-k">
+                <span className="pod-g" style={{ backgroundImage: `url("${String(r.gorsel_url).replace(/"/g, '%22')}")` }} />
+                <b>{g} gün {g >= 30 ? '✅' : g >= 14 ? '🟡' : g >= 7 ? '⏳' : '🧪'}</b>
+                <small>{r.alan_adi || r.page_name}</small>
+              </a>); })}
+          </div>
+        )}
+        <p className="sm mu">✅ 30+ gün kanıtlı · 🟡 14+ tutuyor · ⏳ 7+ izle · 🧪 test. Tasarımı kopyalama; tema ve formatı incele.</p>
+      </div>
       <AbdTemalari />
       {!veri.firsatlar.length && <div className="pn">Henüz net bir niş yok. Birkaç günlük veri birikince en iyi 5 niş burada çıkar.</div>}
       <div className="nisler">

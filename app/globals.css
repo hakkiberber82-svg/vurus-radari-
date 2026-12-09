@@ -200,3 +200,8 @@ body:has(input[form="toplu"]:checked) .toplu-bar{display:flex}
 .donen{width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:don 0.9s linear infinite}
 @keyframes don{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.donen{animation:none}}
+
+.pod-galeri{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:10px}
+.pod-k{display:flex;flex-direction:column;gap:3px;text-decoration:none;color:inherit;font-size:13px}
+.pod-g{display:block;aspect-ratio:1/1;border-radius:10px;background:#E1E7EF center/cover no-repeat}
+.pod-k small{color:#7C8BA3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
