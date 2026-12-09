@@ -39,9 +39,9 @@ export type AbdBilgi = {
 };
 
 export const ABD_SONUC: Record<'bosluk' | 'erken' | 'gec', [string, string]> = {
-  bosluk: ["🟢 Boşluk – Almanya'da satan yok", 'iyi'],
-  erken: ["🟡 Erken – Almanya'da birkaç satıcı yeni", ''],
-  gec: ["🔴 Geç – Almanya'da dolu", 'kotu'],
+  bosluk: ["🟢 Reklam boşluğu – Almanya'da Meta reklamı yok", 'iyi'],
+  erken: ["🟡 Erken – Almanya'da birkaç reklamcı yeni", ''],
+  gec: ["🔴 Geç – Almanya'da reklamcı çok", 'kotu'],
 };
 
 async function aylikHarcama(): Promise<number> {
