@@ -255,13 +255,17 @@ async function openaiGorsel(yol: '/images/edits' | '/images/generations', kur: (
 export async function urunGorselleriUret(referansUrl: string, sahneler: string[], klasor: string): Promise<string[]> {
   const ref = await fetch(referansUrl, { signal: AbortSignal.timeout(20_000) });
   if (!ref.ok) throw new Error('Tedarikçi fotoğrafı indirilemedi.');
-  const tip = ref.headers.get('content-type') || 'image/jpeg';
   const bayt = new Uint8Array(await ref.arrayBuffer());
+  // Sunucunun söylediği tip güvenilmez (CJ "image/jpg" gönderiyor); dosyanın ilk baytlarına bak
+  const tip = bayt[0] === 0x89 && bayt[1] === 0x50 ? 'image/png'
+    : bayt[0] === 0xff && bayt[1] === 0xd8 ? 'image/jpeg'
+    : bayt[8] === 0x57 && bayt[9] === 0x45 && bayt[10] === 0x42 && bayt[11] === 0x50 ? 'image/webp'
+    : (ref.headers.get('content-type') || 'image/jpeg').replace('image/jpg', 'image/jpeg').split(';')[0];
   const sonuc = await Promise.all(sahneler.slice(0, 3).map(async (sahne, i) => {
     const b64 = (await openaiGorsel('/images/edits', (model, sade) => {
       const f = new FormData();
       f.append('model', model);
-      f.append('image', new Blob([bayt as any], { type: tip }), tip.includes('png') ? 'ref.png' : 'ref.jpg');
+      f.append('image', new Blob([bayt as any], { type: tip }), tip.includes('png') ? 'ref.png' : tip.includes('webp') ? 'ref.webp' : 'ref.jpg');
       f.append('prompt', `Professional e-commerce product photo of exactly the product shown in the reference image (same shape, color and details). Scene: ${sahne}. Photorealistic, soft natural light, high detail, no text, no logos, no watermarks, no people's faces.`);
       f.append('size', '1024x1024');
       if (!sade) f.append('quality', process.env.OPENAI_IMAGE_QUALITY || 'medium');
