@@ -191,3 +191,11 @@ export async function varyantGorselleri(urunId: string, atamalar: { id: string; 
     { productId: urunId, variants: atamalar.map(a => ({ id: a.id, mediaId: a.mediaId })) });
   return (r.productVariantsBulkUpdate?.userErrors || []).map((e: any) => e.message);
 }
+
+export async function varyantFiyatlari(urunId: string, liste: { id: string; fiyat: number }[]): Promise<void> {
+  if (!liste.length) return;
+  const r = await gql(`mutation($productId: ID!, $variants: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $productId, variants: $variants) { userErrors { message } } }`,
+    { productId: urunId, variants: liste.map(x => ({ id: x.id, price: x.fiyat.toFixed(2) })) });
+  const h = r.productVariantsBulkUpdate?.userErrors || [];
+  if (h.length) throw new Error(h[0].message);
+}

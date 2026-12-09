@@ -16,7 +16,39 @@ const bekle = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 type Eslesme = { shopifyVaryant: string; pfVaryant: number; dosya?: string };
 
-export async function podMagazayaEkle(briefId: number, i: number, renkSeti: 'koyu' | 'acik', yer: 'back' | 'front' = 'back'): Promise<{ ok: boolean; mesaj: string; url?: string }> {
+// Kalıp = Printful katalog ürünü (yetişkin hoodie / çocuk hoodie) ve Shopify'daki beden etiketleri
+type Kalip = { ad: 'Erwachsene' | 'Kinder'; id: number; varyantlar: any[]; bedenler: { pf: string; etiket: string; fiyat: number }[]; konum: any; optionGroups: string[] };
+
+async function cocukHoodieId(): Promise<number | null> {
+  if (process.env.PRINTFUL_KIDS_HOODIE_ID) return Number(process.env.PRINTFUL_KIDS_HOODIE_ID);
+  const liste = await pf('/products').catch(() => []);
+  const ad = (p: any) => String(p?.title || p?.model || '');
+  const p = (liste || []).find((x: any) => /youth heavy blend hoodie/i.test(ad(x))) || (liste || []).find((x: any) => /(youth|kids).*hoodie/i.test(ad(x)));
+  return p?.id ?? null;
+}
+
+async function kalipHazirla(ad: Kalip['ad'], id: number, renkler: { pf: string }[], yer: string): Promise<Kalip | null> {
+  const kat = await pf(`/products/${id}`);
+  if (!/hoodie/i.test(String(kat?.product?.title || kat?.product?.type_name || ''))) return null;
+  const COCUK = ['XS', 'S', 'M', 'L', 'XL'];
+  const sira = ad === 'Kinder' ? COCUK : BEDENLER;
+  const varyantlar = (kat.variants || []).filter((v: any) => renkler.some(r => r.pf === v.color) && sira.includes(v.size) && v.in_stock !== false);
+  if (!varyantlar.length) return null;
+  const cocukFiyat = Number(process.env.POD_COCUK_FIYAT || 39.99);
+  const bedenler = sira.filter(b => varyantlar.some((v: any) => v.size === b)).map(b => ad === 'Kinder'
+    ? { pf: b, etiket: `Kinder ${b}`, fiyat: cocukFiyat }
+    : { pf: b, etiket: b, fiyat: fiyatBeden(b) });
+  const pfiles = await pf(`/mockup-generator/printfiles/${id}`);
+  const pfId = pfiles?.variant_printfiles?.find((x: any) => x.variant_id === varyantlar[0]?.id)?.placements?.[yer];
+  const alan = (pfiles?.printfiles || []).find((x: any) => x.printfile_id === pfId) || pfiles?.printfiles?.[0];
+  const aw = Number(alan?.width || 1800), ah = Number(alan?.height || 2400);
+  const boy = Math.min(aw, ah);
+  // İnsan üzerinde (model/lifestyle) mockup grupları varsa onları iste
+  const optionGroups = ((pfiles?.option_groups || []) as string[]).filter(g => /men|women|couple|lifestyle|kid|youth|model|person|wear/i.test(g));
+  return { ad, id, varyantlar, bedenler, optionGroups, konum: { area_width: aw, area_height: ah, width: boy, height: boy, top: 0, left: Math.round((aw - boy) / 2) } };
+}
+
+export async function podMagazayaEkle(briefId: number, i: number, renkSeti: 'koyu' | 'acik', yer: 'back' | 'front' = 'back', cocuk = true): Promise<{ ok: boolean; mesaj: string; url?: string }> {
   const d = db();
   const { data: b } = await d.from('pod_brif').select('*').eq('id', briefId).maybeSingle();
   const f = b?.fikirler?.[i];
@@ -26,91 +58,117 @@ export async function podMagazayaEkle(briefId: number, i: number, renkSeti: 'koy
   const motivler: string[] = tasarim2 && Array.isArray(b?.gorseller?.[`motiv_${i}`]) ? b.gorseller[`motiv_${i}`] : [];
   const dosya = (m?: string) => (motivler.length && m === motivler[1] ? tasarim2! : tasarim!);
   if (!f || !tasarim) return { ok: false, mesaj: 'Önce baskı görselini üret.' };
+  const uyarilar: string[] = [];
 
-  // 1) Katalog: hoodie varyantları (renk × beden)
-  const kat = await pf(`/products/${HOODIE_ID}`);
-  if (!/hoodie/i.test(String(kat?.product?.title || kat?.product?.type_name || ''))) throw new Error(`Printful ürünü ${HOODIE_ID} hoodie değil (${kat?.product?.title}).`);
-  const renkler = RENK_SETLERI[renkSeti].filter(r => (kat.variants || []).some((v: any) => v.color === r.pf));
-  if (!renkler.length) throw new Error('Seçilen renkler Printful kataloğunda yok.');
-  const pfVaryantlar = (kat.variants || []).filter((v: any) => renkler.some(r => r.pf === v.color) && BEDENLER.includes(v.size) && v.in_stock !== false);
+  // 1) Kalıplar: yetişkin hoodie (+ çocuk hoodie, Papa & Kind için)
+  const renkAday = RENK_SETLERI[renkSeti];
+  const yetiskin = await kalipHazirla('Erwachsene', HOODIE_ID, renkAday, yer);
+  if (!yetiskin) throw new Error(`Printful ürünü ${HOODIE_ID} hoodie değil ya da seçilen renkler yok.`);
+  let kidsKalip: Kalip | null = null;
+  if (cocuk) {
+    try { const kid = await cocukHoodieId(); if (kid) kidsKalip = await kalipHazirla('Kinder', kid, renkAday, yer); } catch { /* opsiyonel */ }
+    if (!kidsKalip) uyarilar.push('Çocuk hoodie Printful kataloğunda bulunamadı; sadece yetişkin bedenleri eklendi.');
+  }
+  const kaliplar = [yetiskin, ...(kidsKalip ? [kidsKalip] : [])];
+  const renkler = renkAday.filter(r => yetiskin.varyantlar.some((v: any) => v.color === r.pf));
+  const pfVaryant = (k: Kalip, renkPf: string, beden: string) => k.varyantlar.find((v: any) => v.color === renkPf && v.size === beden);
 
-  // 2) Göğüs baskısı: kare tasarımı baskı alanının genişliğine sığdır, üste hizala
-  const pfiles = await pf(`/mockup-generator/printfiles/${HOODIE_ID}`);
-  const pfId = pfiles?.variant_printfiles?.find((x: any) => x.variant_id === pfVaryantlar[0]?.id)?.placements?.[yer];
-  const alan = (pfiles?.printfiles || []).find((x: any) => x.printfile_id === pfId) || pfiles?.printfiles?.[0];
-  const aw = Number(alan?.width || 1800), ah = Number(alan?.height || 2400);
-  const boy = Math.min(aw, ah);
-  const konum = { area_width: aw, area_height: ah, width: boy, height: boy, top: 0, left: Math.round((aw - boy) / 2) };
-
-  // Göğüs baskısı ortalı üstte; sırt baskısı da üstten başlar (rakiplerdeki gibi büyük sırt baskısı)
-  // 3) Mockup: her renk için bir görsel (beden M), süreli linkleri kendi depomuza kaydet
-  const ornek = renkler.map(r => pfVaryantlar.find((v: any) => v.color === r.pf && v.size === 'M') || pfVaryantlar.find((v: any) => v.color === r.pf)).filter(Boolean);
-  type Mockup = { url: string; vids: number[] };
-  const mockupUret = async (url: string, varyantlar: any[], etiket: string): Promise<Mockup[]> => {
-    const gorev = await pf(`/mockup-generator/create-task/${HOODIE_ID}`, { method: 'POST', body: JSON.stringify({
+  // 2) Mockup'lar (mümkünse insan üzerinde); süreli linkler kendi depomuza kaydedilir
+  type Mockup = { url: string; vids: number[]; kalip: string; motiv: number };
+  const mockupUret = async (k: Kalip, url: string, varyantlar: any[], etiket: string, motiv: number): Promise<Mockup[]> => {
+    const govde = (gruplu: boolean) => JSON.stringify({
       variant_ids: varyantlar.map((v: any) => v.id), format: 'jpg', width: 1600,
-      files: [{ placement: yer, image_url: url, position: konum }],
-    }) });
-    for (let t = 0; t < 8; t++) {
+      ...(gruplu && k.optionGroups.length ? { option_groups: k.optionGroups } : {}),
+      files: [{ placement: yer, image_url: url, position: k.konum }],
+    });
+    let gorev: any = null;
+    for (let t = 0; t < 3 && !gorev; t++) {
+      try { gorev = await pf(`/mockup-generator/create-task/${k.id}`, { method: 'POST', body: govde(t < 2) }); }
+      catch (e: any) { if (/429|rate|too many/i.test(String(e?.message))) await bekle(35000); else if (t >= 1) throw e; }
+    }
+    if (!gorev) return [];
+    for (let t = 0; t < 10; t++) {
       await bekle(t === 0 ? 11000 : 6000);
       const g = await pf(`/mockup-generator/task?task_key=${encodeURIComponent(gorev.task_key)}`);
       if (g?.status === 'completed') {
         const { gorselKaydet } = await import('./ai');
-        const liste = (g.mockups || []).map((m: any) => ({ u: m.mockup_url || m.extra?.[0]?.url, vids: (m.variant_ids || []) as number[] })).filter((x: any) => x.u);
-        return Promise.all(liste.slice(0, 4).map(async (x: any, k: number) => ({ url: await gorselKaydet(x.u, `pod/${briefId}/mockup-${i}-${etiket}-${k}-${Date.now()}.jpg`).catch(() => x.u), vids: x.vids })));
+        // Ana mockup + ek açılar/insan üzerinde görseller (extra)
+        const liste = (g.mockups || []).flatMap((m: any) => [
+          ...(m.extra || []).filter((x: any) => x?.url && /men|women|couple|lifestyle|kid|youth|model|person|wear/i.test(`${x.title} ${x.option_group} ${x.option}`)).map((x: any) => ({ u: x.url, vids: m.variant_ids || [] })),
+          { u: m.mockup_url, vids: m.variant_ids || [] },
+        ]).filter((x: any) => x.u);
+        return Promise.all(liste.slice(0, 5).map(async (x: any, n: number) => ({
+          url: await gorselKaydet(x.u, `pod/${briefId}/mockup-${i}-${etiket}-${n}-${Date.now()}.jpg`).catch(() => x.u), vids: x.vids, kalip: k.ad, motiv,
+        })));
       }
-      if (g?.status === 'failed') throw new Error('Mockup üretilemedi: ' + (g.error || ''));
+      if (g?.status === 'failed') { uyarilar.push('Mockup: ' + (g.error || 'üretilemedi')); return []; }
     }
     return [];
   };
-  const mockA = await mockupUret(tasarim, ornek, 'a');
-  const mockB = tasarim2 ? await mockupUret(tasarim2, ornek.slice(0, 1), 'b').catch((): Mockup[] => []) : [];
-  const mockuplar = [...mockA.slice(0, 2), ...mockB, ...mockA.slice(2)].map(m => m.url);
+  const ornek = (k: Kalip) => renkler.map(r => pfVaryant(k, r.pf, k.ad === 'Kinder' ? 'M' : 'L') || k.varyantlar.find((v: any) => v.color === r.pf)).filter(Boolean);
+  const mockA = await mockupUret(yetiskin, tasarim, ornek(yetiskin), 'a', 0);
+  const mockB = tasarim2 ? await mockupUret(yetiskin, tasarim2, ornek(yetiskin).slice(0, 1), 'b', 1).catch((): Mockup[] => []) : [];
+  // Çocuk mockup'ı: partnerlook'ta ikinci motif (Papa = 1. motif, Kind = 2. motif)
+  const mockK = kidsKalip ? await mockupUret(kidsKalip, tasarim2 || tasarim, ornek(kidsKalip).slice(0, 1), 'k', tasarim2 ? 1 : 0).catch((): Mockup[] => []) : [];
+  const tumMockup = [...mockA.slice(0, 2), ...mockB.slice(0, 2), ...mockK.slice(0, 2), ...mockA.slice(2), ...mockB.slice(2), ...mockK.slice(2)].slice(0, 10);
 
-  // 4) Shopify taslağı
+  // 3) Shopify ürünü
   const slogan = String(f.slogan || '').trim().replace(/\s+\/\s+/g, ' & ');
-  const baslik = `${slogan} ${yer === 'back' ? 'Rückendruck' : 'Frontdruck'} | Hoodie Unisex`;
-  const tablo = await bedenTablosu().catch(() => '');
-  const aciklama = `<p><strong>„${slogan}"</strong> – für alle, die wissen, wovon hier die Rede ist. Das Geschenk für Kollegen, Azubis und Meister.</p>
+  const baslik = `${slogan} ${yer === 'back' ? 'Rückendruck' : 'Frontdruck'} | Hoodie${kidsKalip ? ' Erwachsene & Kinder' : ' Unisex'}`;
+  const tablo = await bedenTablosu(yetiskin).catch(() => '');
+  const tabloK = kidsKalip ? await bedenTablosu(kidsKalip).catch(() => '') : '';
+  const aciklama = `<p><strong>„${slogan}"</strong> – für alle, die wissen, wovon hier die Rede ist.${motivler.length ? ` Als Partnerlook: „${motivler[0]}" und „${motivler[1]}" einzeln wählbar${kidsKalip ? ' – auch in Kindergrößen, perfekt für Papa & Kind' : ''}.` : kidsKalip ? ' Auch in Kindergrößen erhältlich.' : ''}</p>
 <h3>Produktdetails</h3>
 <ul>
 <li>${yer === 'back' ? 'Großer Druck auf dem Rücken' : 'Druck auf der Vorderseite'}</li>
 <li>Material: 50 % Baumwolle, 50 % Polyester</li>
 <li>Mittelschwerer, weicher Stoff mit Kapuze und Kängurutasche</li>
-<li>Unisex-Passform, Größen S–3XL</li>
+<li>Erwachsene: Unisex S–3XL${kidsKalip ? ` · Kinder: ${kidsKalip.bedenler.map(x => x.pf).join(', ')}` : ''}</li>
 </ul>
 <h3>Passform</h3>
 <p>Fällt normal aus. Nimm deine übliche Größe – für einen lockeren Oversize-Look eine Größe größer.</p>
-${tablo ? `<details><summary><strong>Größentabelle (cm)</strong></summary>${tablo}<p><small>Maße am flach liegenden Hoodie gemessen, Abweichungen von ±2 cm möglich.</small></p></details>` : ''}
+${tablo ? `<details><summary><strong>Größentabelle Erwachsene (cm)</strong></summary>${tablo}</details>` : ''}
+${tabloK ? `<details><summary><strong>Größentabelle Kinder (cm)</strong></summary>${tabloK}</details>` : ''}
+${tablo || tabloK ? '<p><small>Maße am flach liegenden Hoodie gemessen, Abweichungen von ±2 cm möglich.</small></p>' : ''}
 <h3>Lieferung</h3>
 <p>Dein Hoodie wird nach deiner Bestellung individuell für dich bedruckt. Lieferzeit ca. 5–8 Werktage.</p>
 <h3>Pflege</h3>
 <p>Auf links waschen, max. 30 °C, nicht in den Trockner, nicht direkt auf dem Druck bügeln.</p>
 <p><small>Du hast ein 14-tägiges Widerrufsrecht – Details findest du in unserer Widerrufsbelehrung.</small></p>`;
   const { taslakOlustur, urunVaryantlari } = await import('./shopifyAdmin');
-  const bedenVar = (r: { pf: string }) => BEDENLER.filter(bd => pfVaryantlar.some((v: any) => v.color === r.pf && v.size === bd));
-  const varyantlar = motivler.length
-    ? motivler.flatMap(m => renkler.flatMap(r => bedenVar(r).map(bd => ({ degerler: [m, r.de, bd], fiyat: fiyatBeden(bd) }))))
-    : renkler.flatMap(r => bedenVar(r).map(bd => ({ degerler: [r.de, bd], fiyat: fiyatBeden(bd) })));
+  const bedenSirasi = kaliplar.flatMap(k => k.bedenler);
+  const kombinasyon = (r: { pf: string; de: string }) => bedenSirasi.filter(bd => {
+    const k = kaliplar.find(x => x.bedenler.includes(bd))!;
+    return !!pfVaryant(k, r.pf, bd.pf);
+  }).map(bd => ({ r, bd }));
+  const varyantlar = (motivler.length ? motivler : [null]).flatMap(m => renkler.flatMap(r => kombinasyon(r).map(({ bd }) => ({ degerler: [...(m ? [m] : []), r.de, bd.etiket], fiyat: bd.fiyat }))));
   const secenekler = [
     ...(motivler.length ? [{ ad: 'Motiv', degerler: motivler }] : []),
     { ad: 'Farbe', degerler: renkler.map(r => r.de) },
-    { ad: 'Größe', degerler: BEDENLER.filter(bd => varyantlar.some(v => v.degerler[v.degerler.length - 1] === bd)) },
+    { ad: 'Größe', degerler: bedenSirasi.map(x => x.etiket).filter(e => varyantlar.some(v => v.degerler[v.degerler.length - 1] === e)) },
   ];
   const sonuc = await taslakOlustur({
-    baslik, aciklamaHtml: aciklama, fiyat: FIYAT, etiketler: ['pod', 'hoodie', 'printful', `brif-${briefId}`], urunTipi: 'Hoodie',
-    // Galeride sadece mockup'lar (şeffaf ham tasarım beyaz sayfada görünmez); mockup yoksa tasarım
-    gorseller: mockuplar.length ? mockuplar : [tasarim, ...(tasarim2 ? [tasarim2] : [])], kategori: 'gid://shopify/TaxonomyCategory/aa-1-13-13', koleksiyon: motivler.length ? 'Partnerlook' : 'Sprüche-Hoodies', sablon: null,
+    baslik, aciklamaHtml: aciklama, fiyat: FIYAT, etiketler: ['pod', 'hoodie', 'printful', `brif-${briefId}`, ...(kidsKalip ? ['kinder', 'partnerlook'] : [])], urunTipi: 'Hoodie',
+    gorseller: tumMockup.length ? tumMockup.map(m => m.url) : [tasarim, ...(tasarim2 ? [tasarim2] : [])],
+    kategori: 'gid://shopify/TaxonomyCategory/aa-1-13-13', koleksiyon: motivler.length || kidsKalip ? 'Partnerlook' : 'Sprüche-Hoodies', sablon: null,
     secenekler: { options: secenekler, varyantlar },
   });
-  // taslakOlustur fiyatı ilk varyanta göre oranlar; beden farkını doğrudan uygula
+  sonuc.uyari.push(...uyarilar);
   const sv = await urunVaryantlari(sonuc.id);
+  const kalipBul = (etiket: string) => { for (const k of kaliplar) { const bd = k.bedenler.find(x => x.etiket === etiket); if (bd) return { k, bd }; } return null; };
+  // Fiyatlar: beden bazında kesin fiyat (çocuk bedenleri daha ucuz)
+  try {
+    const { varyantFiyatlari } = await import('./shopifyAdmin');
+    await varyantFiyatlari(sonuc.id, sv.map(v => ({ id: v.id, fiyat: kalipBul(v.secenekler['Größe'])?.bd.fiyat ?? FIYAT })));
+  } catch (e: any) { sonuc.uyari.push('Fiyatlar: ' + String(e?.message || e).slice(0, 100)); }
   const eslesme: Eslesme[] = sv.map(v => {
     const renk = renkler.find(r => r.de === v.secenekler['Farbe']);
-    const pv = pfVaryantlar.find((x: any) => x.color === renk?.pf && x.size === v.secenekler['Größe']);
+    const kb = kalipBul(v.secenekler['Größe']);
+    const pv = kb && renk ? pfVaryant(kb.k, renk.pf, kb.bd.pf) : null;
     return pv ? { shopifyVaryant: v.sayi, pfVaryant: pv.id, dosya: dosya(v.secenekler['Motiv']) } : null;
   }).filter(Boolean) as Eslesme[];
-  // Varyant seçilince doğru mockup görünsün: motif + renk eşleşmesi (yoksa motifin ilk mockup'ı)
+
+  // Varyant görseli: motif + kalıp + renk eşleşmesi
   try {
     const { urunMedyalari, varyantGorselleri } = await import('./shopifyAdmin');
     let medya = await urunMedyalari(sonuc.id);
@@ -119,9 +177,12 @@ ${tablo ? `<details><summary><strong>Größentabelle (cm)</strong></summary>${ta
     const medyaId = (url?: string) => url ? medya.find(m => dosyaAdi(m.url).startsWith(dosyaAdi(url).slice(0, 30)))?.id : undefined;
     const atamalar = sv.map(v => {
       const renk = renkler.find(r => r.de === v.secenekler['Farbe']);
-      const vid = ornek.find((x: any) => x.color === renk?.pf)?.id;
-      const grup = motivler.length && v.secenekler['Motiv'] === motivler[1] ? mockB : mockA;
-      const m = grup.find(x => x.vids.includes(vid)) || grup[0];
+      const kb = kalipBul(v.secenekler['Größe']);
+      const motiv = motivler.length && v.secenekler['Motiv'] === motivler[1] ? 1 : 0;
+      const vid = kb && renk ? ornek(kb.k).find((x: any) => x.color === renk.pf)?.id : undefined;
+      const aday = tumMockup.filter(m => m.kalip === kb?.k.ad && m.motiv === motiv);
+      const yedek = tumMockup.filter(m => m.motiv === motiv);
+      const m = aday.find(x => x.vids.includes(vid)) || aday[0] || yedek.find(x => x.vids.includes(vid)) || yedek[0];
       const id = medyaId(m?.url);
       return id ? { id: v.id, mediaId: id } : null;
     }).filter(Boolean) as { id: string; mediaId: string }[];
@@ -131,18 +192,20 @@ ${tablo ? `<details><summary><strong>Größentabelle (cm)</strong></summary>${ta
   await d.from('ayarlar').upsert({ anahtar: `pf_bekleyen:${sonuc.id}`, deger: JSON.stringify({ tasarim, yer, eslesme, briefId, i, adminUrl: sonuc.adminUrl }) }, { onConflict: 'anahtar' });
   await d.from('pod_brif').update({ gorseller: { ...(b.gorseller || {}), [`urun_${i}`]: sonuc.adminUrl, [`pid_${i}`]: sonuc.id } }).eq('id', briefId);
 
-  // 5) Printful senkronu ürünü görsün diye bekle, sonra bağla (olmazsa "tamamla" düğmesi tekrar dener)
+  // 4) Printful senkronu ürünü görünce bağla (olmazsa "tamamla" düğmesi tekrar dener)
   let bagli = 0;
-  for (let t = 0; t < 4 && bagli < eslesme.length; t++) {
+  for (let t = 0; t < 3 && bagli < eslesme.length; t++) {
     await bekle(10000);
     bagli = (await printfulBagla(sonuc.id)).bagli;
   }
+  const insan = tumMockup.length > kaliplar.length + motivler.length;
   const uyari = sonuc.uyari.length ? ` Not: ${sonuc.uyari.join(' ')}` : '';
   return {
     ok: true, url: sonuc.adminUrl,
-    mesaj: bagli >= eslesme.length
-      ? `✅ Hoodie taslak olarak Trendvo'ya eklendi ve Printful'a bağlandı (${eslesme.length} varyant). Kontrol edip yayına al.${uyari}`
-      : `🟡 Hoodie Trendvo'ya taslak eklendi; Printful henüz ${bagli}/${eslesme.length} varyantı gördü. 1–2 dk sonra "Printful bağlantısını tamamla"ya bas.${uyari}`,
+    mesaj: (bagli >= eslesme.length
+      ? `✅ Hoodie taslak olarak eklendi ve Printful'a bağlandı (${eslesme.length} varyant${kidsKalip ? ', çocuk bedenleri dahil' : ''}).`
+      : `🟡 Hoodie taslak eklendi; Printful ${bagli}/${eslesme.length} varyantı gördü. 1–2 dk sonra "Printful bağlantısını tamamla"ya bas.`)
+      + (insan ? '' : ' (Bu hoodie için Printful insan üzerinde mockup vermedi; düz mockup kullanıldı.)') + uyari,
   };
 }
 
@@ -165,8 +228,9 @@ export async function printfulBagla(urunId: string): Promise<{ bagli: number; to
 }
 
 // Printful beden kılavuzu → cm tablosu (ürün ölçüleri)
-async function bedenTablosu(): Promise<string> {
-  const r = await pf(`/products/${HOODIE_ID}/sizes?unit=cm`);
+async function bedenTablosu(k: Kalip): Promise<string> {
+  const BEDENLER = k.bedenler.map(x => x.pf);
+  const r = await pf(`/products/${k.id}/sizes?unit=cm`);
   const t = (r?.size_tables || []).find((x: any) => x.type === 'product_measure') || r?.size_tables?.[0];
   if (!t?.measurements?.length) return '';
   const bedenler = BEDENLER.filter(b => t.measurements.some((m: any) => (m.values || []).some((v: any) => v.size === b)));
