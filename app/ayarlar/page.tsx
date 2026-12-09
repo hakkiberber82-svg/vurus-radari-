@@ -3,7 +3,7 @@ import { aktifUlkeler, BUTCE } from '@/lib/config';
 import { buAyHarcama } from '@/lib/scan';
 import { tarih } from '@/components/Ufak';
 import { baglantiDurumu } from '@/lib/shopifyAdmin';
-import { cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
+import { cjBaglantiTest, cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +38,14 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
           : <p className="uyari">❌ Bağlı değil{sb.magaza ? ` (${sb.magaza})` : ''}. {sb.hata}</p>}
         <p className="sm mu">Ürünleri mağazana eklemek için bir kez bağlan. Shopify izin ekranı açılır, "Installieren / Zulassen" de; sonra buraya geri dönersin.</p>
         <a href="/api/shopify/baglan"><button type="button">{sb.bagli ? 'Yeniden bağla' : "Shopify'ı bağla"}</button></a>
+      </div>
+      <div className="pn">
+        <h2 style={{ marginTop: 0 }}>CJdropshipping</h2>
+        {process.env.CJ_API_KEY
+          ? <p className="bilgi">🔑 API anahtarı tanımlı. Tedarikçi aramasında CJ (önce Almanya deposu) + Almanya kargo ücreti gösterilir.</p>
+          : <p className="uyari">❌ CJ_API_KEY tanımlı değil.</p>}
+        <p className="sm mu">Siparişler: Trendvo, CJ'deki Shopify uygulamasıyla bağlı; siparişler CJ'ye otomatik düşer, takip numarası Shopify'a döner.</p>
+        <form action={cjBaglantiTest}><button type="submit">Bağlantıyı test et</button></form>
       </div>
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>Bütçe ve tarama</h2>

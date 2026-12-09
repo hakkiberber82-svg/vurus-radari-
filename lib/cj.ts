@@ -25,10 +25,28 @@ async function token(yenile = false): Promise<string> {
   return tk;
 }
 
+const bekle = (ms: number) => new Promise(r => setTimeout(r, ms));
+let sonCagri = 0;
+// CJ sınırı: saniyede 1 çağrı
+async function sira() { const f = Date.now() - sonCagri; if (f < 1100) await bekle(1100 - f); sonCagri = Date.now(); }
+
+async function cjPost(yol: string, govde: any): Promise<any> {
+  for (const yenile of [false, true]) {
+    const tk = await token(yenile); await sira();
+    const r = await fetch(`${API}/${yol}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CJ-Access-Token': tk }, body: JSON.stringify(govde) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 || j?.code === 1600001) continue;
+    if (!j?.result && j?.code !== 200) throw new Error(`CJ API: ${j?.message || r.status}`);
+    return j.data;
+  }
+  throw new Error('CJ API: yetki hatası');
+}
+
 async function cjGet(yol: string, q: Record<string, string | number>): Promise<any> {
   const url = `${API}/${yol}?${new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)]))}`;
   for (const yenile of [false, true]) {
-    const r = await fetch(url, { headers: { 'CJ-Access-Token': await token(yenile) } });
+    const tk = await token(yenile); await sira();
+    const r = await fetch(url, { headers: { 'CJ-Access-Token': tk } });
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 || j?.code === 1600001) continue; // anahtar süresi dolduysa bir kez yenile
     if (!j?.result && j?.code !== 200) throw new Error(`CJ API: ${j?.message || r.status}`);
@@ -57,15 +75,42 @@ export async function cjAra(anahtar: string, kelime: string, adet = 5): Promise<
   type S = { p: any; depo: string };
   let liste: S[] = await ara('DE').catch((): S[] => []);
   if (liste.length < 2) liste = liste.concat(await ara().catch((): S[] => [])).slice(0, adet);
+  // İlk 2 sonuç için Almanya'ya kargo ücreti ve süresi (en ucuz yöntem)
+  const kargolar = await Promise.all(liste.map(async ({ p, depo }, i) => i < 2 ? cjKargo(String(p.id || p.pid), depo || 'CN').catch(() => null) : null));
   return liste.map(({ p, depo }, i) => {
     const usd = sayi(p.nowPrice ?? p.discountPrice ?? p.sellPrice);
     const id = p.id || p.pid;
+    const k = kargolar[i];
     return {
       urun_anahtari: anahtar, kaynak: depo ? `cj-${depo}` : 'cj',
-      baslik: String(p.nameEn || p.productNameEn || '').slice(0, 280) + (depo ? ' [CJ Lager DE]' : ' [CJ]') + (p.deliveryCycle ? ` (${p.deliveryCycle} Tage)` : ''),
+      baslik: String(p.nameEn || p.productNameEn || '').slice(0, 260) + (depo ? ' [CJ Lager DE]' : ' [CJ]')
+        + (k ? ` · Versand DE ~${k.eur.toFixed(2)} € (${k.gun || '?'} Tage, ${k.ad})` : p.deliveryCycle ? ` (${p.deliveryCycle} Tage)` : ''),
       fiyat: usd, para: 'USD', fiyat_eur: usd != null ? Math.round(usd * USD_EUR * 100) / 100 : null,
       link: `https://cjdropshipping.com/product/-p-${id}.html`, gorsel: p.bigImage || p.productImage || null,
       satis: null, puan: null, sira: i + 1, benzerlik: null,
     };
   });
+}
+
+// Almanya'ya kargo: ürünün ilk varyantı için en ucuz yöntem
+export async function cjKargo(pid: string, cikis = 'CN'): Promise<{ eur: number; gun: string; ad: string } | null> {
+  const det = await cjGet('product/query', { pid });
+  const vid = det?.variants?.[0]?.vid;
+  if (!vid) return null;
+  const sonuc = await cjPost('logistic/freightCalculate', { startCountryCode: cikis, endCountryCode: 'DE', products: [{ quantity: 1, vid }] });
+  const l = (Array.isArray(sonuc) ? sonuc : []).filter((x: any) => sayi(x.logisticPrice) != null)
+    .sort((a: any, b: any) => (sayi(a.logisticPrice)! - sayi(b.logisticPrice)!))[0];
+  if (!l) return null;
+  return { eur: Math.round(sayi(l.logisticPrice)! * USD_EUR * 100) / 100, gun: String(l.logisticAging || ''), ad: String(l.logisticName || '') };
+}
+
+// Ayarlar sayfası: bağlantı testi (giriş + örnek arama)
+export async function cjTest(): Promise<{ ok: boolean; mesaj: string }> {
+  if (!cjAktif()) return { ok: false, mesaj: 'CJ_API_KEY Vercel\'de tanımlı değil (ekledikten sonra Redeploy gerekir).' };
+  try {
+    await token(true);
+    const veri = await cjGet('product/listV2', { keyWord: 'pet hair remover', page: 1, size: 3 });
+    const n = urunleriBul(veri).length;
+    return { ok: true, mesaj: `✅ CJ bağlı. Örnek aramada ${n} ürün geldi.` };
+  } catch (e: any) { return { ok: false, mesaj: `❌ ${String(e?.message || e).slice(0, 200)}` }; }
 }

@@ -145,8 +145,14 @@ export async function tedarikIsle(taramaId: number, anahtar: string, runId: stri
       const { ingilizceArama } = await import('./ai');
       const kelime = await ingilizceArama(String(uu?.ad || anahtar)).catch(() => '');
       const cj = await cjAra(anahtar, kelime, 4);
-      const deDepo = cj.filter(c => c.kaynak === 'cj-DE');
-      const digerCj = cj.filter(c => c.kaynak !== 'cj-DE');
+      // CJ sonuçlarını da aynı-ürün kontrolünden geçir; işlevi farklı olanlar arkaya
+      try {
+        const { ayniUrunSec } = await import('./ai');
+        const ayni = new Set(await ayniUrunSec(`${urunAdi}${uad?.problem ? ` (${uad.problem})` : ''}`, cj.map(c => c.baslik)));
+        cj.forEach((c, i) => { c.benzerlik = ayni.has(i) ? 1 : 0; });
+      } catch { /* opsiyonel */ }
+      const deDepo = cj.filter(c => c.kaynak === 'cj-DE' && c.benzerlik !== 0);
+      const digerCj = cj.filter(c => !(c.kaynak === 'cj-DE' && c.benzerlik !== 0));
       // Sıra: CJ DE deposu → AliExpress ilk 3 → diğer CJ → kalan AliExpress (Fable ilk 5 içinden en uygun olanı seçer)
       const ali = satirlar.sort((a: any, b: any) => a.sira - b.sira);
       const yeni = [...deDepo, ...ali.slice(0, 3), ...digerCj, ...ali.slice(3)];

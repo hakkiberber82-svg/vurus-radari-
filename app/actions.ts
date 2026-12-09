@@ -393,3 +393,9 @@ export async function problemSimdi(form: FormData) {
   try { const { problemAnalizi } = await import('@/lib/problem'); m = await problemAnalizi(String(form.get('ulke') || 'DE'), 60); } catch (e: any) { m = String(e?.message || e); }
   redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m)}`);
 }
+
+export async function cjBaglantiTest() {
+  const { cjTest } = await import('@/lib/cj');
+  const r = await cjTest();
+  redirect('/ayarlar?mesaj=' + encodeURIComponent(r.mesaj));
+}
