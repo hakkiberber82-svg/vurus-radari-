@@ -75,6 +75,7 @@ const URUN_SEMA = {
     sss: { type: 'array', items: { type: 'object', properties: { soru: S, cevap: S }, required: ['soru', 'cevap'] } },
     kutu_icerigi: SA, etiketler: SA, seo_baslik: S, seo_aciklama: S, urun_tipi: S, koleksiyon: S,
     onerilen_fiyat: { type: 'number' }, reklam_kancalari: SA, gorsel_sahneleri: SA,
+    tedarikci_sec: { type: 'number' }, tedarik_notu: S,
   },
   required: ['baslik', 'alt_baslik', 'maddeler', 'problem', 'cozum', 'ozellikler', 'adimlar', 'karsilastirma', 'sss', 'kutu_icerigi', 'etiketler', 'seo_baslik', 'seo_aciklama', 'urun_tipi', 'koleksiyon', 'reklam_kancalari', 'gorsel_sahneleri'],
 };
@@ -98,7 +99,7 @@ function jsonAl<T>(metin: string): T {
 export type UrunMetni = {
   baslik: string; alt_baslik: string; aciklama_html: string; maddeler: string[]; etiketler: string[];
   seo_baslik: string; seo_aciklama: string; urun_tipi: string; koleksiyon: string; reklam_kancalari: string[]; gorsel_sahneleri: string[];
-  problem: string; cozum: string;
+  problem: string; cozum: string; tedarikci_sec?: number; tedarik_notu?: string;
   ozellikler: { ikon: string; baslik: string; metin: string }[];
   adimlar: string[];
   karsilastirma: { ozellik: string; biz: string; klasik: string }[];
@@ -136,18 +137,22 @@ export function sayfaHtml(m: UrunMetni, gorseller: string[]): string {
   ].filter(Boolean).join('\n');
 }
 
-export async function urunMetniUret(o: { ad: string; rakipBaslik?: string | null; tedarikBaslik?: string | null; fiyat?: number | null; alis?: number | null; notlar?: string | null; reklamMetinleri?: string[] }): Promise<UrunMetni> {
+export async function urunMetniUret(o: { ad: string; rakipBaslik?: string | null; tedarikBaslik?: string | null; tedarikler?: string[]; fiyat?: number | null; alis?: number | null; notlar?: string | null; reklamMetinleri?: string[] }): Promise<UrunMetni> {
   const sistem = `Sen Almanya'da dönüşüm oranı yüksek Shopify ürün sayfaları yazan uzman bir e-ticaret metin yazarısın (CRO uzmanı).
 Hedef: ziyaretçiyi 5 saniyede ikna eden, net, güven veren, mobilde kolay okunan bir sayfa.
 Kurallar:
 - Müşteri metinleri doğal Almanca, samimi "du" hitabıyla. Kısa cümleler, somut fayda, duygusal + mantıksal ikna.
 - Rakip metnini, marka adlarını ve rakip reklam cümlelerini KOPYALAMA; tamamen özgün yaz. Rakip reklam metinleri sadece müşterinin hangi derdine dokunulduğunu anlaman için.
 - Almanya hukuku: kanıtsız iddia yok (UWG), sağlık/tıbbi vaat yok (HWG), "Testsieger/Nr. 1/klinisch getestet" yok, sahte müşteri yorumu, sahte geri sayım, sahte stok azlığı, sahte indirim (Streichpreis) YOK. Teslimat süresi ve garanti vaadi verme.
+- ÜRÜNÜN KİMLİĞİ "Ürün" alanı ve rakip reklamlarıdır. Tedarikçi başlıkları sadece malzeme/teknik detay içindir; ürünün ana işlevini (ör. sakinleştirici, ısıtmalı, LED'li) ASLA düşürme, başlıkta ve maddelerde koru.
+- Ana işlev sağlıkla/sakinleşmeyle ilgiliyse tıbbi vaat verme ama işlevi anlat: "mit entspannendem Duft", "kann zu mehr Ruhe beitragen" gibi yumuşak, dürüst ifadeler kullan; "heilt", "garantiert", "gegen Angststörung" yok.
+- Tedarikçi listesinden "Ürün"ü EN İYİ anlatan adayı seç (tedarikci_sec = sıra numarası). Hiçbiri aynı ürün değilse 0 yaz ve tedarik_notu alanında Türkçe kısaca nedenini söyle.
 - Karşılaştırma tablosu başka bir markayı değil "herkömmliche Lösungen" genel alternatifini karşılaştırır ve dürüst olur.
 - Sadece istenen JSON'u döndür.`;
   const istek = `Ürün: ${o.ad}
 Rakip sayfa başlığı (anlamak için): ${o.rakipBaslik || '-'}
-Tedarikçi başlığı: ${o.tedarikBaslik || '-'}
+Tedarikçi adayları (AliExpress görsel araması):
+${(o.tedarikler && o.tedarikler.length ? o.tedarikler : [o.tedarikBaslik || '-']).map((t, i) => `${i + 1}. ${t}`).join('\n')}
 Alış fiyatı: ${o.alis ? o.alis.toFixed(2) + ' €' : '-'}  Planlanan satış fiyatı: ${o.fiyat ? o.fiyat.toFixed(2) + ' €' : '-'}
 Rakip reklamlardan örnekler (kopyalama, sadece müşterinin derdini anla):
 ${(o.reklamMetinleri || []).slice(0, 5).map((x, i) => `${i + 1}. ${x.slice(0, 220)}`).join('\n') || '-'}

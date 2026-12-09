@@ -14,20 +14,27 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   const { data: u } = await d.from('urunler').select('*').eq('anahtar', anahtar).maybeSingle();
   if (!u) return { ok: false, mesaj: 'Ürün bulunamadı.' };
   const { data: td } = await d.from('tedarikci').select('*').eq('urun_anahtari', anahtar).order('sira').limit(5);
-  const ref = (td || []).find((t: any) => t.gorsel);
+  const adaylar = (td || []).filter((t: any) => t.gorsel);
+  let ref = adaylar[0];
   if (!ref) return { ok: false, mesaj: 'Tedarikçi fotoğrafı yok. Önce tedarikçi bulunmalı (görseller rakibin değil, tedarikçinin fotoğrafından üretilir).' };
   const { data: rk } = await d.from('reklamlar').select('metin').eq('urun_anahtari', anahtar).not('metin', 'is', null).limit(6);
   const alis = u.alis != null ? Number(u.alis) : ref.fiyat_eur != null ? Number(ref.fiyat_eur) : null;
   const m = await urunMetniUret({
-    ad: u.ad, rakipBaslik: u.ad, tedarikBaslik: ref.baslik, fiyat: u.satis_fiyat ? Number(u.satis_fiyat) : u.fiyat ? Number(u.fiyat) : null,
+    ad: u.ad, rakipBaslik: u.ad, tedarikBaslik: ref.baslik, tedarikler: adaylar.map((t: any) => `${t.baslik} (${t.fiyat_eur ?? '?'} €)`), fiyat: u.satis_fiyat ? Number(u.satis_fiyat) : u.fiyat ? Number(u.fiyat) : null,
     alis, notlar: u.not_metni, reklamMetinleri: (rk || []).map((x: any) => String(x.metin)),
   });
+  // Fable ürünü en iyi anlatan tedarikçiyi seçer; görseller ve alış fiyatı ondan alınır
+  const sec = Number(m.tedarikci_sec);
+  if (sec >= 1 && adaylar[sec - 1]) ref = adaylar[sec - 1];
+  if (sec >= 1 && !u.alis_elle && ref.fiyat_eur != null) await d.from('urunler').update({ alis: Number(ref.fiyat_eur) }).eq('anahtar', anahtar);
+  const uyariTedarik = sec === 0 ? `⚠️ Tedarikçi bu ürünle tam eşleşmiyor olabilir: ${m.tedarik_notu || ''} Siparişten önce AliExpress'te doğru ürünü kontrol et.` : null;
   const sahneler = m.gorsel_sahneleri?.length ? m.gorsel_sahneleri : ['clean white studio packshot with soft shadow', 'lifestyle in a modern German home', 'close-up detail of the main benefit'];
   const gorseller = await urunGorselleriUret(ref.gorsel, sahneler, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`);
   m.aciklama_html = sayfaHtml(m, gorseller);
   const fiyat = Number(u.satis_fiyat) || (m.onerilen_fiyat ? dokuzDokuz(Number(m.onerilen_fiyat)) : 0) || (u.fiyat ? Number(u.fiyat) : 0) || (alis ? dokuzDokuz(alis * 3.5) : 0);
   await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });
   if (!u.satis_fiyat && fiyat) await d.from('urunler').update({ satis_fiyat: fiyat }).eq('anahtar', anahtar);
+  if (uyariTedarik) await d.from('urunler').update({ not_metni: [u.not_metni, uyariTedarik].filter(Boolean).join('\n').slice(0, 1000) }).eq('anahtar', anahtar);
   return { ok: true, mesaj: 'Ürün sayfası hazır.' };
 }
 
