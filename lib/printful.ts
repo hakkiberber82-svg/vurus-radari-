@@ -17,8 +17,8 @@ export async function pf(yol: string, init: RequestInit = {}): Promise<any> {
 export async function printfulTest(): Promise<{ ok: boolean; mesaj: string }> {
   if (!printfulAktif()) return { ok: false, mesaj: "PRINTFUL_TOKEN Vercel'de tanımlı değil (ekledikten sonra Redeploy gerekir)." };
   try {
-    const s = await pf('/store');
-    const urunler = await pf('/sync/products?limit=1').catch(() => null);
-    return { ok: true, mesaj: `✅ Printful bağlı: ${s?.name || 'mağaza'} (${s?.type || '?'})${Array.isArray(urunler) ? '. Senkron çalışıyor.' : ''}` };
+    // Tek mağaza token'ında /store için ayrı izin gerekir; senkron ürün listesi yeterli kanıt
+    const urunler = await pf('/sync/products?limit=100');
+    return { ok: true, mesaj: `✅ Printful bağlı (Trendvo). Senkron çalışıyor, ${Array.isArray(urunler) ? urunler.length : 0} POD ürünü görünüyor.` };
   } catch (e: any) { return { ok: false, mesaj: `❌ ${String(e?.message || e).slice(0, 200)}` }; }
 }
