@@ -166,8 +166,12 @@ export async function podIsle(taramaId: number, ulke: string, runId: string): Pr
     for (const x of data || []) eski.add(x.ad_archive_id);
   }
   for (const s of satirlar) if (!eski.has(s.ad_archive_id)) s.ilk_goruldu = bugun;
-  for (let i = 0; i < satirlar.length; i += 200) {
-    const { error } = await d.from('pod_reklamlar').upsert(satirlar.slice(i, i + 200), { onConflict: 'ad_archive_id' });
+  // Toplu upsert'te satırların sütunları aynı olmalı: yeni (ilk_goruldu var) ve eski reklamlar ayrı yazılır,
+  // yoksa eski satırların ilk_goruldu alanı null gönderilir ve not-null kuralı patlar.
+  const yeniler = satirlar.filter(x => !eski.has(x.ad_archive_id));
+  const eskiler = satirlar.filter(x => eski.has(x.ad_archive_id)).map(({ ilk_goruldu, ...x }: any) => x);
+  for (const grup of [yeniler, eskiler]) for (let i = 0; i < grup.length; i += 200) {
+    const { error } = await d.from('pod_reklamlar').upsert(grup.slice(i, i + 200), { onConflict: 'ad_archive_id' });
     if (error) throw new Error('pod_reklamlar: ' + error.message);
   }
   // 4 gündür görülmeyenler kapandı say

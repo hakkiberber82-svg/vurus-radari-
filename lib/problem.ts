@@ -46,7 +46,7 @@ export async function problemSuz<T>(adaylar: T[], ad: (a: T) => string, metin: (
     for (const x of r) {
       const a = grup[Number(x.no) - 1];
       const puan = x.siradan ? Math.min(Number(x.puan) || 0, 40) : Number(x.puan) || 0;
-      if (a && puan >= esik && !String(x.riskli || '').trim()) sonuc.push({ aday: a, p: { ...x, puan } });
+      if (a && puan >= esik && x.riskli !== true) sonuc.push({ aday: a, p: { ...x, puan } });
     }
   }
   return sonuc;

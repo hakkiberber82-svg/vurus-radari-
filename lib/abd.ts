@@ -59,9 +59,9 @@ export async function abdBaslat(elle = false): Promise<{ ok: boolean; mesaj: str
   if (!url) return { ok: false, mesaj: 'APP_URL ortam değişkeni eksik.' };
   const d = db();
   // Haftada iki kez (pazartesi, perşembe): son 2,5 günde ABD taraması yapıldıysa otomatik çalışmaz (elle başlatma 1 günde bir)
-  const sinir = new Date(Date.now() - (elle ? 2 / 24 : 2.5) * GUN).toISOString();
+  const sinir = new Date(Date.now() - (elle ? 0.5 / 24 : 2.5) * GUN).toISOString();
   const { data: son } = await d.from('taramalar').select('id').eq('platform', 'abd').neq('durum', 'hata').gte('basladi', sinir).limit(1);
-  if (son?.length) return { ok: false, mesaj: elle ? 'Son 2 saatte zaten bir ABD taraması yapıldı.' : 'ABD taraması yakın zamanda yapıldı.' };
+  if (son?.length) return { ok: false, mesaj: elle ? 'Son 30 dakikada zaten bir ABD taraması yapıldı.' : 'ABD taraması yakın zamanda yapıldı.' };
   const aramalar = await abdKelimeleri();
   const adaySayisi = Number(process.env.ABD_ADAY || 6);
   const tahmin = BUTCE.calistirmaUsd + aramalar.length * KELIME_BASINA * BUTCE.reklamBasinaUsd + adaySayisi * (BUTCE.calistirmaUsd + 60 * BUTCE.reklamBasinaUsd);

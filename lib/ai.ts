@@ -287,7 +287,7 @@ export async function aramaKelimeleriUret(sorgu: string): Promise<string[]> {
 }
 
 // Problem çözücü analizi: ucuz/hızlı modelle toplu (20'şer ürün)
-export type ProblemSonuc = { no: number; problem: string; problem_tr: string; hedef_kitle: string; puan: number; aciliyet: number; wow: number; gosterilebilir: number; siradan: boolean; riskli?: string; not: string };
+export type ProblemSonuc = { no: number; problem: string; problem_tr: string; hedef_kitle: string; puan: number; aciliyet: number; wow: number; gosterilebilir: number; siradan: boolean; riskli?: boolean; risk_nedeni?: string; not: string };
 export async function problemAnaliziUret(urunler: { no: number; ad: string; reklamlar: string[] }[]): Promise<ProblemSonuc[]> {
   const model = process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5';
   const sistem = 'Sen Almanya pazarı için dropshipping ürün analistisin. Kazanan ürünler net ve acil bir derdi çözer, videoda 3 saniyede anlaşılır, mağazada kolay bulunmaz. Dürüst ve sert puanla: sıradan ürünlere düşük puan ver.';
@@ -298,13 +298,14 @@ export async function problemAnaliziUret(urunler: { no: number; ad: string; rekl
 - aciliyet, wow, gosterilebilir: 0-10.
 - siradan: süpermarkette/Amazon'da her yerde olan basit ürünse true.
 - puan: 0-100 toplam problem çözücü puanı (dert gücü + aciliyet + wow + gösterilebilirlik; sıradansa en fazla 40).
-- riskli: ürün dropshipping için yasal/pratik risk taşıyorsa kısa Türkçe neden, yoksa boş: bilinen bir markanın kendi ürünü (Shark, Dyson, Apple, Philips…: marka hakkı), tıbbi cihaz/ölçüm (şeker, tansiyon ölçer: MDR), ilaç/takviye/kozmetik, silah, çocuk güvenliği riskli.
+- riskli: true/false. SADECE şu durumlarda true (emin değilsen false): bilinen bir markanın kendi ürünü (Shark, Dyson, Apple, Philips…: marka hakkı), tıbbi cihaz/ölçüm (şeker, tansiyon ölçer: MDR), ilaç/takviye/kozmetik, silah, çocuk güvenliği riskli.
+- risk_nedeni: riskli true ise kısa Türkçe neden, değilse boş.
 - not: Türkçe tek cümle gerekçe.
 
 Ürünler:
 ${urunler.map(u => `${u.no}. ${u.ad}${u.reklamlar.length ? ` | reklamdan: ${u.reklamlar.map(r => r.replace(/\s+/g, ' ').slice(0, 160)).join(' / ')}` : ''}`).join('\n')}`;
   const sema = { type: 'object', properties: { sonuclar: { type: 'array', items: { type: 'object', properties: {
-    no: { type: 'number' }, problem: S, problem_tr: S, hedef_kitle: S, puan: { type: 'number' }, aciliyet: { type: 'number' }, wow: { type: 'number' }, gosterilebilir: { type: 'number' }, siradan: { type: 'boolean' }, riskli: S, not: S,
+    no: { type: 'number' }, problem: S, problem_tr: S, hedef_kitle: S, puan: { type: 'number' }, aciliyet: { type: 'number' }, wow: { type: 'number' }, gosterilebilir: { type: 'number' }, siradan: { type: 'boolean' }, riskli: { type: 'boolean' }, risk_nedeni: S, not: S,
   }, required: ['no', 'problem', 'problem_tr', 'hedef_kitle', 'puan', 'aciliyet', 'wow', 'gosterilebilir', 'siradan', 'not'] } } }, required: ['sonuclar'] };
   const r = await claudeJson<{ sonuclar: ProblemSonuc[] }>(sistem, istek, sema, 6000, model);
   return Array.isArray(r?.sonuclar) ? r.sonuclar : [];
