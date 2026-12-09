@@ -1,15 +1,18 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle } from './actions';
+import { abdSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle } from './actions';
 import { GonderButon } from '@/components/GonderButon';
+import { ABD_SONUC } from '@/lib/abd';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 const SIRA = ['peron', 'isiniyor', 'izleniyor', 'kalkti', 'bitti'];
-const ASAMA_AD: Record<string, string> = { peron: 'Peronda', isiniyor: 'Isınıyor', izleniyor: 'İzleniyor', kalkti: 'Kalktı', bitti: 'Test bitti' };
+const ASAMA_AD: Record<string, string> = { peron: 'Peronda', isiniyor: 'Isınıyor', izleniyor: 'İzleniyor', abd: '🇺🇸 ABD', kalkti: 'Kalktı', bitti: 'Test bitti' };
 const HIZ: Record<string, string> = { hizlaniyor: '🚀 Satış hızlanıyor', sabit: 'Satış sabit', yavasliyor: '📉 Yavaşlıyor' };
+const ABD_SIRA: Record<string, number> = { bosluk: 0, erken: 1, gec: 3 };
+const abdSira = (u: any) => ABD_SIRA[u.puan_detay?.abd?.de?.sonuc] ?? 2;
 const gunOnce = (s?: string | null) => (s ? Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 86_400_000)) : null);
 const bg = (u?: string | null) => (u ? { backgroundImage: `url("${u.replace(/"/g, '%22')}")` } : undefined);
 
@@ -30,7 +33,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   for (const u of urunler) sayac[u.asama] = (sayac[u.asama] || 0) + 1;
   const goster = urunler
     .filter((u: any) => asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'problem' ? (u.problem_puan ?? 0) >= 60 : u.asama === asama)
-    .sort((a: any, b: any) => asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
+    .sort((a: any, b: any) => asama === 'abd' ? abdSira(a) - abdSira(b) || b.puan - a.puan : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
     .slice(0, 120);
   const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama))
     .sort((a: any, b: any) => SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan).slice(0, 6);
@@ -48,6 +51,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const saat = t ? new Date(t.basladi).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null;
 
   const filtreler: [string, string, number][] = [
+    ['abd', '🇺🇸→🇩🇪 Fırsatlar', sayac.abd || 0],
     ['problem', '🧩 Problem çözenler', urunler.filter((u: any) => (u.problem_puan ?? 0) >= 60).length],
     ['aktif', 'Peron ve ısınan', (sayac.peron || 0) + (sayac.isiniyor || 0)],
     ['peron', 'Peronda', sayac.peron || 0],
@@ -102,6 +106,13 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
         <a href={`/?ulke=${ulke}&asama=${asama}${kuralDisiGoster ? '' : '&kural=1'}`}>{kuralDisiGoster ? 'Kural dışıları gizle' : 'Kural dışıları göster'}</a>
       </nav>
 
+      {asama === 'abd' && (
+        <form action={abdSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
+          <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=abd`} />
+          <span className="sm">🇺🇸→🇩🇪 <b>ABD → Almanya boşluğu:</b> her pazartesi ABD'de uzun süredir dönen ve çoğalan reklamlar bulunur, en güçlü 4 ürün Almanya'da reklam analizinden geçer. <b>🟢 Boşluk</b> = ABD'de tutuyor, Almanya'da satan yok.</span>
+          <GonderButon className="ghost" bekleme="Başlatılıyor…|ABD reklamları taranıyor; adaylar 10–20 dakikada Almanya analizine girer.">Şimdi ABD tara</GonderButon>
+        </form>
+      )}
       <form action={otomatikSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
         <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=${asama}`} />
         <span className="sm">🤖 <b>Otomatik ekleme açık:</b> her sabah problem puanı yüksek 3 aday reklam analizinden geçer; sadece <b>Yükselişte</b> ya da <b>Tutuyor</b> çıkan 1 ürün Trendvo'ya eklenir. Zayıf sinyaller atlanır.</span>
@@ -133,6 +144,15 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                     {u.hedef_kitle ? <small> · {u.hedef_kitle}</small> : null}
                   </div>
                 )}
+                {u.puan_detay?.abd && (() => {
+                  const a = u.puan_detay.abd; const de = a.de ? ABD_SONUC[a.de.sonuc as 'bosluk'] : null;
+                  return (
+                    <div className={`dert ${de?.[1] === 'iyi' ? 'iyi' : ''}`}>
+                      <b>🇺🇸</b> {a.enUzunGun} gündür, {a.reklam} reklam, {a.magaza} mağaza{a.fiyatUsd ? ` · ${a.fiyatUsd.toFixed(2)} $` : ''}
+                      <small> · {de ? `${de[0]}${a.de.aktifSatici ? ` (${a.de.aktifSatici} aktif satıcı)` : ''}` : a.durum === 'hata' ? 'Almanya analizi başlamadı' : "🇩🇪 analiz ediliyor…"}</small>
+                    </div>
+                  );
+                })()}
                 {u.kural_disi && <span className="tag t-bad" style={{ alignSelf: 'flex-start' }}>Kural dışı: {u.kural_disi}</span>}
                 <div className="fiyat">{para(u.fiyat)}{u.eski_fiyat ? <s>{para(u.eski_fiyat)}</s> : null}</div>
                 <div className="olcu">

@@ -3,6 +3,7 @@ import { taramayiBaslat, tiktokBaslat } from '@/lib/scan';
 import { podBaslat } from '@/lib/pod';
 import { topBaslat } from '@/lib/tiktokTop';
 import { aktifUlkeler } from '@/lib/config';
+import { abdBaslat } from '@/lib/abd';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -17,5 +18,7 @@ export async function GET(req: NextRequest) {
   else for (const u of aktifUlkeler()) sonuc.push({ ulke: u.kod, ...(tur === 'tiktok' ? await tiktokBaslat(u.kod) : await taramayiBaslat(u.kod)) });
   // POD taraması TikTok sabah işiyle birlikte başlar (Vercel ücretsiz planında cron sayısı sınırlı)
   if (tur === 'tiktok') sonuc.push({ ulke: 'DE', pod: await podBaslat('DE'), top: await topBaslat('DE') });
+  // ABD → Almanya boşluğu: haftada bir, pazartesi sabahki Meta taramasıyla birlikte
+  if (!tur && new Date().getUTCDay() === 1) { try { sonuc.push({ ulke: 'US', ...(await abdBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US', ok: false, mesaj: String(e?.message || e) }); } }
   return NextResponse.json({ sonuc });
 }

@@ -13,7 +13,7 @@ export const para = (n?: number | null) => (n == null ? '–' : Number(n).toFixe
 export const sayiYaz = (n?: number | null) => (n == null ? '–' : Number(n).toLocaleString('de-DE'));
 
 export function PuanCubugu({ d }: { d?: { dayaniklilik: number; cogalma: number; erisim: number; yayilma: number } | null }) {
-  if (!d) return null;
+  if (!d || d.dayaniklilik == null) return null;
   return (
     <div title={`Dayanıklılık ${d.dayaniklilik}/30 · Çoğalma ${d.cogalma}/25 · Erişim ${d.erisim}/25 · Yayılma ${d.yayilma}/20`}>
       <div className="bar">

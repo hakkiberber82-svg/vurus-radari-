@@ -1,0 +1,149 @@
+// ABD → Almanya boşluğu: ABD'de reklamla tutan (uzun süredir dönen, çoğalan) ürünleri bulur,
+// her biri için Almanya'da reklam analizi yapar ve "boşluk / erken / geç" kararı verir.
+// Akış: abdBaslat (haftalık, pazartesi cron) → Apify (US) → webhook tur=abd → abdIsle
+//       → her aday için analizBaslat(DE, {abd}) → analizIsle → abdKarar
+import { db } from './db';
+import { calistirmaBilgisi, veriCek } from './apify';
+import { normalize, buyukMarkaMi, funnelMi, insanAdi, Reklam } from './score';
+import { urunDetayi, sinirli } from './shopify';
+import { BUTCE } from './config';
+import type { AnalizSonuc } from './analiz';
+
+const AKTOR = 'automation-lab~facebook-ads-library';
+const API = 'https://api.apify.com/v2';
+const GUN = 86_400_000;
+const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
+
+// Dropshipping mağazalarının ABD reklamlarında sık geçen ifadeler (ABD_KELIMELERI ile değiştirilebilir)
+const VARSAYILAN_KELIMELER = ['TikTok made me buy it', 'free shipping today', '50% off today', 'game changer', 'life hack', 'must have gadget', 'as seen on TikTok', 'limited stock'];
+const KELIME_BASINA = 50;
+
+export type AbdBilgi = {
+  reklam: number; aktif: number; magaza: number; enUzunGun: number; ilk: string | null; link: string; fiyatUsd: number | null;
+  durum: 'analiz' | 'bitti' | 'hata';
+  de?: { karar: AnalizSonuc['karar']; satici: number; aktifSatici: number; sonuc: 'bosluk' | 'erken' | 'gec' };
+};
+
+export const ABD_SONUC: Record<'bosluk' | 'erken' | 'gec', [string, string]> = {
+  bosluk: ["🟢 Boşluk – Almanya'da satan yok", 'iyi'],
+  erken: ["🟡 Erken – Almanya'da birkaç satıcı yeni", ''],
+  gec: ["🔴 Geç – Almanya'da dolu", 'kotu'],
+};
+
+async function aylikHarcama(): Promise<number> {
+  const ay = new Date(); ay.setUTCDate(1); ay.setUTCHours(0, 0, 0, 0);
+  const { data } = await db().from('taramalar').select('maliyet_usd').gte('basladi', ay.toISOString());
+  return (data || []).reduce((s: number, r: any) => s + Number(r.maliyet_usd || 0), 0);
+}
+
+export async function abdBaslat(elle = false): Promise<{ ok: boolean; mesaj: string }> {
+  const t = process.env.APIFY_TOKEN;
+  if (!t) return { ok: false, mesaj: 'APIFY_TOKEN eksik.' };
+  const url = uygulamaUrl();
+  if (!url) return { ok: false, mesaj: 'APP_URL ortam değişkeni eksik.' };
+  const d = db();
+  // Haftada bir: son 6 günde ABD taraması yapıldıysa otomatik çalışmaz (elle başlatma 1 günde bir)
+  const sinir = new Date(Date.now() - (elle ? 1 : 6) * GUN).toISOString();
+  const { data: son } = await d.from('taramalar').select('id').eq('platform', 'abd').neq('durum', 'hata').gte('basladi', sinir).limit(1);
+  if (son?.length) return { ok: false, mesaj: elle ? 'Bugün zaten bir ABD taraması yapıldı.' : 'ABD taraması bu hafta yapıldı.' };
+  const kelimeler = (process.env.ABD_KELIMELERI || '').split(',').map(s => s.trim()).filter(Boolean);
+  const aramalar = (kelimeler.length ? kelimeler : VARSAYILAN_KELIMELER).slice(0, 10);
+  const adaySayisi = Number(process.env.ABD_ADAY || 4);
+  const tahmin = BUTCE.calistirmaUsd + aramalar.length * KELIME_BASINA * BUTCE.reklamBasinaUsd + adaySayisi * (BUTCE.calistirmaUsd + 60 * BUTCE.reklamBasinaUsd);
+  const harcama = await aylikHarcama();
+  if (harcama + tahmin > BUTCE.aylikLimitUsd) return { ok: false, mesaj: `Aylık bütçe doldu (${harcama.toFixed(2)} $ / ${BUTCE.aylikLimitUsd} $). ABD taraması yapılmadı.` };
+
+  const { data: tr, error } = await d.from('taramalar').insert({ ulke: 'US', durum: 'basladi', platform: 'abd', ozet: { kelimeler: aramalar } }).select('id').single();
+  if (error || !tr) return { ok: false, mesaj: `Kayıt açılamadı: ${error?.message}` };
+  const webhook = `${url}/api/apify-webhook?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&tarama=${tr.id}&ulke=US&tur=abd`;
+  const webhooks = Buffer.from(JSON.stringify([{ eventTypes: ['ACTOR.RUN.SUCCEEDED', 'ACTOR.RUN.FAILED', 'ACTOR.RUN.TIMED_OUT', 'ACTOR.RUN.ABORTED'], requestUrl: webhook }])).toString('base64');
+  try {
+    const r = await fetch(`${API}/acts/${AKTOR}/runs?token=${encodeURIComponent(t)}&timeout=900&webhooks=${encodeURIComponent(webhooks)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        searchQueries: aramalar, country: 'US', activeStatus: 'active', mediaType: 'all', adType: 'all',
+        searchType: 'keyword_unordered', sortBy: 'impressions', maxAds: KELIME_BASINA, includeAdDetails: false,
+      }),
+    });
+    if (!r.ok) throw new Error(`Apify ${r.status}: ${(await r.text()).slice(0, 300)}`);
+    const j = await r.json();
+    await d.from('taramalar').update({ apify_run_id: j.data.id }).eq('id', tr.id);
+    return { ok: true, mesaj: `🇺🇸 ABD taraması başladı (${aramalar.length} arama). 10–20 dakika içinde adaylar Almanya analizine girer.` };
+  } catch (e: any) {
+    await d.from('taramalar').update({ durum: 'hata', hata: String(e?.message || e).slice(0, 500), bitti: new Date().toISOString() }).eq('id', tr.id);
+    return { ok: false, mesaj: String(e?.message || e) };
+  }
+}
+
+const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+const urunKoku = (handle: string) => slug(insanAdi(handle)).split('-').filter(w => w.length > 2 && !/^\d+$/.test(w)).slice(0, 4).join('-');
+
+// Saf hesap: ABD reklamlarından en güçlü ürün adaylarını çıkarır
+export function abdAdaylari(ham: any[], bugun = Date.now()) {
+  const reklamlar = ham.map(x => normalize(x, 'US')).filter((r): r is Reklam => !!r && !!r.alanAdi && !!r.handle && !funnelMi(r.linkUrl) && /\/products\//.test(r.linkUrl) && !buyukMarkaMi(r));
+  const gruplar = new Map<string, Reklam[]>();
+  for (const r of reklamlar) { const k = urunKoku(r.handle!); if (k) gruplar.set(k, [...(gruplar.get(k) || []), r]); }
+  return [...gruplar].map(([kok, rs]) => {
+    const yas = rs.map(r => (r.startDate ? Math.round((bugun - Date.parse(r.startDate)) / GUN) : 0));
+    const enUzunGun = Math.max(0, ...yas);
+    const reklam = rs.reduce((t, r) => t + r.kopya, 0);
+    const magazalar = [...new Set(rs.map(r => r.pageName || r.alanAdi))];
+    const orn = rs.find(r => r.gorsel) || rs[0];
+    // Puan: çoğalma 40 (reklam kopyası), dayanıklılık 35 (en uzun gün), yayılma 25 (farklı mağaza)
+    const puan = Math.min(40, reklam * 4) + Math.min(35, Math.round(Math.min(enUzunGun, 70) / 2)) + Math.min(25, (magazalar.length - 1) * 12);
+    return { kok, rs, orn, reklam, aktif: rs.length, magazalar, enUzunGun, ilk: rs.map(r => r.startDate).filter(Boolean).sort()[0] || null, puan };
+  }).filter(a => a.enUzunGun >= 10 || a.reklam >= 4).sort((a, b) => b.puan - a.puan);
+}
+
+export async function abdIsle(taramaId: number, runId: string): Promise<string> {
+  const d = db();
+  await d.from('taramalar').update({ durum: 'isleniyor' }).eq('id', taramaId);
+  const bilgi = await calistirmaBilgisi(runId);
+  if (bilgi.durum !== 'SUCCEEDED') {
+    await d.from('taramalar').update({ durum: 'hata', hata: `Apify durumu: ${bilgi.durum}`, bitti: new Date().toISOString(), maliyet_usd: bilgi.usd ?? 0 }).eq('id', taramaId);
+    return `ABD taraması başarısız: ${bilgi.durum}`;
+  }
+  const ham = await veriCek(bilgi.datasetId);
+  const maliyet = bilgi.usd ?? BUTCE.calistirmaUsd + ham.length * BUTCE.reklamBasinaUsd;
+  const adaylar = abdAdaylari(ham);
+  // Son 60 günde zaten incelenen ürünleri atla
+  const anahtarlar = adaylar.map(a => `us:${a.kok}`);
+  const { data: varolan } = await d.from('urunler').select('anahtar,guncellendi').in('anahtar', anahtarlar.length ? anahtarlar : ['-']);
+  const yakin = new Set((varolan || []).filter((x: any) => Date.now() - Date.parse(x.guncellendi) < 60 * GUN).map((x: any) => x.anahtar));
+  const secilen = adaylar.filter(a => !yakin.has(`us:${a.kok}`)).slice(0, Number(process.env.ABD_ADAY || 4));
+  const detaylar = await sinirli(secilen, 4, a => urunDetayi(a.orn.alanAdi, a.orn.handle!));
+
+  const { analizBaslat } = await import('./analiz');
+  const sonuclar: string[] = [];
+  for (const [i, a] of secilen.entries()) {
+    const det = detaylar[i];
+    const ad = (det?.baslik || insanAdi(a.orn.handle!) || a.kok).slice(0, 140);
+    const anahtar = `us:${a.kok}`;
+    const abd: AbdBilgi = { reklam: a.reklam, aktif: a.aktif, magaza: a.magazalar.length, enUzunGun: a.enUzunGun, ilk: a.ilk, link: a.orn.linkUrl, fiyatUsd: det?.fiyat ?? null, durum: 'analiz' };
+    await d.from('urunler').upsert({
+      anahtar, ulke: 'DE', ad, ornek_link: a.orn.linkUrl, gorsel_url: det?.gorsel || a.orn.gorsel, video_url: a.orn.video,
+      magazalar: a.magazalar.slice(0, 10), magaza_sayisi: a.magazalar.length, aktif_reklam: a.reklam, son7: 0, ilk_reklam: a.ilk,
+      puan: a.puan, puan_detay: { abd }, asama: 'abd', not_metni: `🇺🇸 ABD'de ${a.enUzunGun} gündür reklamda, ${a.reklam} reklam, ${a.magazalar.length} mağaza.`,
+      son_islem: "🇩🇪 Almanya'da reklam analizi yapılıyor…", guncellendi: new Date().toISOString(),
+    }, { onConflict: 'anahtar' });
+    const r = await analizBaslat(ad, 'DE', { abd: anahtar, kelimeBasina: 30, maksKelime: 2 });
+    if (!r.ok) await d.from('urunler').update({ puan_detay: { abd: { ...abd, durum: 'hata' } }, son_islem: `Almanya analizi başlamadı: ${r.mesaj}`.slice(0, 300) }).eq('anahtar', anahtar);
+    sonuclar.push(`${ad}${r.ok ? '' : ' (analiz başlamadı)'}`);
+  }
+  await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number(maliyet.toFixed(3)), ozet: { reklam: ham.length, aday: adaylar.length, secilen: sonuclar } }).eq('id', taramaId);
+  return `ABD: ${ham.length} reklam, ${adaylar.length} aday; Almanya analizine giden: ${sonuclar.join(' · ') || 'yok'}`;
+}
+
+// Almanya reklam analizinin sonucuna göre boşluk / erken / geç kararı
+export async function abdKarar(anahtar: string, s: AnalizSonuc): Promise<string> {
+  const d = db();
+  const { data: u } = await d.from('urunler').select('puan_detay,puan').eq('anahtar', anahtar).single();
+  const eski = (u?.puan_detay?.abd || {}) as AbdBilgi;
+  const sonuc: 'bosluk' | 'erken' | 'gec' = s.karar === 'bos' || s.aktifReklamveren === 0 ? 'bosluk' : s.aktifReklamveren <= 3 && s.karar !== 'doymus' ? 'erken' : 'gec';
+  const abd: AbdBilgi = { ...eski, durum: 'bitti', de: { karar: s.karar, satici: s.reklamveren, aktifSatici: s.aktifReklamveren, sonuc } };
+  await d.from('urunler').update({
+    puan_detay: { abd }, son_islem: `${ABD_SONUC[sonuc][0]} (${s.aktifReklamveren} aktif satıcı, ${s.reklamveren} satıcı denemiş).`,
+    guncellendi: new Date().toISOString(),
+  }).eq('anahtar', anahtar);
+  return ABD_SONUC[sonuc][0];
+}

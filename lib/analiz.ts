@@ -44,7 +44,7 @@ async function aylikHarcama(): Promise<number> {
   return (data || []).reduce((s: number, r: any) => s + Number(r.maliyet_usd || 0), 0);
 }
 
-export async function analizBaslat(sorgu: string, ulke = 'DE', opt: { otomatik?: string; kelimeBasina?: number; maksKelime?: number } = {}): Promise<{ ok: boolean; mesaj: string; id?: number }> {
+export async function analizBaslat(sorgu: string, ulke = 'DE', opt: { otomatik?: string; abd?: string; kelimeBasina?: number; maksKelime?: number } = {}): Promise<{ ok: boolean; mesaj: string; id?: number }> {
   const kb = opt.kelimeBasina ?? KELIME_BASINA, mk = opt.maksKelime ?? MAKS_KELIME;
   sorgu = sorgu.trim().slice(0, 200);
   if (sorgu.length < 3) return { ok: false, mesaj: 'Ürünü birkaç kelimeyle yaz (örn. "boydan korumalı şemsiye").' };
@@ -63,7 +63,7 @@ export async function analizBaslat(sorgu: string, ulke = 'DE', opt: { otomatik?:
   if (!aramalar.length) aramalar = [sorgu];
 
   const d = db();
-  const { data: tr, error } = await d.from('taramalar').insert({ ulke, durum: 'basladi', platform: 'analiz', ozet: { sorgu, kelimeler: aramalar, ...(opt.otomatik ? { otomatik: opt.otomatik } : {}) } }).select('id').single();
+  const { data: tr, error } = await d.from('taramalar').insert({ ulke, durum: 'basladi', platform: 'analiz', ozet: { sorgu, kelimeler: aramalar, ...(opt.otomatik ? { otomatik: opt.otomatik } : {}), ...(opt.abd ? { abd: opt.abd } : {}) } }).select('id').single();
   if (error || !tr) return { ok: false, mesaj: `Kayıt açılamadı: ${error?.message}` };
   const webhook = `${url}/api/apify-webhook?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&tarama=${tr.id}&ulke=${ulke}&tur=analiz`;
   const webhooks = Buffer.from(JSON.stringify([{ eventTypes: ['ACTOR.RUN.SUCCEEDED', 'ACTOR.RUN.FAILED', 'ACTOR.RUN.TIMED_OUT', 'ACTOR.RUN.ABORTED'], requestUrl: webhook }])).toString('base64');
@@ -194,6 +194,11 @@ export async function analizIsle(taramaId: number, ulke: string, runId: string):
   const sonuc = analizHesapla(ham, ozet.kelimeler || [ozet.sorgu || ''], ulke, undefined, shop);
   const maliyet = bilgi.usd ?? BUTCE.calistirmaUsd + ham.length * BUTCE.reklamBasinaUsd;
   await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: maliyet, ozet: { ...ozet, sonuc } }).eq('id', taramaId);
+  // ABD → Almanya boşluğu kararı
+  if (ozet.abd) {
+    const { abdKarar } = await import('./abd');
+    return `${ozet.sorgu}: ${await abdKarar(String(ozet.abd), sonuc)}`;
+  }
   // Otomatik ekleme kapısı: sadece "Yükselişte" ve "Tutuyor" ürünler mağazaya eklenir
   if (ozet.otomatik) {
     const m = await otomatikKapi(String(ozet.otomatik), sonuc, taramaId);

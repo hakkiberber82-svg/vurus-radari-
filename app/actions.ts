@@ -253,6 +253,13 @@ export async function otomatikSimdi(form: FormData) {
   redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m)}`);
 }
 
+export async function abdSimdi(form: FormData) {
+  const geri = String(form.get('geri') || '/?asama=abd');
+  let m: string;
+  try { const { abdBaslat } = await import('@/lib/abd'); m = (await abdBaslat(true)).mesaj; } catch (e: any) { m = String(e?.message || e); }
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m)}`);
+}
+
 // Rakip Shopify ürün linkinden doğrudan Trendvo'ya ekle (seçenekleri/varyantlarıyla)
 export async function linktenEkle(form: FormData) {
   const link = String(form.get('link') || '').trim();
