@@ -45,7 +45,8 @@ export async function podMagazayaEkle(briefId: number, i: number, renkSeti: 'koy
   // Göğüs baskısı ortalı üstte; sırt baskısı da üstten başlar (rakiplerdeki gibi büyük sırt baskısı)
   // 3) Mockup: her renk için bir görsel (beden M), süreli linkleri kendi depomuza kaydet
   const ornek = renkler.map(r => pfVaryantlar.find((v: any) => v.color === r.pf && v.size === 'M') || pfVaryantlar.find((v: any) => v.color === r.pf)).filter(Boolean);
-  const mockupUret = async (url: string, varyantlar: any[], etiket: string): Promise<string[]> => {
+  type Mockup = { url: string; vids: number[] };
+  const mockupUret = async (url: string, varyantlar: any[], etiket: string): Promise<Mockup[]> => {
     const gorev = await pf(`/mockup-generator/create-task/${HOODIE_ID}`, { method: 'POST', body: JSON.stringify({
       variant_ids: varyantlar.map((v: any) => v.id), format: 'jpg', width: 1600,
       files: [{ placement: yer, image_url: url, position: konum }],
@@ -55,15 +56,16 @@ export async function podMagazayaEkle(briefId: number, i: number, renkSeti: 'koy
       const g = await pf(`/mockup-generator/task?task_key=${encodeURIComponent(gorev.task_key)}`);
       if (g?.status === 'completed') {
         const { gorselKaydet } = await import('./ai');
-        const linkler = (g.mockups || []).map((m: any) => m.mockup_url || m.extra?.[0]?.url).filter(Boolean) as string[];
-        return Promise.all(linkler.slice(0, 4).map((u, k) => gorselKaydet(u, `pod/${briefId}/mockup-${i}-${etiket}-${k}-${Date.now()}.jpg`).catch(() => u)));
+        const liste = (g.mockups || []).map((m: any) => ({ u: m.mockup_url || m.extra?.[0]?.url, vids: (m.variant_ids || []) as number[] })).filter((x: any) => x.u);
+        return Promise.all(liste.slice(0, 4).map(async (x: any, k: number) => ({ url: await gorselKaydet(x.u, `pod/${briefId}/mockup-${i}-${etiket}-${k}-${Date.now()}.jpg`).catch(() => x.u), vids: x.vids })));
       }
       if (g?.status === 'failed') throw new Error('Mockup üretilemedi: ' + (g.error || ''));
     }
     return [];
   };
-  let mockuplar = await mockupUret(tasarim, ornek, 'a');
-  if (tasarim2) mockuplar = [...mockuplar.slice(0, 2), ...(await mockupUret(tasarim2, ornek.slice(0, 1), 'b').catch(() => [])), ...mockuplar.slice(2)];
+  const mockA = await mockupUret(tasarim, ornek, 'a');
+  const mockB = tasarim2 ? await mockupUret(tasarim2, ornek.slice(0, 1), 'b').catch((): Mockup[] => []) : [];
+  const mockuplar = [...mockA.slice(0, 2), ...mockB, ...mockA.slice(2)].map(m => m.url);
 
   // 4) Shopify taslağı
   const slogan = String(f.slogan || '').trim().replace(/\s+\/\s+/g, ' & ');
@@ -97,7 +99,8 @@ ${tablo ? `<details><summary><strong>Größentabelle (cm)</strong></summary>${ta
   ];
   const sonuc = await taslakOlustur({
     baslik, aciklamaHtml: aciklama, fiyat: FIYAT, etiketler: ['pod', 'hoodie', 'printful', `brif-${briefId}`], urunTipi: 'Hoodie',
-    gorseller: [...mockuplar, tasarim, ...(tasarim2 ? [tasarim2] : [])], koleksiyon: motivler.length ? 'Partnerlook' : 'Sprüche-Hoodies', sablon: null,
+    // Galeride sadece mockup'lar (şeffaf ham tasarım beyaz sayfada görünmez); mockup yoksa tasarım
+    gorseller: mockuplar.length ? mockuplar : [tasarim, ...(tasarim2 ? [tasarim2] : [])], kategori: 'gid://shopify/TaxonomyCategory/aa-1-13-13', koleksiyon: motivler.length ? 'Partnerlook' : 'Sprüche-Hoodies', sablon: null,
     secenekler: { options: secenekler, varyantlar },
   });
   // taslakOlustur fiyatı ilk varyanta göre oranlar; beden farkını doğrudan uygula
@@ -107,6 +110,24 @@ ${tablo ? `<details><summary><strong>Größentabelle (cm)</strong></summary>${ta
     const pv = pfVaryantlar.find((x: any) => x.color === renk?.pf && x.size === v.secenekler['Größe']);
     return pv ? { shopifyVaryant: v.sayi, pfVaryant: pv.id, dosya: dosya(v.secenekler['Motiv']) } : null;
   }).filter(Boolean) as Eslesme[];
+  // Varyant seçilince doğru mockup görünsün: motif + renk eşleşmesi (yoksa motifin ilk mockup'ı)
+  try {
+    const { urunMedyalari, varyantGorselleri } = await import('./shopifyAdmin');
+    let medya = await urunMedyalari(sonuc.id);
+    for (let t = 0; t < 3 && medya.some(m => !m.hazir); t++) { await bekle(4000); medya = await urunMedyalari(sonuc.id); }
+    const dosyaAdi = (u: string) => (u.split('/').pop() || '').split('?')[0].replace(/\.(jpe?g|png)$/i, '');
+    const medyaId = (url?: string) => url ? medya.find(m => dosyaAdi(m.url).startsWith(dosyaAdi(url).slice(0, 30)))?.id : undefined;
+    const atamalar = sv.map(v => {
+      const renk = renkler.find(r => r.de === v.secenekler['Farbe']);
+      const vid = ornek.find((x: any) => x.color === renk?.pf)?.id;
+      const grup = motivler.length && v.secenekler['Motiv'] === motivler[1] ? mockB : mockA;
+      const m = grup.find(x => x.vids.includes(vid)) || grup[0];
+      const id = medyaId(m?.url);
+      return id ? { id: v.id, mediaId: id } : null;
+    }).filter(Boolean) as { id: string; mediaId: string }[];
+    const h = await varyantGorselleri(sonuc.id, atamalar);
+    if (h.length) sonuc.uyari.push('Varyant görselleri: ' + h[0]);
+  } catch (e: any) { sonuc.uyari.push('Varyant görselleri atanamadı: ' + String(e?.message || e).slice(0, 120)); }
   await d.from('ayarlar').upsert({ anahtar: `pf_bekleyen:${sonuc.id}`, deger: JSON.stringify({ tasarim, yer, eslesme, briefId, i, adminUrl: sonuc.adminUrl }) }, { onConflict: 'anahtar' });
   await d.from('pod_brif').update({ gorseller: { ...(b.gorseller || {}), [`urun_${i}`]: sonuc.adminUrl, [`pid_${i}`]: sonuc.id } }).eq('id', briefId);
 

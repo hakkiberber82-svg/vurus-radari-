@@ -54,7 +54,7 @@ async function gql<T = any>(sorgu: string, degiskenler: object): Promise<T> {
 export async function taslakOlustur(o: {
   baslik: string; aciklamaHtml: string; fiyat: number; eskiFiyat?: number | null; etiketler: string[]; urunTipi?: string;
   seoBaslik?: string; seoAciklama?: string; gorseller: string[]; yayinla?: boolean; koleksiyon?: string | null;
-  sayfa?: object | null; mevcutId?: string | null; sablon?: string | null;
+  sayfa?: object | null; mevcutId?: string | null; sablon?: string | null; kategori?: string | null;
   secenekler?: { options: { ad: string; degerler: string[] }[]; varyantlar: { degerler: string[]; fiyat: number }[] } | null;
 }): Promise<{ id: string; adminUrl: string; handle: string; uyari: string[] }> {
   const uyari: string[] = [];
@@ -79,7 +79,7 @@ export async function taslakOlustur(o: {
       userErrors { field message }
     } }`, {
     product: {
-      title: o.baslik, descriptionHtml: o.aciklamaHtml, status: o.yayinla ? 'ACTIVE' : 'DRAFT', templateSuffix: o.sablon === undefined ? 'trend' : o.sablon, metafields, tags: o.etiketler, productType: o.urunTipi || undefined,
+      title: o.baslik, descriptionHtml: o.aciklamaHtml, status: o.yayinla ? 'ACTIVE' : 'DRAFT', templateSuffix: o.sablon === undefined ? 'trend' : o.sablon, ...(o.kategori ? { category: o.kategori } : {}), metafields, tags: o.etiketler, productType: o.urunTipi || undefined,
       seo: { title: o.seoBaslik || o.baslik, description: o.seoAciklama || undefined },
       ...(sec ? { productOptions: sec.options.map(op => ({ name: op.ad, values: op.degerler.map(name => ({ name })) })) } : {}),
     },
@@ -178,4 +178,16 @@ export async function urunVaryantlari(urunId: string): Promise<{ id: string; say
     id: v.id, sayi: String(v.id).split('/').pop(),
     secenekler: Object.fromEntries((v.selectedOptions || []).map((o: any) => [o.name, o.value])),
   }));
+}
+
+// Ürün görsellerinin id'leri (galeri sırasıyla) ve varyantlara görsel bağlama
+export async function urunMedyalari(urunId: string): Promise<{ id: string; url: string; hazir: boolean }[]> {
+  const d = await gql(`query($id: ID!) { product(id: $id) { media(first: 50) { nodes { id status ... on MediaImage { image { url } } } } } }`, { id: urunId });
+  return (d.product?.media?.nodes || []).map((m: any) => ({ id: m.id, url: String(m.image?.url || ''), hazir: m.status === 'READY' }));
+}
+export async function varyantGorselleri(urunId: string, atamalar: { id: string; mediaId: string }[]): Promise<string[]> {
+  if (!atamalar.length) return [];
+  const r = await gql(`mutation($productId: ID!, $variants: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $productId, variants: $variants) { userErrors { message } } }`,
+    { productId: urunId, variants: atamalar.map(a => ({ id: a.id, mediaId: a.mediaId })) });
+  return (r.productVariantsBulkUpdate?.userErrors || []).map((e: any) => e.message);
 }
