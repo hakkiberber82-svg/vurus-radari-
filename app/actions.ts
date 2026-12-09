@@ -219,7 +219,9 @@ export async function podFormatUret(form: FormData) {
     const gun = (s?: string | null) => (s ? Math.floor((Date.now() - Date.parse(s)) / 86_400_000) : 0);
     // En uzun süredir yayında olanlar önce (temaReklamlari zaten böyle sıralar)
     const fikirler = await podFormatAnalizi({ tema: ad, tip, reklamlar: reklamlar.map((r: any) => ({ gun: gun(r.start_date), magaza: String(r.alan_adi || r.page_name || ''), metin: String(r.metin || r.baslik || '') })) });
-    if (!fikirler.length) throw new Error('Kanıtlı format bulunamadı.');
+    if (!reklamlar.length) throw new Error('Bu temada aktif reklam yok.');
+    // Model boş dönerse serbest brife düş (kullanıcı eli boş kalmasın)
+    if (!fikirler.length) fikirler.push(...(await podBrifiUret({ tema: ad, ornekler: reklamlar.map((r: any) => String(r.metin || r.baslik || '')).filter(Boolean), tip })).map(f => ({ ...f, format: 'Serbest fikir', kanit: 'Format analizi sonuç vermedi', guven: 'düşük' as const })));
     const { data } = await db().from('pod_brif').insert({ tema, tip, fikirler }).select('id').single();
     id = data?.id ?? null;
   } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }
