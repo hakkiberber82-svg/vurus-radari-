@@ -39,7 +39,7 @@ export async function pazarBaslat(anahtar: string, kelime: string, opt: { otomat
   try {
     const r = await fetch(`${API}/acts/${AKTOR}/runs?token=${encodeURIComponent(t)}&timeout=300&maxTotalChargeUsd=0.08&webhooks=${encodeURIComponent(webhooks)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ searchQueries: [kelime], country: 'DE', language: 'AUTO', maxResultsPerQuery: 16, maxPages: 1, sortBy: 'relevance', includeSponsored: true, concurrency: 2 }),
+      body: JSON.stringify({ searchQueries: [kelime], country: 'DE', language: 'AUTO', maxResultsPerQuery: 12, maxPages: 1, sortBy: 'relevance', includeSponsored: true, concurrency: 2 }),
     });
     if (!r.ok) throw new Error(`Apify ${r.status}: ${(await r.text()).slice(0, 300)}`);
     const j = await r.json();
@@ -124,4 +124,21 @@ export async function pazarSonuclari(anahtarlar: string[]): Promise<Map<string, 
     m.set(a, { ...(x.ozet?.sonuc || { karar: 'yok', ilan: 0, ortanca: null, enDusuk: null, yorum: 0, satisMetni: null, aylikSatis: 0, ornekler: [] }), tarih: x.basladi, durum: x.durum });
   }
   return m;
+}
+
+// Günlük: radarın en güçlü (problem çözen, yükselen) ürünlerinden Amazon kontrolü olmayanları kontrole gönderir
+export async function pazarToplu(ulke = 'DE', adet = Number(process.env.PAZAR_GUNLUK || 4)): Promise<string> {
+  if (!adet) return 'Amazon toplu kontrol kapalı';
+  const d = db();
+  const { data: aday } = await d.from('urunler').select('anahtar,puan,problem_puan').eq('ulke', ulke).in('asama', ['peron', 'isiniyor'])
+    .is('kural_disi', null).gte('problem_puan', 50).order('puan', { ascending: false }).limit(60);
+  const liste = (aday || []).sort((a: any, b: any) => (b.puan + b.problem_puan) - (a.puan + a.problem_puan));
+  const varolan = await pazarSonuclari(liste.map((u: any) => u.anahtar));
+  const eksik = liste.filter((u: any) => !varolan.has(u.anahtar)).slice(0, adet);
+  const { aramaKelimeleri } = await import('./aramaKelime');
+  let say = 0;
+  for (const u of eksik) {
+    try { const k = await aramaKelimeleri(u.anahtar); if ((await pazarBaslat(u.anahtar, k.de)).ok) say++; } catch { /* sonraki */ }
+  }
+  return `Amazon kontrolü: ${say} ürün gönderildi`;
 }

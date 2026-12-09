@@ -198,6 +198,8 @@ export async function taramayiIsle(taramaId: number, ulke: string, runId: string
   // Her sabah en iyi yeni ürünleri Trendvo'ya otomatik ekle (OTOMATIK_EKLE_ADET, varsayılan 1)
   try { await problemAnalizi(ulke, 60); } catch { /* opsiyonel */ }
   if (ulke === 'DE') { try { await otomatikEkle('DE'); } catch { /* opsiyonel */ } }
+  // Radarın en güçlü ürünleri için Amazon.de fiyat/satış kontrolü (günde PAZAR_GUNLUK, varsayılan 4)
+  if (ulke === 'DE') { try { const { pazarToplu } = await import('./pazar'); await pazarToplu('DE'); } catch { /* opsiyonel */ } }
 
   // 7) Testi kaybedenler: dün ısınıyor/peron olup bugün listede olmayanlar
   const birlesenSil = [...birlesen].filter(a => !sonuc.some(u => u.anahtar === a));
