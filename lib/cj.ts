@@ -114,3 +114,23 @@ export async function cjTest(): Promise<{ ok: boolean; mesaj: string }> {
     return { ok: true, mesaj: `✅ CJ bağlı. Örnek aramada ${n} ürün geldi.` };
   } catch (e: any) { return { ok: false, mesaj: `❌ ${String(e?.message || e).slice(0, 200)}` }; }
 }
+
+// Elle bulunan CJ ürün linki → ana tedarikçi (Almanya deposu varsa DE'den kargo)
+export async function cjLinktenTedarik(anahtar: string, url: string) {
+  const pid = (String(url).match(/-p-(\d{6,})/) || String(url).match(/(\d{12,})/))?.[1];
+  if (!pid) throw new Error('Linkte CJ ürün numarası bulunamadı.');
+  const p = await cjGet('product/query', { pid });
+  if (!p) throw new Error('CJ bu ürünü döndürmedi.');
+  const usd = sayi(p.sellPrice ?? p.variants?.[0]?.variantSellPrice);
+  const de = await cjKargo(pid, 'DE').catch(() => null);
+  const k = de || await cjKargo(pid, 'CN').catch(() => null);
+  const gorsel = String(p.bigImage || p.productImage || '').split(',')[0].replace(/^\[|\]$|"/g, '') || null;
+  return {
+    urun_anahtari: anahtar, kaynak: de ? 'cj-DE' : 'cj',
+    baslik: String(p.productNameEn || '').slice(0, 240) + (de ? ' [CJ Lager DE]' : ' [CJ]')
+      + (k ? ` · Versand DE ~${k.eur.toFixed(2)} € (${k.gun || '?'} Tage, ${k.ad})` : '') + ' · elle seçildi',
+    fiyat: usd, para: 'USD', fiyat_eur: usd != null ? Math.round(usd * USD_EUR * 100) / 100 : null,
+    link: `https://cjdropshipping.com/product/-p-${pid}.html`, gorsel,
+    satis: null, puan: null, sira: 0, benzerlik: 1,
+  };
+}

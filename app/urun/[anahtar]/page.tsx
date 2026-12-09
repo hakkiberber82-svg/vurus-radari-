@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { ASAMA, PuanCubugu, kutuphaneAra, para, sayiYaz, tarih } from '@/components/Ufak';
-import { aiTaslakUret, karKaydet, notKaydet, pazarKontrol, zincirKontrol, shopifyGonder, tedarikBul, tekTusEkle } from '../../actions';
+import { aiTaslakUret, cjLinkEkle, karKaydet, notKaydet, pazarKontrol, zincirKontrol, shopifyGonder, tedarikBul, tekTusEkle } from '../../actions';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 import { ABD_SONUC } from '@/lib/abd';
 
@@ -122,6 +122,11 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
         <form action={tedarikBul} className="satir" style={{ marginTop: 12 }}>
           <input type="hidden" name="anahtar" value={u.anahtar} />
           <GonderButon className="ghost" bekleme="Arama başlatılıyor…">{tedarik?.length ? 'Tedarikçileri yenile' : 'Tedarikçi bul'} (~0,03 $)</GonderButon>
+        </form>
+        <form action={cjLinkEkle} className="satir" style={{ marginTop: 8 }}>
+          <input type="hidden" name="anahtar" value={u.anahtar} />
+          <input name="url" placeholder="CJ ürün linkini yapıştır (cjdropshipping.com/product/…)" style={{ flex: 1, minWidth: 220 }} required />
+          <GonderButon className="ghost" bekleme="CJ'den okunuyor…">CJ linkini ekle</GonderButon>
         </form>
         <p className="sm mu">Fiyatlar yaklaşık € (USD × 0,92). Siparişten önce tedarikçi sayfasında kargo süresi, varyant fiyatı ve yorumları kontrol et.</p>
       </div>

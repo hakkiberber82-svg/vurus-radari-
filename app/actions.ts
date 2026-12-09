@@ -440,3 +440,18 @@ export async function podPrintfulTamamla(form: FormData) {
   } catch (e: any) { mesaj = '❌ ' + String(e?.message || e).slice(0, 300); }
   redirect(`/pod/brif?id=${id}&mesaj=${encodeURIComponent(mesaj)}#f${i}`);
 }
+
+// Elle bulunan CJ linkini ana tedarikçi yap
+export async function cjLinkEkle(form: FormData) {
+  const anahtar = String(form.get('anahtar') || ''); const url = String(form.get('url') || '').trim();
+  let mesaj = '';
+  try {
+    const { cjLinktenTedarik } = await import('@/lib/cj');
+    const satir = await cjLinktenTedarik(anahtar, url);
+    const d = db();
+    await d.from('tedarikci').delete().eq('urun_anahtari', anahtar).eq('link', satir.link);
+    await d.from('tedarikci').insert(satir);
+    mesaj = `✅ CJ tedarikçi eklendi: ${satir.fiyat_eur != null ? satir.fiyat_eur.toFixed(2).replace('.', ',') + ' €' : 'fiyat ?'}${satir.kaynak === 'cj-DE' ? ' · Almanya deposu' : ' · Çin deposu'}. Mağazaya eklerken bu tedarikçi kullanılır.`;
+  } catch (e: any) { mesaj = '❌ ' + String(e?.message || e).slice(0, 200); }
+  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(mesaj)}`);
+}
