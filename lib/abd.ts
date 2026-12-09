@@ -19,7 +19,7 @@ const GENEL_KELIMELER = ['TikTok made me buy it', 'as seen on TikTok'];
 const KELIME_BASINA = 40;
 // Dropshipping'e uymayan ya da Almanya'da hukuken riskli kategoriler (gıda takviyesi, ilaç, kozmetik iddiaları, kişiselleştirilmiş takı, araç parçası)
 // Kozmetik (krem, serum, makyaj, şampuan…) AB'de CPNP kaydı ve sorumlu kişi ister → dropshipping'e uygun değil
-export const ELE = /\b(gumm(y|ies)|supplement|capsules?|vitamins?|sea ?moss|probiotic|collagen|serum|mascara|creams?|lotion|moisturi[sz]er|lip ?(gloss|stick|oil|balm|liner)|foundation|concealer|toner|shampoo|conditioner|perfume|fragrance|sunscreen|spf|skin ?care|face ?mask|eyeliner|blush|bronzer|nail polish|hair ?oil|oil treatment|warts?|cbd|thc|weight ?loss|testosterone|personali[sz]ed|custom name|tires?|insurance|loan|course|ebook|coaching)\b/i;
+export const ELE = /\b(gumm(y|ies)|supplement|capsules?|vitamins?|sea ?moss|probiotic|collagen|serum|mascara|creams?|lotion|moisturi[sz]er|lip ?(gloss|stick|oil|balm|liner)|foundation|concealer|toner|shampoo|conditioner|perfume|fragrance|sunscreen|spf|skin ?care|face ?mask|eyeliner|blush|bronzer|nail polish|hair ?oil|oil treatment|warts?|cbd|thc|weight ?loss|testosterone|glucose|blood (sugar|pressure)|oximeter|hearing aid|medical|thermometer|personali[sz]ed|custom name|tires?|insurance|loan|course|ebook|coaching)\b/i;
 
 // Almanya'daki aktif ürün kelimelerini İngilizceye çevirip ABD'de aynı kategorilerde arar
 async function abdKelimeleri(): Promise<string[]> {

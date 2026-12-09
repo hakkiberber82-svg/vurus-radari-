@@ -12,8 +12,6 @@ export const maxDuration = 300;
 const SIRA = ['peron', 'isiniyor', 'izleniyor', 'kalkti', 'bitti'];
 const ASAMA_AD: Record<string, string> = { peron: 'Peronda', isiniyor: 'Isınıyor', izleniyor: 'İzleniyor', abd: '🇺🇸 ABD', kalkti: 'Kalktı', bitti: 'Test bitti' };
 const HIZ: Record<string, string> = { hizlaniyor: '🚀 Satış hızlanıyor', sabit: 'Satış sabit', yavasliyor: '📉 Yavaşlıyor' };
-const ABD_SIRA: Record<string, number> = { bosluk: 0, erken: 1, gec: 3 };
-const abdSira = (u: any) => { const a = u.puan_detay?.abd; return a?.durum === 'elendi' ? 6 : a?.durum === 'aday' ? 4 : ABD_SIRA[a?.de?.sonuc] ?? 2; };
 const gunOnce = (s?: string | null) => (s ? Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 86_400_000)) : null);
 const bg = (u?: string | null) => (u ? { backgroundImage: `url("${u.replace(/"/g, '%22')}")` } : undefined);
 
@@ -32,9 +30,13 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const urunler = (hepsi || []).filter((u: any) => kuralDisiGoster || !u.kural_disi);
   const sayac: Record<string, number> = {};
   for (const u of urunler) sayac[u.asama] = (sayac[u.asama] || 0) + 1;
+  // Fırsatlar sıralaması: Almanya reklam sonucu + Amazon sonucu birlikte (en iyi: boşluk/erken + Amazon fiyatı yüksek)
+  const abdPazar = asama === 'abd' ? await pazarSonuclari(urunler.filter((u: any) => u.asama === 'abd').map((u: any) => u.anahtar)).catch(() => new Map()) : new Map();
+  const PZ: Record<string, number> = { uygun: 0, yok: 0, dikkat: 1, ucuz: 5 };
+  const abdRank = (u: any) => { const a = u.puan_detay?.abd; if (a?.durum === 'elendi') return 9; if (a?.durum === 'aday') return 6; const de = a?.de?.sonuc; const p: any = abdPazar.get(u.anahtar); return (de === 'gec' ? 3 : de ? 0 : 2) + (p?.durum === 'bitti' ? PZ[p.karar] ?? 1 : 1); };
   const goster = urunler
     .filter((u: any) => asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
-    .sort((a: any, b: any) => asama === 'abd' ? abdSira(a) - abdSira(b) || b.puan - a.puan : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
+    .sort((a: any, b: any) => asama === 'abd' ? abdRank(a) - abdRank(b) || (b.puan + (b.problem_puan ?? 0)) - (a.puan + (a.problem_puan ?? 0)) : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
     .slice(0, 120);
   const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama))
     .sort((a: any, b: any) => SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan).slice(0, 6);
