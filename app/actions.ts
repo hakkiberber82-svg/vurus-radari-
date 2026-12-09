@@ -277,6 +277,8 @@ export async function linktenEkle(form: FormData) {
     son_islem: '⏳ Linkten ekleme: tedarikçi aranıyor, ardından sayfa ve görseller üretilecek.',
   }, { onConflict: 'anahtar' });
   if (error) git('Kayıt hatası: ' + error.message);
+  // Aynı link daha önce eklenip mağazadan silindiyse eski taslağı sıfırla (yeniden oluşturulsun)
+  await d.from('ai_taslak').delete().eq('anahtar', anahtar);
   const r = await tedarikciAra(anahtar);
   if (!r.ok) await d.from('urunler').update({ otomatik_ekle: false, son_islem: r.mesaj.slice(0, 300) }).eq('anahtar', anahtar);
   redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=` + encodeURIComponent(r.ok
