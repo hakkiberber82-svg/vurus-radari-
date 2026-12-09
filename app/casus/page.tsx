@@ -1,3 +1,5 @@
+import { urunAnalizEt } from '../actions';
+import { GonderButon } from '@/components/GonderButon';
 import { yeniUrunler } from '@/lib/casus';
 import { para } from '@/components/Ufak';
 import { casusTara } from '../actions';
@@ -53,8 +55,10 @@ export default async function Casus({ searchParams }: { searchParams: Promise<{ 
                 <div><b>{u.reklam}</b><span>ürüne reklam</span></div>
                 <div><b>{u.magaza_reklam}</b><span>mağazanın reklamı</span></div>
               </div>
+              <p className="sm mu" style={{ margin: 0 }}>Ürüne reklam: radarın gördüğü, bu ürün sayfasına giden aktif reklamlar. Tüm pazardaki (bütün satıcılar, durmuş reklamlar dahil) kesin tablo için analiz et.</p>
               <div className="alt">
                 <div className="lnk"><a href={u.link} target="_blank" rel="noopener noreferrer">{u.alan_adi} ↗</a></div>
+                <form action={urunAnalizEt}><input type="hidden" name="sorgu" value={u.baslik} /><input type="hidden" name="ulke" value="DE" /><GonderButon className="ghost" bekleme="Başlatılıyor…">🔎 Analiz et</GonderButon></form>
               </div>
             </div>
           </article>

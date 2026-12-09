@@ -84,9 +84,10 @@ export async function yeniUrunler(gun = 10): Promise<CasusUrun[]> {
   if (!rs.length) return [];
   // Aynı ürüne açılmış reklamlar
   const alanlar = [...new Set(rs.map(r => r.alan_adi))];
-  const rk: any[] = await hepsiniCek((a, b) => d.from('reklamlar').select('alan_adi,handle').in('alan_adi', alanlar).eq('aktif', true).range(a, b), 6000);
+  const rk: any[] = await hepsiniCek((a, b) => d.from('reklamlar').select('alan_adi,handle,kopya_sayisi').in('alan_adi', alanlar).eq('aktif', true).range(a, b), 6000);
   const reklamSay = new Map<string, number>();
-  for (const r of rk) if (r.handle) { const k = `${r.alan_adi}/${r.handle}`; reklamSay.set(k, (reklamSay.get(k) || 0) + 1); }
+  // Meta aynı reklamın kopyalarını tek kayıtta toplar (collationCount): gerçek reklam sayısı = kopyaların toplamı
+  for (const r of rk) if (r.handle) { const k = `${r.alan_adi}/${r.handle}`; reklamSay.set(k, (reklamSay.get(k) || 0) + (Number(r.kopya_sayisi) || 1)); }
   return rs.map(r => ({
     alan_adi: r.alan_adi, handle: r.handle, baslik: r.baslik, fiyat: r.fiyat, eski_fiyat: r.eski_fiyat, gorsel_url: r.gorsel_url,
     yayin: r.yayin, gunOnce: r.yayin ? Math.max(0, Math.floor((Date.now() - Date.parse(r.yayin)) / 86_400_000)) : 0,
