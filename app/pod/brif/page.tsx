@@ -52,6 +52,10 @@ export default async function Brif({ searchParams }: { searchParams: Promise<{ i
                         <option value="koyu">Koyu hoodie (siyah, lacivert, antrasit): açık renkli baskı için</option>
                         <option value="acik">Açık hoodie (beyaz, gri, kum): koyu renkli baskı için</option>
                       </select>
+                      <select name="yer" defaultValue="back" style={{ marginBottom: 6, width: '100%' }}>
+                        <option value="back">Sırt baskısı (Rückendruck): rakiplerin kazanan formatı</option>
+                        <option value="front">Ön baskı (göğüs)</option>
+                      </select>
                       <GonderButon className={b.gorseller?.[`urun_${i}`] ? 'ghost' : ''} bekleme="Hoodie hazırlanıyor…|Mockup + Shopify + Printful, 1–2 dakika sürer.">{b.gorseller?.[`urun_${i}`] ? '👕 Yeni tasarımla tekrar ekle (eski taslağı Shopify\'da sil)' : "👕 Trendvo'ya hoodie olarak ekle"}</GonderButon>
                     </form>
                   )}

@@ -410,10 +410,11 @@ export async function printfulBaglantiTest() {
 export async function podMagazayaGonder(form: FormData) {
   const id = Number(form.get('id')); const i = Number(form.get('i'));
   const renk = String(form.get('renk') || 'koyu') === 'acik' ? 'acik' : 'koyu';
+  const yer = String(form.get('yer') || 'back') === 'front' ? 'front' : 'back';
   let mesaj = '';
   try {
     const { podMagazayaEkle } = await import('@/lib/podMagaza');
-    mesaj = (await podMagazayaEkle(id, i, renk)).mesaj;
+    mesaj = (await podMagazayaEkle(id, i, renk, yer)).mesaj;
   } catch (e: any) { mesaj = '❌ ' + String(e?.message || e).slice(0, 300); }
   redirect(`/pod/brif?id=${id}&mesaj=${encodeURIComponent(mesaj)}#f${i}`);
 }
