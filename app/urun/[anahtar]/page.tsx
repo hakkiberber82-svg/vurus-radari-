@@ -70,6 +70,7 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
           <a href={`https://www.tiktok.com/search/video?q=${encodeURIComponent(ak.en)}`} target="_blank" rel="noopener noreferrer">🎵 TikTok videoları</a>
           <a href={`https://www.aliexpress.com/wholesale?SearchText=${encodeURIComponent(ak.en)}`} target="_blank" rel="noopener noreferrer">🛍️ AliExpress</a>
           <a href={`https://www.amazon.de/s?k=${encodeURIComponent(aramaKelimesi)}`} target="_blank" rel="noopener noreferrer">🛒 Amazon.de</a>
+          <a href={`https://www.amazon.com/s?k=${encodeURIComponent(ak.en)}`} target="_blank" rel="noopener noreferrer">🇺🇸 Amazon.com</a>
         </div>
       </div>
 
