@@ -38,6 +38,11 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
     return <div className="pn"><p className="uyari">{String(e?.message || e)}</p><p className="sm">Supabase'te POD tablosu yoksa migration_pod.sql dosyasını çalıştır.</p></div>;
   }
   const filtre = (t: string | null) => `/pod${t ? `?tip=${t}` : ''}`;
+  // Sekme sayıları: her ürün tipinde kaç aktif POD reklamı var
+  const { db } = await import('@/lib/db');
+  const { data: tipler } = await db().from('pod_reklamlar').select('urun_tipi').eq('ulke', ulke).eq('aktif', true).limit(5000);
+  const tipSay: Record<string, number> = { hepsi: (tipler || []).length };
+  for (const x of tipler || []) tipSay[x.urun_tipi] = (tipSay[x.urun_tipi] || 0) + 1;
 
   if (sp.tema) {
     const reklamlar = await temaReklamlari(ulke, sp.tema, tip);
@@ -81,12 +86,12 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
           <p>Almanya'da reklamı dönen POD temaları. Uzun süredir satan ama henüz kalabalık olmayan nişler önde.</p>
         </div>
         <div className="ulke" aria-label="Ürün tipi">
-          <a href={filtre(null)} className={tip ? '' : 'on'}>Hepsi</a>
-          {TIPLER.map(t => <a key={t} href={filtre(t)} className={tip === t ? 'on' : ''}>{t}</a>)}
+          <a href={filtre(null)} className={tip ? '' : 'on'}>Hepsi <b>{tipSay.hepsi}</b></a>
+          {TIPLER.map(t => <a key={t} href={filtre(t)} className={tip === t ? 'on' : ''}>{t} <b>{tipSay[t] || 0}</b></a>)}
         </div>
       </div>
       {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
-      <p className="sm mu" style={{ marginTop: -6 }}>{veri.toplam} aktif POD reklamı{veri.sonTarih ? `, son tarama ${tarih(veri.sonTarih)}` : ''}.</p>
+      <p className="sm mu" style={{ marginTop: -6 }}>{tip ? <b>Sadece {tip}: </b> : null}{veri.toplam} aktif POD reklamı{veri.sonTarih ? `, son tarama ${tarih(veri.sonTarih)}` : ''}.</p>
 
       <AbdTemalari />
       {!veri.firsatlar.length && <div className="pn">Henüz net bir niş yok. Birkaç günlük veri birikince en iyi 5 niş burada çıkar.</div>}
