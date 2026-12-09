@@ -44,25 +44,26 @@ async function aylikHarcama(): Promise<number> {
   return (data || []).reduce((s: number, r: any) => s + Number(r.maliyet_usd || 0), 0);
 }
 
-export async function analizBaslat(sorgu: string, ulke = 'DE'): Promise<{ ok: boolean; mesaj: string; id?: number }> {
+export async function analizBaslat(sorgu: string, ulke = 'DE', opt: { otomatik?: string; kelimeBasina?: number; maksKelime?: number } = {}): Promise<{ ok: boolean; mesaj: string; id?: number }> {
+  const kb = opt.kelimeBasina ?? KELIME_BASINA, mk = opt.maksKelime ?? MAKS_KELIME;
   sorgu = sorgu.trim().slice(0, 200);
   if (sorgu.length < 3) return { ok: false, mesaj: 'Ürünü birkaç kelimeyle yaz (örn. "boydan korumalı şemsiye").' };
   const t = process.env.APIFY_TOKEN;
   if (!t) return { ok: false, mesaj: 'APIFY_TOKEN eksik.' };
   const url = uygulamaUrl();
   if (!url) return { ok: false, mesaj: 'APP_URL ortam değişkeni eksik.' };
-  const tahmin = BUTCE.calistirmaUsd + MAKS_KELIME * KELIME_BASINA * BUTCE.reklamBasinaUsd;
+  const tahmin = BUTCE.calistirmaUsd + mk * kb * BUTCE.reklamBasinaUsd;
   const harcama = await aylikHarcama();
   if (harcama + tahmin > BUTCE.aylikLimitUsd) return { ok: false, mesaj: `Aylık bütçe doldu (${harcama.toFixed(2)} $ / ${BUTCE.aylikLimitUsd} $).` };
 
   // Türkçe ya da Almanca girilen ürünü Almanya'da reklamlarda geçen Almanca arama kelimelerine çevir
   let aramalar: string[] = [];
   try { aramalar = await aramaKelimeleriUret(sorgu); } catch { /* yapay zekâ yoksa sorguyu olduğu gibi kullan */ }
-  aramalar = [...new Set(aramalar.map(k => k.trim()).filter(Boolean))].slice(0, MAKS_KELIME);
+  aramalar = [...new Set(aramalar.map(k => k.trim()).filter(Boolean))].slice(0, mk);
   if (!aramalar.length) aramalar = [sorgu];
 
   const d = db();
-  const { data: tr, error } = await d.from('taramalar').insert({ ulke, durum: 'basladi', platform: 'analiz', ozet: { sorgu, kelimeler: aramalar } }).select('id').single();
+  const { data: tr, error } = await d.from('taramalar').insert({ ulke, durum: 'basladi', platform: 'analiz', ozet: { sorgu, kelimeler: aramalar, ...(opt.otomatik ? { otomatik: opt.otomatik } : {}) } }).select('id').single();
   if (error || !tr) return { ok: false, mesaj: `Kayıt açılamadı: ${error?.message}` };
   const webhook = `${url}/api/apify-webhook?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&tarama=${tr.id}&ulke=${ulke}&tur=analiz`;
   const webhooks = Buffer.from(JSON.stringify([{ eventTypes: ['ACTOR.RUN.SUCCEEDED', 'ACTOR.RUN.FAILED', 'ACTOR.RUN.TIMED_OUT', 'ACTOR.RUN.ABORTED'], requestUrl: webhook }])).toString('base64');
@@ -71,7 +72,7 @@ export async function analizBaslat(sorgu: string, ulke = 'DE'): Promise<{ ok: bo
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         searchQueries: aramalar, country: ulke, activeStatus: 'all', mediaType: 'all', adType: 'all',
-        searchType: 'keyword_unordered', sortBy: 'impressions', maxAds: KELIME_BASINA, includeAdDetails: true,
+        searchType: 'keyword_unordered', sortBy: 'impressions', maxAds: kb, includeAdDetails: true,
       }),
     });
     if (!r.ok) throw new Error(`Apify ${r.status}: ${(await r.text()).slice(0, 300)}`);
@@ -193,6 +194,11 @@ export async function analizIsle(taramaId: number, ulke: string, runId: string):
   const sonuc = analizHesapla(ham, ozet.kelimeler || [ozet.sorgu || ''], ulke, undefined, shop);
   const maliyet = bilgi.usd ?? BUTCE.calistirmaUsd + ham.length * BUTCE.reklamBasinaUsd;
   await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: maliyet, ozet: { ...ozet, sonuc } }).eq('id', taramaId);
+  // Otomatik ekleme kapısı: sadece "Yükselişte" ve "Tutuyor" ürünler mağazaya eklenir
+  if (ozet.otomatik) {
+    const m = await otomatikKapi(String(ozet.otomatik), sonuc, taramaId);
+    return `${ozet.sorgu}: ${KARAR[sonuc.karar][0]} – ${m}`;
+  }
   return `${ozet.sorgu}: ${KARAR[sonuc.karar][0]} (${sonuc.puan} puan, ${sonuc.reklamveren} satıcı)`;
 }
 
@@ -217,4 +223,29 @@ export async function analiziRadaraEkle(id: number): Promise<{ ok: boolean; mesa
   }, { onConflict: 'anahtar' });
   if (error) return { ok: false, mesaj: error.message };
   return { ok: true, anahtar, mesaj: 'Radar\'a eklendi.' };
+}
+
+// Otomatik eklemede reklam analizinden geçen ürünü mağazaya gönderir (günlük kota: OTOMATIK_EKLE_ADET)
+export const GECER_KARAR: AnalizSonuc['karar'][] = ['firsat', 'tutuyor'];
+async function otomatikKapi(anahtar: string, s: AnalizSonuc, taramaId: number): Promise<string> {
+  const d = db();
+  const gecti = GECER_KARAR.includes(s.karar);
+  const isaretle = (sonuc: string) => d.from('taramalar').select('ozet').eq('id', taramaId).single()
+    .then(({ data }: any) => d.from('taramalar').update({ ozet: { ...(data?.ozet || {}), otomatik_sonuc: sonuc } }).eq('id', taramaId));
+  if (!gecti) {
+    await isaretle('zayif');
+    await d.from('urunler').update({ son_islem: `⏭️ Otomatik ekleme atlandı: reklam analizi "${KARAR[s.karar][0]}" dedi.` }).eq('anahtar', anahtar);
+    return 'atlandı (zayıf sinyal)';
+  }
+  const bugun = new Date(); bugun.setUTCHours(0, 0, 0, 0);
+  const { data: bugunku } = await d.from('taramalar').select('ozet').eq('platform', 'analiz').gte('basladi', bugun.toISOString());
+  const eklenen = (bugunku || []).filter((x: any) => x.ozet?.otomatik_sonuc === 'eklendi').length;
+  const kota = Number(process.env.OTOMATIK_EKLE_ADET ?? 1);
+  if (eklenen >= kota) { await isaretle('kota'); return 'güçlü ama bugünkü kota dolu (yarın tekrar denenir)'; }
+  await isaretle('eklendi');
+  const { tedarikciAra } = await import('./tedarik');
+  await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: process.env.OTOMATIK_YAYINLA !== '0', son_islem: `✅ Reklam analizi: ${KARAR[s.karar][0]}. Tedarikçi aranıyor, ardından sayfa üretilip mağazaya eklenecek.` }).eq('anahtar', anahtar);
+  const r = await tedarikciAra(anahtar);
+  if (!r.ok) await d.from('urunler').update({ otomatik_ekle: false, son_islem: r.mesaj.slice(0, 300) }).eq('anahtar', anahtar);
+  return r.ok ? 'mağazaya ekleniyor' : r.mesaj;
 }

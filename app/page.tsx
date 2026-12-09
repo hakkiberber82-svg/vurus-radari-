@@ -104,8 +104,8 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
 
       <form action={otomatikSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
         <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=${asama}`} />
-        <span className="sm">🤖 <b>Otomatik ekleme açık:</b> her sabah en iyi yeni ürün Trendvo'ya kendiliğinden eklenir.</span>
-        <GonderButon className="ghost" bekleme="Başlatılıyor…|En iyi yeni ürün seçiliyor; sayfalar arka planda üretilecek.">Şimdi 1 ürün ekle</GonderButon>
+        <span className="sm">🤖 <b>Otomatik ekleme açık:</b> her sabah problem puanı yüksek 3 aday reklam analizinden geçer; sadece <b>Yükselişte</b> ya da <b>Tutuyor</b> çıkan 1 ürün Trendvo'ya eklenir. Zayıf sinyaller atlanır.</span>
+        <GonderButon className="ghost" bekleme="Başlatılıyor…|Adaylar reklam analizine gönderiliyor; güçlü çıkan ürün 5–10 dakikada mağazaya eklenir.">Şimdi 1 ürün ekle</GonderButon>
       </form>
       <form action={problemSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
         <input type="hidden" name="ulke" value={ulke} /><input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=problem`} />

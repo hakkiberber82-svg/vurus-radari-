@@ -2,7 +2,7 @@
 // Akış ürün başına: tedarikçi araması (Apify) → webhook → AI sayfa + görseller → Shopify (yayında).
 // Kapatmak için Vercel'de OTOMATIK_EKLE_ADET=0.
 import { db } from './db';
-import { tedarikciAra } from './tedarik';
+import { analizBaslat } from './analiz';
 import { aiEksik } from './ai';
 import { shopifyEksik } from './shopifyAdmin';
 import { problemAnalizi } from './problem';
@@ -20,7 +20,12 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
     d.from('ai_taslak').select('anahtar').not('shopify_id', 'is', null),
     d.from('taramalar').select('ozet').eq('platform', 'tedarik').gte('basladi', new Date(Date.now() - 30 * 86_400_000).toISOString()),
   ]);
-  const atla = new Set<string>([...(eklenen || []).map((x: any) => x.anahtar), ...(denenen || []).map((x: any) => x.ozet?.anahtar).filter(Boolean)]);
+  const { data: analizli } = await d.from('taramalar').select('ozet').eq('platform', 'analiz').gte('basladi', new Date(Date.now() - 30 * 86_400_000).toISOString());
+  const atla = new Set<string>([
+    ...(eklenen || []).map((x: any) => x.anahtar), ...(denenen || []).map((x: any) => x.ozet?.anahtar).filter(Boolean),
+    // son 30 günde otomatik analizde zayıf çıkan ya da analizi süren ürünler
+    ...(analizli || []).filter((x: any) => x.ozet?.otomatik && x.ozet?.otomatik_sonuc !== 'kota').map((x: any) => x.ozet.otomatik),
+  ]);
 
   // Önce analiz edilmemiş adayları puanlat (ucuz model), sonra problem çözenleri tercih et
   try { await problemAnalizi(ulke, 40); } catch { /* opsiyonel */ }
@@ -33,15 +38,17 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   const problemli = uygun.filter((u: any) => (u.problem_puan ?? -1) >= esik)
     .sort((a: any, b: any) => (b.puan + b.problem_puan) - (a.puan + a.problem_puan));
   // Problem analizi henüz yoksa (migration çalışmadıysa) eski davranış: sadece Radar puanı
-  const secilen = (problemli.length ? problemli : uygun.every((u: any) => u.problem_puan == null) ? uygun : []).slice(0, adet);
+  const secilen = (problemli.length ? problemli : uygun.every((u: any) => u.problem_puan == null) ? uygun : []).slice(0, adet * 3);
   if (!secilen.length) return `Otomatik ekleme: problem puanı ${esik}+ olan yeni ürün yok`;
 
+  // Her aday için hızlı reklam analizi (aktif + durmuş reklamlar). Sadece "Yükselişte/Tutuyor" çıkanlar eklenir;
+  // günde en fazla OTOMATIK_EKLE_ADET ürün (kota analiz sonucunda kontrol edilir).
   const sonuc: string[] = [];
   for (const u of secilen) {
-    await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: yayinla, son_islem: '⏳ Otomatik ekleme: tedarikçi aranıyor, ardından sayfa ve görseller üretilecek.' }).eq('anahtar', u.anahtar);
-    const r = await tedarikciAra(u.anahtar).catch((e: any) => ({ ok: false, mesaj: String(e?.message || e) }));
-    if (!r.ok) await d.from('urunler').update({ otomatik_ekle: false, son_islem: r.mesaj.slice(0, 300) }).eq('anahtar', u.anahtar);
-    sonuc.push(`${u.ad?.slice(0, 40)}: ${r.ok ? 'başladı' : r.mesaj}`);
+    await d.from('urunler').update({ son_islem: '🔎 Otomatik ekleme: reklam analizi yapılıyor (aktif + durmuş reklamlar). Güçlü çıkarsa mağazaya eklenecek.' }).eq('anahtar', u.anahtar);
+    const r = await analizBaslat(String(u.ad || u.anahtar), ulke, { otomatik: u.anahtar, kelimeBasina: 30, maksKelime: 2 }).catch((e: any) => ({ ok: false, mesaj: String(e?.message || e) }));
+    sonuc.push(`${String(u.ad || '').slice(0, 40)}: ${r.ok ? 'analiz başladı' : r.mesaj}`);
   }
-  return `Otomatik ekleme (${secilen.length}): ${sonuc.join(' · ')}`;
+  void yayinla;
+  return `Otomatik ekleme: ${secilen.length} aday analiz ediliyor, güçlü çıkan en fazla ${adet} ürün eklenecek. ${sonuc.join(' · ')}`;
 }

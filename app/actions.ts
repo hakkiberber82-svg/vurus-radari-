@@ -250,7 +250,7 @@ export async function otomatikSimdi(form: FormData) {
   const geri = String(form.get('geri') || '/');
   let m: string;
   try { const { otomatikEkle } = await import('@/lib/otomatik'); m = await otomatikEkle('DE'); } catch (e: any) { m = String(e?.message || e); }
-  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m + ' – ürün 3–5 dakikada Trendvo\'da yayında olur.')}`);
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m)}`);
 }
 
 // Rakip Shopify ürün linkinden doğrudan Trendvo'ya ekle (seçenekleri/varyantlarıyla)
