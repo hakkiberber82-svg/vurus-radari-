@@ -151,3 +151,23 @@ export async function cjLinktenTedarik(anahtar: string, url: string) {
     satis: null, puan: null, sira: 0, benzerlik: 1,
   };
 }
+
+// CJ ürün sayfası detayı (galeri, özellikler, açıklama) – sayfa üretimi için
+export async function cjDetay(link: string): Promise<{ gorseller: string[]; ozellikler: string; aciklama: string; kargo: string } | null> {
+  const pid = String(link).match(/-p-([\w-]{6,})\.html/i)?.[1];
+  if (!pid || !cjAktif()) return null;
+  const p = await cjGet('product/query', { pid });
+  if (!p) return null;
+  const ham = p.productImageSet ?? p.productImage ?? [];
+  let liste: string[] = [];
+  try { liste = Array.isArray(ham) ? ham : String(ham).trim().startsWith('[') ? JSON.parse(String(ham)) : String(ham).split(','); } catch { liste = String(ham).split(','); }
+  const gorseller = [...new Set(liste.map(x => String(x).trim().replace(/^"|"$/g, '')).filter(x => /^https?:/.test(x)))].slice(0, 8);
+  const ozellikler = [
+    p.materialNameEn && `Material: ${[].concat(p.materialNameEn).join(', ')}`,
+    p.packingNameEn && `Packing: ${[].concat(p.packingNameEn).join(', ')}`,
+    p.productWeight && `Weight: ${p.productWeight} g`,
+    p.variants?.length && `Variants: ${p.variants.slice(0, 12).map((v: any) => v.variantKey || v.variantNameEn).filter(Boolean).join(' | ')}`,
+  ].filter(Boolean).join('; ');
+  const aciklama = String(p.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 1500);
+  return { gorseller, ozellikler, aciklama, kargo: '' };
+}

@@ -21,6 +21,7 @@ const metin = (v: any): string => Array.isArray(v) ? v.map(x => typeof x === 'st
 
 export type Tedarik = { gorseller: string[]; ozellikler: string; aciklama: string; kargo: string };
 export async function tedarikDetayi(link: string): Promise<Tedarik | null> {
+  if (/cjdropshipping/i.test(link)) { const { cjDetay } = await import('./cj'); return cjDetay(link).catch(() => null); }
   const id = (link.match(/item\/(\d+)/) || [])[1];
   if (!id) return null;
   const [x] = await senkron('piotrv1001~aliexpress-product-details-scraper', { productIds: [id], shipTo: 'DE', currency: 'EUR', maxItems: 1, includeDescription: true }, 0.03);

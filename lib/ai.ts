@@ -252,7 +252,7 @@ async function openaiGorsel(yol: '/images/edits' | '/images/generations', kur: (
 }
 
 // Tedarikçi fotoğrafını referans alıp yeni ürün fotoğrafları üretir (rakibin fotoğrafı KULLANILMAZ).
-export async function urunGorselleriUret(referansUrl: string, sahneler: string[], klasor: string): Promise<string[]> {
+export async function urunGorselleriUret(referansUrl: string, sahneler: string[], klasor: string, urunTarifi?: string | null): Promise<string[]> {
   const ref = await fetch(referansUrl, { signal: AbortSignal.timeout(20_000) });
   if (!ref.ok) throw new Error('Tedarikçi fotoğrafı indirilemedi.');
   const bayt = new Uint8Array(await ref.arrayBuffer());
@@ -266,7 +266,7 @@ export async function urunGorselleriUret(referansUrl: string, sahneler: string[]
       const f = new FormData();
       f.append('model', model);
       f.append('image', new Blob([bayt as any], { type: tip }), tip.includes('png') ? 'ref.png' : tip.includes('webp') ? 'ref.webp' : 'ref.jpg');
-      f.append('prompt', `Professional e-commerce product photo of exactly the product shown in the reference image (same shape, color and details). Scene: ${sahne}. Photorealistic, soft natural light, high detail, no text, no logos, no watermarks, no people's faces.`);
+      f.append('prompt', `Professional e-commerce product photo of exactly the product shown in the reference image (same shape, color and details).${urunTarifi ? ` The product is: ${urunTarifi}. Keep every distinctive part of it clearly visible and do not simplify it into a more ordinary product.` : ''} Scene: ${sahne}. Photorealistic, soft natural light, high detail, no text, no logos, no watermarks, no people's faces.`);
       f.append('size', '1024x1024');
       if (!sade) f.append('quality', process.env.OPENAI_IMAGE_QUALITY || 'medium');
       return f;

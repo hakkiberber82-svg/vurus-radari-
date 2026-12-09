@@ -46,7 +46,9 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   // Fable başka bir tedarikçi seçtiyse fotoğrafları o tedarikçinin sayfasından al
   const secDet = sec >= 1 && ref.link && ref.link !== adaylar[0]?.link ? await tedarikDetayi(String(ref.link)).catch(() => null) : tdet;
   const tedarikFoto = sec !== 0 ? (secDet?.gorseller || []) : [];
-  const aiGorsel = await urunGorselleriUret(tedarikFoto[0] || ref.gorsel, tedarikFoto.length ? sahneler.slice(1, 3) : sahneler, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`);
+  // Ürünün ayırt edici özelliği görselde kaybolmasın (ör. şemsiyenin yere kadar inen şeffaf perdesi)
+  const tarif = [u.problem_analiz?.urun_adi_de, m.seo_baslik, u.problem ? `solves: ${u.problem}` : ''].filter(Boolean).join(' – ').slice(0, 300);
+  const aiGorsel = await urunGorselleriUret(tedarikFoto[0] || ref.gorsel, tedarikFoto.length ? sahneler.slice(1, 3) : sahneler, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`, tarif);
   const gorseller = tedarikFoto.length ? [tedarikFoto[0], ...aiGorsel, ...tedarikFoto.slice(1, 6)] : aiGorsel;
   m.aciklama_html = sayfaHtml(m, gorseller);
   const fiyat = Number(u.satis_fiyat) || (m.onerilen_fiyat ? dokuzDokuz(Number(m.onerilen_fiyat)) : 0) || (u.fiyat ? Number(u.fiyat) : 0) || (alis ? dokuzDokuz(alis * 3.5) : 0);
