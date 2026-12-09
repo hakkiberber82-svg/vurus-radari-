@@ -118,13 +118,13 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
       {asama === 'abd' && (
         <form action={abdSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=abd`} />
-          <span className="sm">🇺🇸→🇩🇪 <b>ABD → Almanya boşluğu:</b> her pazartesi ABD'de uzun süredir dönen ve çoğalan reklamlar bulunur, en güçlü 6 ürün Almanya'da reklam analizinden geçer. <b>🟢 Boşluk</b> = ABD'de tutuyor, Almanya'da satan yok.</span>
+          <span className="sm">🇺🇸→🇩🇪 <b>ABD → Almanya boşluğu:</b> her pazartesi ve perşembe ABD'de uzun süredir dönen ve çoğalan reklamlar bulunur, en güçlü 6 ürün Almanya'da reklam analizinden geçer. <b>🟢 Boşluk</b> = ABD'de tutuyor, Almanya'da satan yok. Otomatik ekleme önce bu listeden (🟡 Erken, sonra 🟢 Boşluk) seçer.</span>
           <GonderButon className="ghost" bekleme="Başlatılıyor…|ABD reklamları taranıyor; adaylar 10–20 dakikada Almanya analizine girer.">Şimdi ABD tara</GonderButon>
         </form>
       )}
       <form action={otomatikSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
         <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=${asama}`} />
-        <span className="sm">🤖 <b>Otomatik ekleme açık:</b> her sabah problem puanı yüksek 3 aday reklam analizinden geçer; sadece <b>Yükselişte</b> ya da <b>Tutuyor</b> çıkan 1 ürün Trendvo'ya eklenir. Zayıf sinyaller atlanır.</span>
+        <span className="sm">🤖 <b>Otomatik ekleme açık:</b> her sabah 1 ürün eklenir. Önce <b>🇺🇸 ABD'de tutan, Almanya'da doymamış</b> ürünler seçilir; yoksa Almanya radarından reklam analizinde <b>Yükselişte/Tutuyor</b> çıkan ürün. Doymuş ve zayıf sinyaller atlanır.</span>
         <GonderButon className="ghost" bekleme="Başlatılıyor…|Adaylar reklam analizine gönderiliyor; güçlü çıkan ürün 5–10 dakikada mağazaya eklenir.">Şimdi 1 ürün ekle</GonderButon>
       </form>
       <form action={problemSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>

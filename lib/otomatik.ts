@@ -29,6 +29,29 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
 
   // Önce analiz edilmemiş adayları puanlat (ucuz model), sonra problem çözenleri tercih et
   try { await problemAnalizi(ulke, 40); } catch { /* opsiyonel */ }
+  const esikAbd = Number(process.env.PROBLEM_ESIK ?? 60);
+  // 1. öncelik: ABD'de tutan, Almanya'da pazarı doymamış ürünler (Almanya analizi zaten yapıldı: 🟡 Erken / 🟢 Boşluk)
+  const { data: abdUrunler } = await d.from('urunler').select('anahtar,ad,puan,gorsel_url,problem_puan,puan_detay')
+    .eq('ulke', ulke).eq('asama', 'abd').is('kural_disi', null).not('gorsel_url', 'is', null).order('puan', { ascending: false }).limit(60);
+  const SIRA: Record<string, number> = { erken: 0, bosluk: 1 };
+  const abdAday = (abdUrunler || []).filter((u: any) => !atla.has(u.anahtar) && SIRA[u.puan_detay?.abd?.de?.sonuc] != null && (u.problem_puan == null || u.problem_puan >= esikAbd - 10))
+    .sort((a: any, b: any) => SIRA[a.puan_detay.abd.de.sonuc] - SIRA[b.puan_detay.abd.de.sonuc] || (b.puan + (b.problem_puan ?? 50)) - (a.puan + (a.problem_puan ?? 50)))
+    .slice(0, adet);
+  if (abdAday.length) {
+    const { tedarikciAra } = await import('./tedarik');
+    const { ABD_SONUC } = await import('./abd');
+    const msj: string[] = [];
+    for (const u of abdAday) {
+      const etiket = ABD_SONUC[u.puan_detay.abd.de.sonuc as 'erken'][0];
+      await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: yayinla, son_islem: `✅ ABD'de tutuyor, Almanya: ${etiket}. Tedarikçi aranıyor, ardından sayfa üretilip mağazaya eklenecek.` }).eq('anahtar', u.anahtar);
+      const r = await tedarikciAra(u.anahtar);
+      if (!r.ok) await d.from('urunler').update({ otomatik_ekle: false, son_islem: r.mesaj.slice(0, 300) }).eq('anahtar', u.anahtar);
+      msj.push(`${String(u.ad).slice(0, 40)} (${etiket}): ${r.ok ? 'mağazaya ekleniyor' : r.mesaj}`);
+    }
+    return `Otomatik ekleme (🇺🇸→🇩🇪): ${msj.join(' · ')}`;
+  }
+
+  // 2. öncelik: Almanya radarında yükselen ürünler (reklam analizinden geçmesi şart)
   const { data: adaylar } = await d.from('urunler')
     .select('anahtar,ad,puan,asama,gorsel_url,problem_puan')
     .eq('ulke', ulke).in('asama', ['peron', 'isiniyor']).is('kural_disi', null).not('gorsel_url', 'is', null)

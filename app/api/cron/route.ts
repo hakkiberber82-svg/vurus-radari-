@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   else for (const u of aktifUlkeler()) sonuc.push({ ulke: u.kod, ...(tur === 'tiktok' ? await tiktokBaslat(u.kod) : await taramayiBaslat(u.kod)) });
   // POD taraması TikTok sabah işiyle birlikte başlar (Vercel ücretsiz planında cron sayısı sınırlı)
   if (tur === 'tiktok') sonuc.push({ ulke: 'DE', pod: await podBaslat('DE'), top: await topBaslat('DE') });
-  // ABD → Almanya boşluğu: haftada bir, pazartesi sabahki Meta taramasıyla birlikte
-  if (!tur && new Date().getUTCDay() === 1) { try { sonuc.push({ ulke: 'US', ...(await abdBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US', ok: false, mesaj: String(e?.message || e) }); } }
+  // ABD → Almanya boşluğu: haftada iki kez, pazartesi ve perşembe sabahki Meta taramasıyla birlikte
+  if (!tur && [1, 4].includes(new Date().getUTCDay())) { try { sonuc.push({ ulke: 'US', ...(await abdBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US', ok: false, mesaj: String(e?.message || e) }); } }
   return NextResponse.json({ sonuc });
 }
