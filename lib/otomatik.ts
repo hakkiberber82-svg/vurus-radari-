@@ -82,7 +82,7 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   const uygun = (adaylar || []).filter((u: any) => !atla.has(u.anahtar) && !String(u.anahtar).startsWith('analiz:') && !ELE.test(String(u.ad || '')) && !ELEKTRIK.test(String(u.ad || '')));
   // Önce kanıtlı kazananlar (para kazandığı belli olan), sprey reklamlı test ürünleri hiç alınmaz
   const { kanitAnaliz } = await import('./kanit');
-  const problemli = uygun.filter((u: any) => (u.problem_puan ?? -1) >= esik && !kanitAnaliz(u).sprey && (u.asama !== 'kalkti' || kanitAnaliz(u).kanitli))
+  const problemli = uygun.filter((u: any) => (u.problem_puan ?? -1) >= esik && !kanitAnaliz(u).sprey && !kanitAnaliz(u).testMagaza && (u.asama !== 'kalkti' || kanitAnaliz(u).kanitli))
     .sort((a: any, b: any) => (Number(kanitAnaliz(b).kanitli) - Number(kanitAnaliz(a).kanitli)) || kanitAnaliz(b).skor - kanitAnaliz(a).skor || (b.puan + b.problem_puan) - (a.puan + a.problem_puan));
   // Problem analizi henüz yoksa (migration çalışmadıysa) eski davranış: sadece Radar puanı
   const secilen = (problemli.length ? problemli : uygun.every((u: any) => u.problem_puan == null) ? uygun : []).slice(0, adet * 3);

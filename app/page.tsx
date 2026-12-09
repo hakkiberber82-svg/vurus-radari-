@@ -193,6 +193,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                 {u.kural_disi && <span className="tag t-bad" style={{ alignSelf: 'flex-start' }}>Kural dışı: {u.kural_disi}</span>}
                 {(() => {
                   const k = kanitAnaliz(u);
+                  if (k.testMagaza) return <div className="dert" title="Başlıkta indirim/aciliyet tuzağı var (ör. '47 % RABATT', 'LAST DAY 60% OFF'). Bu tip mağazalar her kategoriden ürünü aynı anda test eder; reklamın uzun süre açık olması satış kanıtı değildir."><b>🎰</b> Test mağazası (tıklama tuzağı başlık): kanıt sayılmaz</div>;
                   if (k.sprey) return <div className="dert" title="Çok reklam ama reklam başına erişim düşük ya da reklamlar çok yeni: genelde Çinli/test mağazalarının deneme reklamları. Satış kanıtı değil."><b>🎯</b> Sprey reklam: çok reklam, az erişim (test makinesi, kanıt değil)</div>;
                   if (!k.sinyaller.length) return null;
                   return <div className={`dert ${k.kanitli ? 'iyi' : ''}`}><b>{k.kanitli ? '💰 Kanıtlı' : '💰'}</b> {k.sinyaller.join(' · ')}</div>;
