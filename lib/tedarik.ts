@@ -1,7 +1,6 @@
 // Tedarikçi bulma (ürün fotoğrafıyla AliExpress görsel araması) ve kâr hesabı.
 import { db } from './db';
 import { calistirmaBilgisi, veriCek } from './apify';
-import { magazayaEkle, taslakUret } from './magazaya';
 
 const AKTOR = 'devcake~scraper-by-image';
 const API = 'https://api.apify.com/v2';
@@ -111,7 +110,7 @@ export async function tedarikIsle(taramaId: number, anahtar: string, runId: stri
     const { data: rk } = await d.from('reklamlar').select('metin,baslik').eq('urun_anahtari', anahtar).not('metin', 'is', null).limit(3);
     const kw = (await urunAramaKelimeleri({ ad: urunAdi, problem: uad?.problem, metinler: (rk || []).map((x: any) => `${x.baslik || ''} ${x.metin || ''}`) })).en;
     if (kw && process.env.APIFY_TOKEN) {
-      const r = await fetch(`${API}/acts/thirdwatch~aliexpress-product-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(process.env.APIFY_TOKEN)}&timeout=150&maxTotalChargeUsd=0.06`, {
+      const r = await fetch(`${API}/acts/thirdwatch~aliexpress-product-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(process.env.APIFY_TOKEN)}&timeout=70&maxTotalChargeUsd=0.06`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ queries: [kw], maxResults: 12, sortBy: 'orders', country: 'DE' }),
       });
@@ -168,14 +167,18 @@ export async function tedarikIsle(taramaId: number, anahtar: string, runId: stri
   const { data: oto } = await d.from('urunler').select('otomatik_ekle,otomatik_yayinla').eq('anahtar', anahtar).maybeSingle();
   if (oto?.otomatik_ekle) {
     await d.from('urunler').update({ otomatik_ekle: false }).eq('anahtar', anahtar);
-    let m: string;
+    if (!satirlar.some(s => s.gorsel)) {
+      const m = 'AliExpress\'te eşleşen tedarikçi bulunamadı. Tedarikçiyi elle bulup alış fiyatını kâr kutusuna girebilirsin.';
+      await d.from('urunler').update({ son_islem: m }).eq('anahtar', anahtar);
+      return `Tedarik: ${satirlar.length} sonuç; ${m}`;
+    }
+    // Araştırma + AI sayfa + görseller + Shopify ayrı çağrıda (kendi 300 sn süresiyle) çalışır
+    const mod = oto.otomatik_yayinla == null ? 'onizleme' : oto.otomatik_yayinla !== false ? 'yayinla' : 'taslak';
+    await d.from('urunler').update({ son_islem: '🧪 Tedarikçi bulundu. Araştırma (AliExpress sayfası + Amazon.com), Almanca sayfa ve görseller hazırlanıyor (2–4 dk)…' }).eq('anahtar', anahtar);
     try {
-      if (!satirlar.some(s => s.gorsel)) m = 'AliExpress\'te eşleşen tedarikçi bulunamadı. Tedarikçiyi elle bulup alış fiyatını kâr kutusuna girebilirsin.';
-      else if (oto.otomatik_yayinla == null) m = (await taslakUret(anahtar)).mesaj; // sadece sayfa önizlemesi
-      else m = (await magazayaEkle(anahtar, oto.otomatik_yayinla !== false)).mesaj;
-    } catch (e: any) { m = 'Otomatik ekleme hatası: ' + String(e?.message || e).slice(0, 300); }
-    await d.from('urunler').update({ son_islem: m.slice(0, 500) }).eq('anahtar', anahtar);
-    return `Tedarik: ${satirlar.length} sonuç; ${m}`;
+      await fetch(`${uygulamaUrl()}/api/ekle?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&anahtar=${encodeURIComponent(anahtar)}&mod=${mod}`, { method: 'POST', signal: AbortSignal.timeout(4000) });
+    } catch { /* yanıtı beklemiyoruz; işlem kendi çağrısında sürer */ }
+    return `Tedarik: ${satirlar.length} sonuç; sayfa üretimi başladı`;
   }
   return `Tedarik: ${satirlar.length} sonuç`;
 }

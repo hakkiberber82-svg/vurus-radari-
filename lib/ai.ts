@@ -137,7 +137,7 @@ export function sayfaHtml(m: UrunMetni, gorseller: string[]): string {
   ].filter(Boolean).join('\n');
 }
 
-export async function urunMetniUret(o: { ad: string; rakipBaslik?: string | null; tedarikBaslik?: string | null; tedarikler?: string[]; fiyat?: number | null; alis?: number | null; notlar?: string | null; reklamMetinleri?: string[] }): Promise<UrunMetni> {
+export async function urunMetniUret(o: { ad: string; rakipBaslik?: string | null; tedarikBaslik?: string | null; tedarikler?: string[]; fiyat?: number | null; alis?: number | null; notlar?: string | null; reklamMetinleri?: string[]; tedarikDetay?: string | null; amazon?: string | null }): Promise<UrunMetni> {
   const sistem = `Sen Almanya'da dönüşüm oranı yüksek Shopify ürün sayfaları yazan uzman bir e-ticaret metin yazarısın (CRO uzmanı).
 Hedef: ziyaretçiyi 5 saniyede ikna eden, net, güven veren, mobilde kolay okunan bir sayfa.
 Kurallar:
@@ -148,6 +148,7 @@ Kurallar:
 - Ana işlev sağlıkla/sakinleşmeyle ilgiliyse tıbbi vaat verme ama işlevi anlat: "mit entspannendem Duft", "kann zu mehr Ruhe beitragen" gibi yumuşak, dürüst ifadeler kullan; "heilt", "garantiert", "gegen Angststörung" yok.
 - Tedarikçi listesinden "Ürün"ü EN İYİ anlatan adayı seç (tedarikci_sec = sıra numarası). Hiçbiri aynı ürün değilse 0 yaz ve tedarik_notu alanında Türkçe kısaca nedenini söyle.
 - Karşılaştırma tablosu başka bir markayı değil "herkömmliche Lösungen" genel alternatifini karşılaştırır ve dürüst olur.
+- "Tedarikçi ürün sayfası" ve "Amazon.com araştırması" verilirse: ölçü, malzeme, kapasite, kutu içeriği gibi GERÇEK bilgileri buradan al (uydurma). Amazon metnini ve cümlelerini KOPYALAMA; müşteri yorumlarındaki övgüleri fayda maddelerine, şikâyetleri SSS'e (dürüst cevapla) çevir.
 - Sadece istenen JSON'u döndür.`;
   const istek = `Ürün: ${o.ad}
 Rakip sayfa başlığı (anlamak için): ${o.rakipBaslik || '-'}
@@ -157,7 +158,13 @@ Alış fiyatı: ${o.alis ? o.alis.toFixed(2) + ' €' : '-'}  Planlanan satış 
 Rakip reklamlardan örnekler (kopyalama, sadece müşterinin derdini anla):
 ${(o.reklamMetinleri || []).slice(0, 5).map((x, i) => `${i + 1}. ${x.slice(0, 220)}`).join('\n') || '-'}
 Notlar: ${o.notlar || '-'}
-
+${o.tedarikDetay ? `
+Tedarikçi ürün sayfası (gerçek ürün bilgisi):
+${o.tedarikDetay}
+` : ''}${o.amazon ? `
+Amazon.com araştırması (aynı tür ürünler; kopyalama, bilgi ve müşteri dili için):
+${o.amazon}
+` : ''}
 JSON:
 {"baslik":"Almanca ürün adı, en fazla 60 karakter, marka yok, ana fayda içersin",
  "alt_baslik":"tek cümlelik güçlü fayda vaadi",

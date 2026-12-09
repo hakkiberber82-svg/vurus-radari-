@@ -1,0 +1,47 @@
+// Sayfa üretmeden önce araştırma: (1) seçilen AliExpress tedarikçisinin ürün sayfası (tüm fotoğraflar, özellikler,
+// Almanya'ya kargo) ve (2) Amazon.com'daki aynı ürünler (özellik maddeleri, teknik tablo, müşteri yorumları).
+// Amazon metni ve fotoğrafı KULLANILMAZ; sadece gerçek bilgi ve müşterinin dili için okunur.
+const API = 'https://api.apify.com/v2';
+
+async function senkron(aktor: string, girdi: object, maksUsd: number, sureSn = 80): Promise<any[]> {
+  const t = process.env.APIFY_TOKEN;
+  if (!t) return [];
+  try {
+    const r = await fetch(`${API}/acts/${aktor}/run-sync-get-dataset-items?token=${encodeURIComponent(t)}&timeout=${sureSn}&maxTotalChargeUsd=${maksUsd}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(girdi), signal: AbortSignal.timeout((sureSn + 10) * 1000),
+    });
+    if (!r.ok) return [];
+    const j = await r.json();
+    return Array.isArray(j) ? j : [];
+  } catch { return []; }
+}
+
+const ilk = (o: any, ks: string[]): any => { for (const k of ks) { const v = k.split('.').reduce((a: any, p) => (a == null ? a : a[p]), o); if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) return v; } return null; };
+const metin = (v: any): string => Array.isArray(v) ? v.map(x => typeof x === 'string' ? x : x?.name && x?.value ? `${x.name}: ${x.value}` : x?.key && x?.value ? `${x.key}: ${x.value}` : x?.attrName ? `${x.attrName}: ${x.attrValue}` : '').filter(Boolean).join('; ') : typeof v === 'object' && v ? Object.entries(v).map(([k, x]) => `${k}: ${x}`).join('; ') : String(v || '');
+
+export type Tedarik = { gorseller: string[]; ozellikler: string; aciklama: string; kargo: string };
+export async function tedarikDetayi(link: string): Promise<Tedarik | null> {
+  const id = (link.match(/item\/(\d+)/) || [])[1];
+  if (!id) return null;
+  const [x] = await senkron('piotrv1001~aliexpress-product-details-scraper', { productIds: [id], shipTo: 'DE', currency: 'EUR', maxItems: 1, includeDescription: true }, 0.03);
+  if (!x) return null;
+  const gorsellerHam = ilk(x, ['images', 'imageUrls', 'image_urls', 'gallery', 'productImages', 'imagePathList', 'media.images']) || [];
+  const gorseller = (Array.isArray(gorsellerHam) ? gorsellerHam : []).map((g: any) => typeof g === 'string' ? g : g?.url || g?.src || '').filter(Boolean)
+    .map((g: string) => g.startsWith('//') ? `https:${g}` : g).slice(0, 8);
+  const kargo = metin(ilk(x, ['shipping', 'shippingOptions', 'logistics', 'deliveryOptions'])).slice(0, 400);
+  return { gorseller, ozellikler: metin(ilk(x, ['specifications', 'specs', 'properties', 'attributes'])).slice(0, 1500), aciklama: String(ilk(x, ['descriptionText', 'description']) || '').replace(/\s+/g, ' ').slice(0, 1500), kargo };
+}
+
+export async function amazonArastirma(kelime: string): Promise<string> {
+  if (!kelime) return '';
+  const rows = await senkron('alfalfa~amazon-product-scraper', { keywords: [kelime], domain: 'amazon.com', maxItems: 3, scrapeDetails: true, includeSponsored: false }, 0.03);
+  return rows.slice(0, 3).map((r, i) => {
+    const yorumlar = (r.productPageReviews || []).slice(0, 4).map((y: any) => `(${y.ratingScore}★) ${String(y.reviewTitle || '')}: ${String(y.reviewDescription || '').replace(/\s+/g, ' ').slice(0, 220)}`).join(' | ');
+    const ozet = r.aiReviewsSummary?.text ? String(r.aiReviewsSummary.text).slice(0, 400) : '';
+    return `${i + 1}. ${String(r.title || '').slice(0, 120)} (${r.stars ?? '?'}★, ${r.reviewsCount ?? '?'} yorum, ${r.price?.value ?? '?'} $)
+   Özellikler: ${(r.features || []).slice(0, 6).join(' / ').slice(0, 900)}
+   Teknik: ${metin(r.attributes || r.productOverview).slice(0, 400)}
+   Müşteriler ne diyor: ${ozet}
+   Yorumlar: ${yorumlar}`;
+  }).join('\n');
+}

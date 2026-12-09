@@ -19,7 +19,16 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   if (!ref) return { ok: false, mesaj: 'Tedarikçi fotoğrafı yok. Önce tedarikçi bulunmalı (görseller rakibin değil, tedarikçinin fotoğrafından üretilir).' };
   const { data: rk } = await d.from('reklamlar').select('metin').eq('urun_anahtari', anahtar).not('metin', 'is', null).limit(6);
   const alis = u.alis != null ? Number(u.alis) : ref.fiyat_eur != null ? Number(ref.fiyat_eur) : null;
+  // Araştırma (paralel, ~1 dk): tedarikçinin gerçek ürün sayfası + Amazon.com'daki aynı ürünler
+  const { tedarikDetayi, amazonArastirma } = await import('./arastirma');
+  const { aramaKelimeleri } = await import('./aramaKelime');
+  const [tdet, amz] = await Promise.all([
+    tedarikDetayi(String(ref.link || '')).catch(() => null),
+    aramaKelimeleri(anahtar).then(k => amazonArastirma(k.en)).catch(() => ''),
+  ]);
+  const tedarikDetay = tdet ? [`Özellikler: ${tdet.ozellikler}`, `Açıklama: ${tdet.aciklama}`, tdet.kargo ? `Almanya'ya kargo: ${tdet.kargo}` : ''].filter(Boolean).join('\n') : null;
   const m = await urunMetniUret({
+    tedarikDetay, amazon: amz || null,
     ad: u.ad, rakipBaslik: u.ad, tedarikBaslik: ref.baslik, tedarikler: adaylar.map((t: any) => `${t.baslik} (${t.fiyat_eur ?? '?'} €)`), fiyat: u.satis_fiyat ? Number(u.satis_fiyat) : u.fiyat ? Number(u.fiyat) : null,
     alis, notlar: [u.problem ? `Çözdüğü dert (müşteri ağzından): ${u.problem}` : '', u.hedef_kitle ? `Hedef kitle: ${u.hedef_kitle}` : '', u.not_metni || ''].filter(Boolean).join(' | ') || null, reklamMetinleri: (rk || []).map((x: any) => String(x.metin)),
   });
@@ -29,7 +38,13 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   if (sec >= 1 && !u.alis_elle && ref.fiyat_eur != null) await d.from('urunler').update({ alis: Number(ref.fiyat_eur) }).eq('anahtar', anahtar);
   const uyariTedarik = sec === 0 ? `⚠️ Tedarikçi bu ürünle tam eşleşmiyor olabilir: ${m.tedarik_notu || ''} Siparişten önce AliExpress'te doğru ürünü kontrol et.` : null;
   const sahneler = m.gorsel_sahneleri?.length ? m.gorsel_sahneleri : ['clean white studio packshot with soft shadow', 'lifestyle in a modern German home', 'close-up detail of the main benefit'];
-  const gorseller = await urunGorselleriUret(ref.gorsel, sahneler, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`);
+  // Tedarikçinin kendi fotoğrafları gerçek ürünü birebir gösterir (seçilen tedarikçi ise sadece onunkiler).
+  // Sıra: [tedarikçi ana foto, AI yaşam sahnesi, AI detay, tedarikçi galerisi...]; şablon g[1]=yaşam, g[2]=detay kullanır.
+  // Fable başka bir tedarikçi seçtiyse fotoğrafları o tedarikçinin sayfasından al
+  const secDet = sec >= 1 && ref.link && ref.link !== adaylar[0]?.link ? await tedarikDetayi(String(ref.link)).catch(() => null) : tdet;
+  const tedarikFoto = sec !== 0 ? (secDet?.gorseller || []) : [];
+  const aiGorsel = await urunGorselleriUret(tedarikFoto[0] || ref.gorsel, tedarikFoto.length ? sahneler.slice(1, 3) : sahneler, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`);
+  const gorseller = tedarikFoto.length ? [tedarikFoto[0], ...aiGorsel, ...tedarikFoto.slice(1, 6)] : aiGorsel;
   m.aciklama_html = sayfaHtml(m, gorseller);
   const fiyat = Number(u.satis_fiyat) || (m.onerilen_fiyat ? dokuzDokuz(Number(m.onerilen_fiyat)) : 0) || (u.fiyat ? Number(u.fiyat) : 0) || (alis ? dokuzDokuz(alis * 3.5) : 0);
   await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });
