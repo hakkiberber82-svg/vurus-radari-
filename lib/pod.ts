@@ -156,22 +156,31 @@ export async function podIsle(taramaId: number, ulke: string, runId: string): Pr
       link_url: r.linkUrl || null, baslik: r.baslik, metin: r.metin.slice(0, 1000), gorsel_url: r.gorsel,
       start_date: r.startDate, aktif: r.aktif, urun_tipi: tip,
       temalar: podTemalari(metin).map(t => `${t.kat}:${t.ad}`), son_goruldu: bugun,
+      eu_erisim: r.euErisim ?? null, kopya: r.kopya || 1,
     });
   }
   // ilk_goruldu sadece yeni reklamlarda yazılır
   const idler = satirlar.map(s => s.ad_archive_id);
   const eski = new Set<string>();
+  const eskiErisim = new Map<string, number | null>();
   for (let i = 0; i < idler.length; i += 200) {
-    const { data } = await d.from('pod_reklamlar').select('ad_archive_id').in('ad_archive_id', idler.slice(i, i + 200));
-    for (const x of data || []) eski.add(x.ad_archive_id);
+    const { data, error } = await d.from('pod_reklamlar').select('ad_archive_id,eu_erisim').in('ad_archive_id', idler.slice(i, i + 200));
+    const veri = error ? (await d.from('pod_reklamlar').select('ad_archive_id').in('ad_archive_id', idler.slice(i, i + 200))).data : data;
+    for (const x of (veri || []) as any[]) { eski.add(x.ad_archive_id); eskiErisim.set(x.ad_archive_id, x.eu_erisim ?? null); }
   }
+  // Ölçeklenme: bir önceki taramadaki erişim saklanır (erişim artışı = reklama para basılıyor)
+  for (const x of satirlar) if (eskiErisim.get(x.ad_archive_id) != null && eskiErisim.get(x.ad_archive_id) !== x.eu_erisim) x.onceki_erisim = eskiErisim.get(x.ad_archive_id);
   for (const s of satirlar) if (!eski.has(s.ad_archive_id)) s.ilk_goruldu = bugun;
   // Toplu upsert'te satırların sütunları aynı olmalı: yeni (ilk_goruldu var) ve eski reklamlar ayrı yazılır,
   // yoksa eski satırların ilk_goruldu alanı null gönderilir ve not-null kuralı patlar.
   const yeniler = satirlar.filter(x => !eski.has(x.ad_archive_id));
   const eskiler = satirlar.filter(x => eski.has(x.ad_archive_id)).map(({ ilk_goruldu, ...x }: any) => x);
-  for (const grup of [yeniler, eskiler]) for (let i = 0; i < grup.length; i += 200) {
-    const { error } = await d.from('pod_reklamlar').upsert(grup.slice(i, i + 200), { onConflict: 'ad_archive_id' });
+  // Sütun takımları aynı olsun: onceki_erisim sadece bazı satırlarda var → ayrı gruplara böl
+  const ayir = (g: any[]) => [g.filter(x => 'onceki_erisim' in x), g.filter(x => !('onceki_erisim' in x))];
+  for (const grup of [...ayir(yeniler), ...ayir(eskiler)]) for (let i = 0; i < grup.length; i += 200) {
+    let { error } = await d.from('pod_reklamlar').upsert(grup.slice(i, i + 200), { onConflict: 'ad_archive_id' });
+    // migration_pod_erisim.sql henüz çalışmadıysa erişim alanları olmadan yaz
+    if (error && /eu_erisim|onceki_erisim|kopya/.test(error.message)) ({ error } = await d.from('pod_reklamlar').upsert(grup.slice(i, i + 200).map(({ eu_erisim, onceki_erisim, kopya, ...x }: any) => x), { onConflict: 'ad_archive_id' }));
     if (error) throw new Error('pod_reklamlar: ' + error.message);
   }
   // 4 gündür görülmeyenler kapandı say

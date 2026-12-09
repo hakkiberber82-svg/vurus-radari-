@@ -40,12 +40,27 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
   const filtre = (t: string | null) => `/pod${t ? `?tip=${t}` : ''}`;
   // Sekme sayıları: her ürün tipinde kaç aktif POD reklamı var
   const { db } = await import('@/lib/db');
-  const { data: tumHam } = await db().from('pod_reklamlar').select('ad_archive_id,urun_tipi,baslik,metin,link_url,gorsel_url,start_date,page_name,alan_adi').eq('ulke', ulke).eq('aktif', true).limit(5000);
+  const { data: tumHam } = await db().from('pod_reklamlar').select('*').eq('ulke', ulke).eq('aktif', true).limit(5000);
   // Sayılar ve galeri, temalarla aynı POD filtresinden geçer (sekme sayısı ile liste tutarlı olsun)
   const tum = (tumHam || []).filter((r: any) => podMu(`${r.baslik || ''} ${r.metin || ''}`, r.link_url));
   const tipSay: Record<string, number> = { hepsi: tum.length };
   for (const x of tum) tipSay[x.urun_tipi] = (tipSay[x.urun_tipi] || 0) + 1;
   const gunOnce = (d?: string | null) => (d ? Math.floor((Date.now() - Date.parse(d)) / 86_400_000) : 0);
+  // 🚀 Ölçeklenen tasarımlar: aynı ürün sayfasına (aynı tasarım) giden reklamlar gruplanır.
+  // Sinyal: satıcı aynı tasarıma çok reklam varyantı açıyor + erişim büyüyor + uzun süredir yayında.
+  const tasarimAnahtari = (r: any) => { try { const u = new URL(r.link_url); const y = u.pathname.replace(/\/$/, ''); return /\/products\//.test(y) ? `${u.hostname}${y}` : null; } catch { return null; } };
+  const gruplar = new Map<string, any[]>();
+  for (const r of tum.filter((r: any) => !tip || r.urun_tipi === tip)) { const k = tasarimAnahtari(r); if (k) gruplar.set(k, [...(gruplar.get(k) || []), r]); }
+  const olcek = [...gruplar].map(([k, rs]) => {
+    const erisim = rs.reduce((t, r) => t + (Number(r.eu_erisim) || 0), 0);
+    const onceki = rs.reduce((t, r) => t + (Number(r.onceki_erisim ?? r.eu_erisim) || 0), 0);
+    const varyant = rs.reduce((t, r) => t + (Number(r.kopya) || 1), 0);
+    const enEski = Math.max(...rs.map((r: any) => gunOnce(r.start_date)));
+    const yeni7 = rs.filter((r: any) => gunOnce(r.start_date) <= 7).length;
+    const artis = onceki ? Math.round((erisim - onceki) / onceki * 100) : null;
+    const puan = varyant * 10 + yeni7 * 8 + Math.min(40, enEski) + (artis && artis > 0 ? Math.min(40, artis) : 0) + Math.min(30, Math.log10(Math.max(1, erisim)) * 5);
+    return { k, rs, erisim, varyant, enEski, yeni7, artis, puan, gorsel: rs.find((r: any) => r.gorsel_url)?.gorsel_url, magaza: rs[0].alan_adi || rs[0].page_name, link: rs[0].link_url };
+  }).filter(g => g.varyant >= 2).sort((a, b) => b.puan - a.puan).slice(0, 8);
   const galeri = tum.filter((r: any) => !tip || r.urun_tipi === tip).filter((r: any) => r.gorsel_url)
     .sort((a: any, b: any) => String(a.start_date || '9').localeCompare(String(b.start_date || '9'))).slice(0, 24);
 
@@ -102,6 +117,21 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
       {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
       <p className="sm mu" style={{ marginTop: -6 }}>{tip ? <b>Sadece {tip}: </b> : null}{veri.toplam} aktif POD reklamı{veri.sonTarih ? `, son tarama ${tarih(veri.sonTarih)}` : ''}.</p>
 
+      <div className="pn">
+        <h2 style={{ marginTop: 0 }}>🚀 Ölçeklenen tasarımlar <span className="mu sm">· satıcı aynı tasarıma para basıyor</span></h2>
+        {!olcek.length ? <p className="sm mu">Henüz aynı tasarıma birden çok reklam açan satıcı yok.</p> : (
+          <div className="pod-galeri">
+            {olcek.map(g => (
+              <a key={g.k} href={String(g.link || '').split('?')[0]} target="_blank" rel="noopener noreferrer" className="pod-k">
+                <span className="pod-g" style={g.gorsel ? { backgroundImage: `url("${String(g.gorsel).replace(/"/g, '%22')}")` } : undefined} />
+                <b>{g.varyant} reklam{g.yeni7 ? ` · +${g.yeni7} yeni` : ''}</b>
+                <small>{g.enEski} gün{g.erisim ? ` · ${(g.erisim / 1000).toFixed(g.erisim >= 10000 ? 0 : 1)}B erişim` : ''}{g.artis ? ` · ${g.artis > 0 ? '+' : ''}${g.artis}%` : ''}</small>
+                <small>{g.magaza}</small>
+              </a>))}
+          </div>
+        )}
+        <p className="sm mu">Bir satıcı aynı tasarım için çok sayıda reklam varyantı açıyor, yenilerini ekliyor ve erişim büyüyorsa o tasarım satıyor demektir; kaybedene kimse para basmaz. Erişim artışı her sabahki taramayla birikir.</p>
+      </div>
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>{tip ? `${tip} reklamları` : 'Tüm POD reklamları'} <span className="mu sm">· en uzun süredir yayında olan önce</span></h2>
         {!galeri.length ? <p className="sm mu">Bu tipte görselli reklam yok.</p> : (
