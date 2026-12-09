@@ -466,7 +466,7 @@ export async function cjUrunAnaliz(form: FormData) {
     const { cjLinktenTedarik } = await import('@/lib/cj');
     satir = await cjLinktenTedarik('-', url);
   } catch (e: any) { git('❌ ' + String(e?.message || e).slice(0, 200)); }
-  const pid = String(satir.link).match(/-p-(\d+)/)?.[1];
+  const pid = String(satir.link).match(/-p-([\w-]+)\.html/)?.[1];
   const anahtar = `cj:${pid}`;
   const ad = String(satir.baslik).split(' [CJ')[0].trim();
   const d = db();

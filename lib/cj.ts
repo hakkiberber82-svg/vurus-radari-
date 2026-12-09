@@ -117,10 +117,27 @@ export async function cjTest(): Promise<{ ok: boolean; mesaj: string }> {
 
 // Elle bulunan CJ ürün linki → ana tedarikçi (Almanya deposu varsa DE'den kargo)
 export async function cjLinktenTedarik(anahtar: string, url: string) {
-  const pid = (String(url).match(/-p-(\d{6,})/) || String(url).match(/(\d{12,})/))?.[1];
-  if (!pid) throw new Error('Linkte CJ ürün numarası bulunamadı.');
-  const p = await cjGet('product/query', { pid });
+  // CJ linkleri farklı biçimlerde gelir: …-p-<sayı>.html, ?id=<UUID>, uygulamanın paylaşım (kısa) linki ya da sadece SKU
+  const kimlikBul = (t: string) => {
+    const x = decodeURIComponent(t);
+    return (x.match(/-p-([\w-]{6,})\.html/i) || x.match(/[?&](?:id|pid|productId)=([\w-]{6,})/i)
+      || x.match(/\b([0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})\b/i) || x.match(/(\d{12,})/))?.[1];
+  };
+  const girdi = String(url).trim();
+  let pid = kimlikBul(girdi);
+  if (!pid && /^https?:/i.test(girdi)) {
+    // Kısa/paylaşım linki: yönlendirmeyi takip edip son adreste ara
+    try {
+      const r = await fetch(girdi, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
+      const yer = r.headers.get('location') || '';
+      pid = kimlikBul(yer) || kimlikBul(r.url) || kimlikBul(await r.text().catch(() => ''));
+    } catch { /* */ }
+  }
+  const sku = !pid ? girdi.match(/\b(CJ[A-Z0-9]{6,})/i)?.[1] : undefined;
+  if (!pid && !sku) throw new Error('Linkte CJ ürün numarası bulunamadı. CJ sayfasındaki SKU\'yu (ör. CJBHNSNS14555) yapıştırmayı dene.');
+  const p = await cjGet('product/query', pid ? { pid } : { productSku: sku!.replace(/-.*$/, '') });
   if (!p) throw new Error('CJ bu ürünü döndürmedi.');
+  pid = String(p.pid || pid);
   const usd = sayi(p.sellPrice ?? p.variants?.[0]?.variantSellPrice);
   const de = await cjKargo(pid, 'DE').catch(() => null);
   const k = de || await cjKargo(pid, 'CN').catch(() => null);
