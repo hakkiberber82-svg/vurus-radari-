@@ -20,9 +20,9 @@ export async function ttsBaslat(elle = false): Promise<{ ok: boolean; mesaj: str
   const url = uygulamaUrl();
   if (!t || !url) return { ok: false, mesaj: 'APIFY_TOKEN veya APP_URL eksik.' };
   const d = db();
-  const sinir = new Date(Date.now() - (elle ? 2 / 24 : 6) * GUN).toISOString();
+  const sinir = new Date(Date.now() - (elle ? 0.5 / 24 : 6) * GUN).toISOString();
   const { data: son } = await d.from('taramalar').select('id').eq('platform', 'tts').neq('durum', 'hata').gte('basladi', sinir).limit(1);
-  if (son?.length) return { ok: false, mesaj: elle ? 'Son 2 saatte zaten bir TikTok Shop taraması yapıldı.' : 'TikTok Shop taraması bu hafta yapıldı.' };
+  if (son?.length) return { ok: false, mesaj: elle ? 'Son 30 dakikada zaten bir TikTok Shop taraması yapıldı.' : 'TikTok Shop taraması bu hafta yapıldı.' };
   const kategoriler = (process.env.TTS_KATEGORILER || '').split(',').map(s => s.trim()).filter(Boolean);
   const liste = kategoriler.length ? kategoriler : KATEGORILER;
   const tahmin = 0.03 + liste.length * KATEGORI_BASINA * 0.0027 + Number(process.env.TTS_ADAY || 5) * 0.07;
