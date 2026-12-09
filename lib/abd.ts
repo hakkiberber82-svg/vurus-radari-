@@ -190,7 +190,10 @@ export async function abdDurum(): Promise<AbdDurum> {
   if (gecenDk > 120) return null;
   const { data: us } = await d.from('urunler').select('puan_detay').eq('asama', 'abd').gte('guncellendi', t.basladi);
   const hepsi = (us || []).filter((u: any) => u.puan_detay?.abd);
-  const biten = hepsi.filter((u: any) => u.puan_detay.abd.durum !== 'analiz').length;
+  // İkinci kaynak: biten Almanya analiz kayıtları (ürün satırı gecikse bile ilerleme doğru görünsün)
+  const { data: an } = await d.from('taramalar').select('ozet,durum').eq('platform', 'analiz').gte('basladi', t.basladi).in('durum', ['bitti', 'hata']);
+  const anBiten = (an || []).filter((x: any) => x.ozet?.abd).length;
+  const biten = Math.max(anBiten, hepsi.filter((u: any) => u.puan_detay.abd.durum !== 'analiz').length);
   if (!hepsi.length || biten >= hepsi.length) return null;
   return { yuzde: Math.round(60 + (biten / hepsi.length) * 40), metin: `🇩🇪 Almanya analizi: ${biten} / ${hepsi.length} ürün bitti`, kalanDk: Math.max(1, (hepsi.length - biten) * 2) };
 }
