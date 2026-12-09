@@ -52,16 +52,17 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
       <>
         <p><a href={filtre(tip)}>← POD Radarı</a></p>
         <h1>👕 {ad}</h1>
-        <p className="sm mu">{reklamlar.length} aktif reklam · {mag.size} mağaza{tip ? ` · sadece ${tip}` : ''}</p>
+        <p className="sm mu">{reklamlar.length} aktif reklam · {mag.size} mağaza · {reklamlar.filter((r: any) => r.start_date && Date.now() - Date.parse(r.start_date) >= 30 * 86_400_000).length} tanesi 30+ gündür yayında{tip ? ` · sadece ${tip}` : ''}</p>
         <form action={podBrifUret} className="satir" style={{ margin: '8px 0 12px' }}><input type="hidden" name="tema" value={sp.tema} /><input type="hidden" name="tip" value={tip || ''} /><GonderButon bekleme="Fikirler üretiliyor…|Claude 6 özgün tasarım fikri yazıyor, 20–60 saniye.">Bu niş için tasarım brifi üret</GonderButon></form>
+        <p className="sm">Sıralama: <b>en uzun süredir yayında olan önce.</b> Bir reklam 30+ gündür kapanmadıysa satıcıya para kazandırıyor demektir (✅ Kanıtlı). Son 7 günde başlayanlar sadece test (🧪), henüz bir şey kanıtlamaz.</p>
         <p className="uyari sm">Bu reklamlar TEMA kanıtıdır. Tasarımları, sözleri ve fotoğrafları kopyalama; aynı kitleye kendi özgün tasarımını yap.</p>
         <div className="pn">
           <table>
-            <thead><tr><th></th><th>Başladı</th><th>Mağaza</th><th>Ürün</th><th>Metin</th><th></th></tr></thead>
+            <thead><tr><th></th><th>Yayında</th><th>Mağaza</th><th>Ürün</th><th>Metin</th><th></th></tr></thead>
             <tbody>{reklamlar.slice(0, 80).map((r: any) => (
               <tr key={r.ad_archive_id}>
                 <td>{r.gorsel_url ? <img src={r.gorsel_url} alt="" width={56} height={56} style={{ objectFit: 'cover', borderRadius: 6 }} /> : null}</td>
-                <td className="sm">{tarih(r.start_date)}</td>
+                <td className="sm">{(() => { const g = r.start_date ? Math.floor((Date.now() - Date.parse(r.start_date)) / 86_400_000) : null; return <><b>{g ?? '–'} gün</b>{g != null && <div>{g >= 30 ? '✅ Kanıtlı' : g >= 14 ? '🟡 Tutuyor' : g >= 7 ? '⏳ İzle' : '🧪 Test'}</div>}<div className="mu">{tarih(r.start_date)}</div></>; })()}</td>
                 <td className="sm">{r.page_name}{r.alan_adi ? <div>{r.link_url ? <a href={String(r.link_url).split('?')[0]} target="_blank" rel="noopener noreferrer">{r.alan_adi} ↗</a> : <span className="mu">{r.alan_adi}</span>}</div> : null}</td>
                 <td className="sm">{r.urun_tipi}</td>
                 <td className="sm">{String(r.metin || r.baslik || '').slice(0, 160)}</td>

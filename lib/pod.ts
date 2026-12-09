@@ -299,9 +299,10 @@ export async function temaReklamlari(ulke: string, anahtar: string, tip: string 
     const [k, i] = anahtar.split(' + ');
     q = q.contains('temalar', [`kisi:${k}`]);
     const rs: any[] = (await hepsiniCek((a, b) => q.range(a, b), 2000)).filter((r: any) => podMu(`${r.baslik || ''} ${r.metin || ''}`, r.link_url));
-    return rs.filter(r => (r.temalar || []).some((t: string) => t.endsWith(':' + i) && !t.startsWith('kisi:'))).sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)));
+    // En uzun süredir yayında olan (hâlâ aktif) reklam önce: para kazandırmasa çoktan kapatılırdı
+    return rs.filter(r => (r.temalar || []).some((t: string) => t.endsWith(':' + i) && !t.startsWith('kisi:'))).sort((a, b) => String(a.start_date || '9').localeCompare(String(b.start_date || '9')));
   }
   q = q.contains('temalar', [anahtar]);
   const rs: any[] = (await hepsiniCek((a, b) => q.range(a, b), 2000)).filter((r: any) => podMu(`${r.baslik || ''} ${r.metin || ''}`, r.link_url));
-  return rs.sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)));
+  return rs.sort((a, b) => String(a.start_date || '9').localeCompare(String(b.start_date || '9')));
 }
