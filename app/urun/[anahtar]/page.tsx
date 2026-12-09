@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { ASAMA, PuanCubugu, kutuphaneAra, para, sayiYaz, tarih } from '@/components/Ufak';
-import { aiTaslakUret, cjLinkEkle, karKaydet, notKaydet, pazarKontrol, zincirKontrol, shopifyGonder, tedarikBul, tekTusEkle } from '../../actions';
+import { aiTaslakUret, cjBaglaAksiyon, cjLinkEkle, karKaydet, notKaydet, pazarKontrol, zincirKontrol, shopifyGonder, tedarikBul, tekTusEkle } from '../../actions';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 import { ABD_SONUC } from '@/lib/abd';
 
@@ -129,6 +129,12 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
           <input name="url" placeholder="CJ ürün linkini yapıştır (cjdropshipping.com/product/…)" style={{ flex: 1, minWidth: 220 }} required />
           <GonderButon className="ghost" bekleme="CJ'den okunuyor…">CJ linkini ekle</GonderButon>
         </form>
+        {taslak?.shopify_id && (tedarik || []).some((t: any) => String(t.kaynak || '').startsWith('cj')) && (
+          <form action={cjBaglaAksiyon} style={{ marginTop: 8 }}>
+            <input type="hidden" name="anahtar" value={u.anahtar} />
+            <GonderButon className="ghost" bekleme="CJ'ye bağlanıyor…|Shopify ürünü CJ'ye çekiliyor, varyantlar eşleştiriliyor.">🔗 Mağazadaki ürünü CJ'ye bağla</GonderButon>
+          </form>
+        )}
         <p className="sm mu">Fiyatlar yaklaşık € (USD × 0,92). Siparişten önce tedarikçi sayfasında kargo süresi, varyant fiyatı ve yorumları kontrol et.</p>
       </div>
 

@@ -171,3 +171,75 @@ export async function cjDetay(link: string): Promise<{ gorseller: string[]; ozel
   const aciklama = String(p.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 1500);
   return { gorseller, ozellikler, aciklama, kargo: '' };
 }
+
+// ── Mağaza bağlantısı: Shopify ürününü CJ ürününe bağla (siparişler otomatik CJ'ye düşsün) ──
+const pidBul = (link: string) => String(link).match(/-p-([\w-]{6,})\.html/i)?.[1] || null;
+
+// CJ varyantlarından Shopify seçenekleri (ör. productKeyEn "Color-Size", variantKey "Black-L")
+export async function cjSecenekler(link: string, fiyat: number) {
+  const pid = pidBul(link);
+  if (!pid || !cjAktif()) return null;
+  const p = await cjGet('product/query', { pid });
+  const vs = (p?.variants || []).filter((v: any) => v?.vid);
+  if (vs.length < 2) return null;
+  const adlar = String(p.productKeyEn || '').split('-').map((x: string) => x.trim()).filter(Boolean);
+  const parcala = (v: any) => String(v.variantKey || v.variantNameEn || '').split('-').map((x: string) => x.trim()).filter(Boolean);
+  const n = Math.max(1, Math.min(3, adlar.length || parcala(vs[0]).length || 1));
+  const DE: Record<string, string> = { color: 'Farbe', colour: 'Farbe', size: 'Größe', style: 'Stil', type: 'Typ', specification: 'Ausführung', model: 'Modell' };
+  const secAd = Array.from({ length: n }, (_, i) => DE[String(adlar[i] || '').toLowerCase()] || adlar[i] || (n === 1 ? 'Variante' : `Option ${i + 1}`));
+  const satir = vs.map((v: any) => { const p2 = parcala(v); const deg = p2.length > n ? [...p2.slice(0, n - 1), p2.slice(n - 1).join('-')] : p2; return deg.length === n ? deg : null; }).filter(Boolean) as string[][];
+  if (satir.length < 2) return null;
+  return {
+    options: secAd.map((ad, i) => ({ ad, degerler: [...new Set(satir.map(r => r[i]))] })),
+    varyantlar: [...new Map(satir.map(r => [r.join('|'), { degerler: r, fiyat }])).values()].slice(0, 100),
+  };
+}
+
+export async function cjBagla(shopifyUrunId: string, tedarikLink: string): Promise<string> {
+  if (!cjAktif()) return 'CJ_API_KEY yok';
+  const pid = pidBul(tedarikLink);
+  if (!pid) return 'Tedarikçi CJ ürünü değil; bağlanmadı.';
+  const urunNo = String(shopifyUrunId).split('/').pop()!;
+  // 1) CJ'ye bağlı Shopify mağazası
+  const magazalar = await cjGet('shop/getShops', {});
+  const liste = Array.isArray(magazalar) ? magazalar : magazalar?.list || [];
+  const shop = liste.find((m: any) => /shopify/i.test(String(m.type || m.platform || '')) && /0hea6c|trendvo/i.test(`${m.name} ${m.shopName || ''} ${m.url || ''} ${m.domain || ''}`))
+    || liste.find((m: any) => /shopify/i.test(String(m.type || m.platform || '')));
+  if (!shop?.id) return 'CJ\'de bağlı Shopify mağazası bulunamadı.';
+  // 2) Yeni Shopify ürününü CJ'ye çek (CJ'nin ürünü tanıması için)
+  try {
+    await cjPost('shop/product/pull', { shopId: shop.id, productId: urunNo });
+    for (let t = 0; t < 8; t++) { await bekle(4000); const pr = await cjGet('shop/product/pullProgress', { shopId: shop.id }).catch(() => null); if (!pr || /done|finish|success|complete/i.test(String(pr.status))) break; }
+  } catch { /* çekme başarısızsa yine de bağlamayı dene */ }
+  // 3) Varyant eşleştirme: Shopify seçenek değerleri ↔ CJ variantKey parçaları
+  const { urunVaryantlari } = await import('./shopifyAdmin');
+  const sv = await urunVaryantlari(shopifyUrunId);
+  const p = await cjGet('product/query', { pid });
+  const cv = (p?.variants || []).filter((v: any) => v?.vid);
+  if (!cv.length) return 'CJ ürününde varyant bulunamadı.';
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9äöüß]+/g, ' ').trim();
+  const varyantList = sv.map(v => {
+    const deger = Object.values(v.secenekler).filter(x => !/default title/i.test(x)).map(norm);
+    const enIyi = cv.map((c: any) => {
+      const parca = String(c.variantKey || c.variantNameEn || '').split('-').map(norm);
+      return { c, skor: deger.filter(d => parca.includes(d)).length - (deger.length && !deger.some(d => parca.includes(d)) ? 1 : 0) };
+    }).sort((a: any, b: any) => b.skor - a.skor)[0];
+    return { cjVariantId: String((deger.length ? enIyi.c : cv[0]).vid), platformVariantId: v.sayi, tam: !deger.length || enIyi.skor >= deger.length };
+  });
+  // 4) Lojistik: Almanya'ya en ucuz yöntem (DE deposu varsa oradan)
+  let cikis = 'CN', yontem = 'CJPacket Ordinary';
+  for (const c of ['DE', 'CN']) {
+    try {
+      const f = await cjPost('logistic/freightCalculate', { startCountryCode: c, endCountryCode: 'DE', products: [{ quantity: 1, vid: varyantList[0].cjVariantId }] });
+      const l = (Array.isArray(f) ? f : []).sort((a: any, b: any) => (sayi(a.logisticPrice) ?? 99) - (sayi(b.logisticPrice) ?? 99))[0];
+      if (l?.logisticName) { cikis = c; yontem = String(l.logisticName); break; }
+    } catch { /* sonraki */ }
+  }
+  await cjPost('product/conn/connection', {
+    shopId: shop.id, defaultArea: 1, logistics: yontem, cjProductId: pid, platformProductId: urunNo,
+    sourceCountryCode: cikis, sourceCountry: cikis === 'DE' ? 'Germany' : 'China', targetCountryCode: 'DE', targetCountry: 'Germany',
+    variantList: varyantList.map(({ cjVariantId, platformVariantId }) => ({ cjVariantId, platformVariantId })),
+  });
+  const eksik = varyantList.filter(v => !v.tam).length;
+  return `🔗 CJ'ye bağlandı (${varyantList.length} varyant, ${cikis === 'DE' ? 'Almanya deposu' : 'Çin'} · ${yontem})${eksik ? ` – ${eksik} varyant tahmini eşleşti, CJ'de kontrol et` : ''}.`;
+}

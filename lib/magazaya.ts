@@ -79,12 +79,21 @@ export async function shopifyaGonder(anahtar: string, yayinla: boolean): Promise
   };
   const kisa = `<p><strong>${esc(m.alt_baslik)}</strong></p><ul>${(m.maddeler || []).map((x: string) => `<li>${esc(x)}</li>`).join('')}</ul>${m.cozum ? `<p>${esc(m.cozum)}</p>` : ''}`;
   // Rakip sayfasında seçenekler (Beden, Renk…) varsa aynı yapıyı kur (sadece yeni ürünlerde)
-  const secenekler = !t.shopify_id && u.ornek_link ? await urunSecenekleri(u.ornek_link).catch(() => null) : null;
+  // CJ tedarikçisi varsa seçenekler (renk/beden) CJ'nin varyantlarından kurulur: siparişte birebir eşleşir
+  const { data: cjT } = await d.from('tedarikci').select('link,kaynak').eq('urun_anahtari', anahtar).like('kaynak', 'cj%').order('sira').limit(1);
+  const cjLink = cjT?.[0]?.link ? String(cjT[0].link) : null;
+  const cjSec = !t.shopify_id && cjLink ? await import('./cj').then(x => x.cjSecenekler(cjLink, fiyat)).catch(() => null) : null;
+  const secenekler = cjSec || (!t.shopify_id && u.ornek_link && !/cjdropshipping|aliexpress/i.test(u.ornek_link) ? await urunSecenekleri(u.ornek_link).catch(() => null) : null);
   const s = await taslakOlustur({ secenekler,
     baslik: m.baslik, aciklamaHtml: kisa, sayfa, mevcutId: t.shopify_id || null, fiyat, etiketler: m.etiketler || [], urunTipi: m.urun_tipi,
     seoBaslik: m.seo_baslik, seoAciklama: m.seo_aciklama, gorseller: t.gorseller || [], yayinla, koleksiyon: m.koleksiyon || null,
   });
   await d.from('ai_taslak').update({ shopify_id: s.id, shopify_url: s.adminUrl, durum: yayinla ? 'yayinda' : 'taslak' }).eq('anahtar', anahtar);
+  // Yeni ürün + CJ tedarikçi: Shopify ürününü CJ'ye otomatik bağla (siparişler CJ'ye düşsün)
+  if (!t.shopify_id && cjLink) {
+    const b = await import('./cj').then(x => x.cjBagla(s.id, cjLink)).catch((e: any) => `⚠️ CJ bağlantısı yapılamadı: ${String(e?.message || e).slice(0, 150)} – detay sayfasından "CJ'ye bağla"yı dene.`);
+    s.uyari.push(b);
+  }
   const ek = s.uyari.length ? ` (Not: ${s.uyari.join(' | ')})` : '';
   return { ok: true, url: s.adminUrl, mesaj: (secenekler ? `[${secenekler.varyantlar.length} varyant] ` : '') + (t.shopify_id ? 'Mağazadaki ürün güncellendi' : yayinla ? 'Ürün mağazanda yayında' : 'Ürün Shopify\'a taslak olarak eklendi') + ` – ${fiyat.toFixed(2).replace('.', ',')} €, koleksiyon: ${m.koleksiyon || '–'}.${ek}` };
 }

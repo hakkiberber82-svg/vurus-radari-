@@ -497,3 +497,20 @@ export async function cjUrunAnaliz(form: FormData) {
   } catch (e: any) { notlar.push(String(e?.message || e).slice(0, 120)); }
   redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(`✅ "${ad}" eklendi: ${satir.fiyat_eur != null ? satir.fiyat_eur.toFixed(2).replace('.', ',') + ' € alış' : ''}${satir.kaynak === 'cj-DE' ? ' · Almanya deposu' : satir.kaynak === 'aliexpress' ? ' · AliExpress (Çin, CJ\'de Almanya deposunda aynısını bulursan daha hızlı)' : ''}. ${notlar.join(' · ')}. 2–3 dk sonra yenile; uygunsa "Mağazama ekle".`)}#amazon`);
 }
+
+// Mağazadaki ürünü CJ'ye (yeniden) bağla
+export async function cjBaglaAksiyon(form: FormData) {
+  const anahtar = String(form.get('anahtar') || '');
+  let mesaj = '';
+  try {
+    const d = db();
+    const [{ data: t }, { data: cjT }] = await Promise.all([
+      d.from('ai_taslak').select('shopify_id').eq('anahtar', anahtar).maybeSingle(),
+      d.from('tedarikci').select('link').eq('urun_anahtari', anahtar).like('kaynak', 'cj%').order('sira').limit(1),
+    ]);
+    if (!t?.shopify_id) mesaj = 'Önce ürünü mağazaya ekle.';
+    else if (!cjT?.[0]?.link) mesaj = 'Bu ürünün CJ tedarikçisi yok. Önce "CJ linkini ekle" ile CJ ürününü bağla.';
+    else { const { cjBagla } = await import('@/lib/cj'); mesaj = await cjBagla(String(t.shopify_id), String(cjT[0].link)); }
+  } catch (e: any) { mesaj = '❌ ' + String(e?.message || e).slice(0, 200); }
+  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(mesaj)}`);
+}
