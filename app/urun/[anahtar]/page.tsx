@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { ASAMA, PuanCubugu, kutuphaneAra, para, sayiYaz, tarih } from '@/components/Ufak';
-import { aiTaslakUret, karKaydet, notKaydet, shopifyGonder, tedarikBul, tekTusEkle } from '../../actions';
+import { aiTaslakUret, karKaydet, notKaydet, pazarKontrol, shopifyGonder, tedarikBul, tekTusEkle } from '../../actions';
+import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 import { karHesapla } from '@/lib/tedarik';
 import { GonderButon } from '@/components/GonderButon';
 
@@ -30,6 +31,7 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
   const kar = satis && u.alis != null ? karHesapla({ satis, alis: Number(u.alis), kargo: Number(kargo), cpa: Number(cpa) }) : null;
   const KARAR: Record<string, [string, string]> = { kar: ['Kâr eder', 't-ok'], ince: ['İnce marj', 't-est'], zarar: ['Zarar eder', 't-bad'] };
   const [ad, cls] = ASAMA[u.asama] || ['?', ''];
+  const pz: any = (await pazarSonuclari([anahtar]).catch(() => new Map())).get(anahtar);
   const abdVid = (u.puan_detay?.abd?.videolar || []) as any[];
   const videolar = [
     ...(reklamlar || []).filter((r: any) => r.video_url).map((r: any) => ({ id: r.ad_archive_id, video: r.video_url, gorsel: r.gorsel_url, sayfa: r.page_name, baslik: (r.metin || r.baslik || '').slice(0, 120), aktif: r.aktif, tiktok: r.platform === 'tiktok', gun: r.start_date ? Math.round((Date.now() - Date.parse(r.start_date)) / 86_400_000) : 0 })),
@@ -152,6 +154,28 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
         </form>
       </div>
 
+
+      <div className="pn" id="amazon">
+        {pz && pz.durum !== 'bitti' && pz.durum !== 'hata' && <meta httpEquiv="refresh" content="20" />}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <h2 style={{ margin: 0 }}>🛒 Amazon.de fiyat kontrolü</h2>
+          <form action={pazarKontrol}><input type="hidden" name="anahtar" value={anahtar} /><GonderButon className="ghost" bekleme="Başlatılıyor…">{pz ? 'Yeniden kontrol et' : 'Amazon fiyatını kontrol et'}</GonderButon></form>
+        </div>
+        {!pz ? <p className="sm mu">Henüz kontrol edilmedi. Reklamla satacağımız ürün Amazon'da çok ucuzsa müşteri oradan alır; eklemeden önce bak.</p>
+          : pz.durum === 'hata' ? <p className="sm mu">Kontrol başarısız oldu, tekrar dene.</p>
+          : pz.durum !== 'bitti' ? <p className="sm mu">Kontrol ediliyor… (1–2 dakika, sayfa kendiliğinden yenilenir)</p>
+          : (
+            <>
+              <p><b>{PAZAR_KARAR[pz.karar as 'yok'][0]}</b>{pz.ortanca != null ? <> · {pz.ilan} benzer ilan · ortanca <b>{para(pz.ortanca)}</b> · en düşük {para(pz.enDusuk)} · toplam {sayiYaz(pz.yorum)} yorum{pz.satisMetni ? <> · en çok satan: <b>{pz.satisMetni}</b></> : null}</> : null}</p>
+              {pz.ornekler?.length ? (
+                <table><thead><tr><th>Amazon ilanı</th><th>Fiyat</th><th>Yorum</th><th>Satış</th></tr></thead>
+                  <tbody>{pz.ornekler.map((x: any, i: number) => <tr key={i}><td className="sm"><a href={x.url} target="_blank" rel="noopener noreferrer">{x.baslik}</a></td><td>{para(x.fiyat)}</td><td>{sayiYaz(x.yorum)}</td><td className="sm">{x.satis || '–'}</td></tr>)}</tbody>
+                </table>
+              ) : null}
+              <p className="sm mu">Kural: ortanca fiyat 18 €'nun altındaysa otomatik eklenmez, 18–30 € arası dikkat, 30 € üstü fiyat alanı var.</p>
+            </>
+          )}
+      </div>
 
       <div className="pn" id="videolar">
         <h2 style={{ marginTop: 0 }}>🎬 Reklam videoları ({videolar.length})</h2>

@@ -34,7 +34,9 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   const { data: abdUrunler } = await d.from('urunler').select('anahtar,ad,puan,gorsel_url,problem_puan,puan_detay')
     .eq('ulke', ulke).eq('asama', 'abd').is('kural_disi', null).not('gorsel_url', 'is', null).order('puan', { ascending: false }).limit(60);
   const SIRA: Record<string, number> = { erken: 0, bosluk: 1 };
-  const abdAday = (abdUrunler || []).filter((u: any) => !atla.has(u.anahtar) && SIRA[u.puan_detay?.abd?.de?.sonuc] != null && (u.problem_puan == null || u.problem_puan >= esikAbd - 10))
+  const { pazarSonuclari, pazarBaslat, PAZAR_KARAR } = await import('./pazar');
+  const pazar = await pazarSonuclari((abdUrunler || []).map((u: any) => u.anahtar));
+  const abdAday = (abdUrunler || []).filter((u: any) => !atla.has(u.anahtar) && SIRA[u.puan_detay?.abd?.de?.sonuc] != null && (u.problem_puan == null || u.problem_puan >= esikAbd - 10) && pazar.get(u.anahtar)?.karar !== 'ucuz')
     .sort((a: any, b: any) => SIRA[a.puan_detay.abd.de.sonuc] - SIRA[b.puan_detay.abd.de.sonuc] || (b.puan + (b.problem_puan ?? 50)) - (a.puan + (a.problem_puan ?? 50)))
     .slice(0, adet);
   if (abdAday.length) {
@@ -43,7 +45,16 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
     const msj: string[] = [];
     for (const u of abdAday) {
       const etiket = ABD_SONUC[u.puan_detay.abd.de.sonuc as 'erken'][0];
-      await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: yayinla, son_islem: `✅ ABD'de tutuyor, Almanya: ${etiket}. Tedarikçi aranıyor, ardından sayfa üretilip mağazaya eklenecek.` }).eq('anahtar', u.anahtar);
+      const pz = pazar.get(u.anahtar);
+      if (pz?.durum === 'basladi' || pz?.durum === 'isleniyor') { msj.push(`${String(u.ad).slice(0, 40)}: Amazon kontrolü sürüyor`); continue; }
+      if (!pz || pz.durum !== 'bitti') {
+        // Amazon fiyatı henüz bilinmiyor: önce kontrol et, uygunsa pazarIsle mağazaya ekler
+        const { data: an } = await d.from('taramalar').select('ozet').eq('platform', 'analiz').eq('ozet->>abd', u.anahtar).order('basladi', { ascending: false }).limit(1);
+        const r = await pazarBaslat(u.anahtar, String(an?.[0]?.ozet?.kelimeler?.[0] || u.ad), { otomatik: true });
+        msj.push(`${String(u.ad).slice(0, 40)} (${etiket}): ${r.ok ? 'Amazon.de fiyatı kontrol ediliyor, uygunsa eklenecek' : r.mesaj}`);
+        continue;
+      }
+      await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: yayinla, son_islem: `✅ ABD'de tutuyor, Almanya: ${etiket}, ${PAZAR_KARAR[pz.karar][0]}. Tedarikçi aranıyor, ardından sayfa üretilip mağazaya eklenecek.` }).eq('anahtar', u.anahtar);
       const r = await tedarikciAra(u.anahtar);
       if (!r.ok) await d.from('urunler').update({ otomatik_ekle: false, son_islem: r.mesaj.slice(0, 300) }).eq('anahtar', u.anahtar);
       msj.push(`${String(u.ad).slice(0, 40)} (${etiket}): ${r.ok ? 'mağazaya ekleniyor' : r.mesaj}`);

@@ -151,7 +151,7 @@ export async function abdIsle(taramaId: number, runId: string): Promise<string> 
 }
 
 // Almanya reklam analizinin sonucuna göre boşluk / erken / geç kararı
-export async function abdKarar(anahtar: string, s: AnalizSonuc): Promise<string> {
+export async function abdKarar(anahtar: string, s: AnalizSonuc, kelime = ''): Promise<string> {
   const d = db();
   const { data: u } = await d.from('urunler').select('puan_detay,puan').eq('anahtar', anahtar).single();
   const eski = (u?.puan_detay?.abd || {}) as AbdBilgi;
@@ -161,6 +161,8 @@ export async function abdKarar(anahtar: string, s: AnalizSonuc): Promise<string>
     puan_detay: { abd }, son_islem: `${ABD_SONUC[sonuc][0]} (${s.aktifReklamveren} aktif satıcı, ${s.reklamveren} satıcı denemiş).`,
     guncellendi: new Date().toISOString(),
   }).eq('anahtar', anahtar);
+  // Doymamışsa Amazon.de fiyatına da bak (asıl tuzak: reklam yok ama Amazon'da 12 €'ya satılıyor)
+  if (sonuc !== 'gec' && kelime) { try { const { pazarBaslat } = await import('./pazar'); await pazarBaslat(anahtar, kelime); } catch { /* opsiyonel */ } }
   return ABD_SONUC[sonuc][0];
 }
 

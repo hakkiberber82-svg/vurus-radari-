@@ -309,3 +309,14 @@ export async function ingilizceArama(ad: string): Promise<string> {
     { type: 'object', properties: { kelime: S }, required: ['kelime'] }, 200, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
   return String(r?.kelime || '').trim();
 }
+
+// Amazon arama sonuçlarından hangilerinin aynı ürün türü olduğunu seçer (pazar yeri fiyat kontrolü)
+export async function ayniUrunSec(urun: string, basliklar: string[]): Promise<number[]> {
+  if (!basliklar.length) return [];
+  const r = await claudeJson<{ ayni: number[] }>(
+    'E-ticaret ürün eşleştiricisisin. Aynı işi gören aynı tür ürünü seçersin; aksesuar, yedek parça, alakasız ürünleri seçmezsin.',
+    `Ürünümüz: "${urun}"\nAmazon.de arama sonuçları:\n${basliklar.map((b, i) => `${i + 1}. ${b.slice(0, 160)}`).join('\n')}\nBizim ürünümüzle aynı tür ürün olanların numaralarını ver (marka farkı önemli değil).`,
+    { type: 'object', properties: { ayni: { type: 'array', items: { type: 'integer' } } }, required: ['ayni'] },
+    300, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
+  return Array.isArray(r?.ayni) ? r.ayni.filter(n => Number.isInteger(n) && n >= 1 && n <= basliklar.length).map(n => n - 1) : [];
+}

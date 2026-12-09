@@ -4,6 +4,7 @@ import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
 import { abdSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 import { ABD_SONUC, abdDurum } from '@/lib/abd';
+import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -39,6 +40,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     .sort((a: any, b: any) => SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan).slice(0, 6);
 
   const anahtarlar = goster.map((u: any) => u.anahtar);
+  const pazar = await pazarSonuclari(anahtarlar).catch(() => new Map());
   const { data: gecmis } = anahtarlar.length
     ? await d.from('urun_gecmisi').select('anahtar,tarih,aktif_reklam').in('anahtar', anahtarlar).gte('tarih', new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)).order('tarih').limit(1000)
     : { data: [] as any[] };
@@ -159,6 +161,17 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                     <div className={`dert ${de?.[1] === 'iyi' ? 'iyi' : ''}`}>
                       <b>🇺🇸</b> {a.enUzunGun} gündür, {a.reklam} reklam, {a.magaza} mağaza{a.fiyatUsd ? ` · ${a.fiyatUsd.toFixed(2)} $` : ''}
                       <small> · {de ? `${de[0]}${a.de.aktifSatici ? ` (${a.de.aktifSatici} aktif satıcı)` : ''}` : a.durum === 'hata' ? 'Almanya analizi başlamadı' : "🇩🇪 analiz ediliyor…"}</small>
+                    </div>
+                  );
+                })()}
+                {(() => {
+                  const pz: any = pazar.get(u.anahtar);
+                  if (!pz) return null;
+                  if (pz.durum !== 'bitti') return <div className="dert"><b>🛒</b> Amazon.de fiyatı kontrol ediliyor…</div>;
+                  const k = PAZAR_KARAR[pz.karar as 'yok'];
+                  return (
+                    <div className={`dert ${k[1] === 'iyi' ? 'iyi' : ''}`}>
+                      <b>🛒</b> {k[0]}{pz.ortanca != null ? <small> · {pz.ilan} ilan, ortanca {para(pz.ortanca)}{pz.satisMetni ? ` · ${pz.satisMetni}` : ''}</small> : null}
                     </div>
                   );
                 })()}

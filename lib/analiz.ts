@@ -197,11 +197,11 @@ export async function analizIsle(taramaId: number, ulke: string, runId: string):
   // ABD → Almanya boşluğu kararı
   if (ozet.abd) {
     const { abdKarar } = await import('./abd');
-    return `${ozet.sorgu}: ${await abdKarar(String(ozet.abd), sonuc)}`;
+    return `${ozet.sorgu}: ${await abdKarar(String(ozet.abd), sonuc, String(ozet.kelimeler?.[0] || ozet.sorgu || ''))}`;
   }
   // Otomatik ekleme kapısı: sadece "Yükselişte" ve "Tutuyor" ürünler mağazaya eklenir
   if (ozet.otomatik) {
-    const m = await otomatikKapi(String(ozet.otomatik), sonuc, taramaId);
+    const m = await otomatikKapi(String(ozet.otomatik), sonuc, taramaId, String(ozet.kelimeler?.[0] || ozet.sorgu || ''));
     return `${ozet.sorgu}: ${KARAR[sonuc.karar][0]} – ${m}`;
   }
   return `${ozet.sorgu}: ${KARAR[sonuc.karar][0]} (${sonuc.puan} puan, ${sonuc.reklamveren} satıcı)`;
@@ -232,7 +232,7 @@ export async function analiziRadaraEkle(id: number): Promise<{ ok: boolean; mesa
 
 // Otomatik eklemede reklam analizinden geçen ürünü mağazaya gönderir (günlük kota: OTOMATIK_EKLE_ADET)
 export const GECER_KARAR: AnalizSonuc['karar'][] = ['firsat', 'tutuyor'];
-async function otomatikKapi(anahtar: string, s: AnalizSonuc, taramaId: number): Promise<string> {
+async function otomatikKapi(anahtar: string, s: AnalizSonuc, taramaId: number, kelime: string): Promise<string> {
   const d = db();
   const gecti = GECER_KARAR.includes(s.karar);
   const isaretle = (sonuc: string) => d.from('taramalar').select('ozet').eq('id', taramaId).single()
@@ -248,9 +248,15 @@ async function otomatikKapi(anahtar: string, s: AnalizSonuc, taramaId: number): 
   const kota = Number(process.env.OTOMATIK_EKLE_ADET ?? 1);
   if (eklenen >= kota) { await isaretle('kota'); return 'güçlü ama bugünkü kota dolu (yarın tekrar denenir)'; }
   await isaretle('eklendi');
-  const { tedarikciAra } = await import('./tedarik');
-  await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: process.env.OTOMATIK_YAYINLA !== '0', son_islem: `✅ Reklam analizi: ${KARAR[s.karar][0]}. Tedarikçi aranıyor, ardından sayfa üretilip mağazaya eklenecek.` }).eq('anahtar', anahtar);
-  const r = await tedarikciAra(anahtar);
-  if (!r.ok) await d.from('urunler').update({ otomatik_ekle: false, son_islem: r.mesaj.slice(0, 300) }).eq('anahtar', anahtar);
-  return r.ok ? 'mağazaya ekleniyor' : r.mesaj;
+  // Son kapı: Amazon.de fiyat kontrolü (ucuzsa eklenmez; geçerse tedarikçi araması pazarIsle'den başlar)
+  await d.from('urunler').update({ son_islem: `✅ Reklam analizi: ${KARAR[s.karar][0]}. Amazon.de fiyatı kontrol ediliyor…` }).eq('anahtar', anahtar);
+  const { pazarBaslat } = await import('./pazar');
+  const r = await pazarBaslat(anahtar, kelime, { otomatik: true, analizId: taramaId });
+  if (!r.ok) {
+    const { tedarikciAra } = await import('./tedarik');
+    await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: process.env.OTOMATIK_YAYINLA !== '0' }).eq('anahtar', anahtar);
+    const t2 = await tedarikciAra(anahtar);
+    return t2.ok ? 'mağazaya ekleniyor (Amazon kontrolü yapılamadı)' : t2.mesaj;
+  }
+  return 'Amazon.de fiyat kontrolüne gönderildi';
 }
