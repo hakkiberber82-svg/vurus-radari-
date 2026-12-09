@@ -16,4 +16,4 @@ async function hesapla(anahtar: string): Promise<{ en: string; de: string; tanim
   } catch { return yedek; }
 }
 
-export const aramaKelimeleri = (anahtar: string) => unstable_cache(() => hesapla(anahtar), ['arama-kelime-v1', anahtar], { revalidate: 30 * 86_400 })();
+export const aramaKelimeleri = (anahtar: string) => unstable_cache(() => hesapla(anahtar), ['arama-kelime-v2', anahtar], { revalidate: 30 * 86_400 })();

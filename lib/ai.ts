@@ -292,7 +292,7 @@ export async function tasarimGorseliUret(istem: string, klasor: string): Promise
 export async function aramaKelimeleriUret(sorgu: string): Promise<string[]> {
   const r = await claudeJson<{ kelimeler: string[] }>(
     'Sen Almanya pazarını bilen bir e-ticaret araştırmacısısın. Verilen ürün için Meta Reklam Kütüphanesi\'nde (Almanya) arama yapılacak.',
-    `Ürün: "${sorgu}"\nBu ürünün Almanca reklamlarında geçebilecek 3-4 kısa arama ifadesi üret (1-3 kelime). Satıcıların kullandığı gerçek ürün adlarını ve eş anlamlıları kullan, en yaygın olanı ilk sıraya koy. Marka adı, fiyat, "kaufen" gibi kelimeler ekleme.`,
+    `Ürün: "${sorgu}"\nBu ürünün Almanca reklamlarında geçebilecek 3-4 kısa arama ifadesi üret (1-3 kelime). Satıcıların kullandığı gerçek ürün adlarını ve eş anlamlıları kullan, en yaygın olanı ilk sıraya koy. İlk ifade ÖZGÜL olsun: ürünü genel kategoriden ayıran kullanım alanını içersin (ör. "Elektromobil Regenponcho", sadece "Poncho" değil), çünkü Amazon.de fiyat karşılaştırması da bu ifadeyle yapılır. Marka adı, fiyat, "kaufen" gibi kelimeler ekleme.`,
     { type: 'object', properties: { kelimeler: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 4 } }, required: ['kelimeler'] },
     400,
   );
@@ -349,8 +349,8 @@ export async function urunAramaKelimeleri(g: { ad: string; problem?: string | nu
   const r = await claudeJson<{ en: string; de: string; tanim: string }>(
     'E-ticaret ürün tanımlayıcısısın. Reklam başlıkları pazarlama sloganı olabilir; ürünün gerçekte NE olduğunu bul.',
     `Reklam başlığı: "${g.ad}"\n${g.problem ? `Çözdüğü dert: ${g.problem}\n` : ''}${g.hedef ? `Hedef kitle: ${g.hedef}\n` : ''}${(g.metinler || []).length ? `Reklam metinleri:\n${(g.metinler || []).map(m => '- ' + m.replace(/\s+/g, ' ').slice(0, 250)).join('\n')}\n` : ''}
-en: AliExpress'te bu ürünü bulmak için 2-5 kelimelik İngilizce genel ürün adı (marka, slogan, "neu", "angebot" yok).
-de: Amazon.de'de aramak için 2-4 kelimelik Almanca genel ürün adı.
+en: AliExpress'te bu ürünü bulmak için 2-5 kelimelik İngilizce ürün adı; kullanım alanını içersin (ör. "mobility scooter rain poncho", sadece "poncho" değil). Marka, slogan, "neu", "angebot" yok.
+de: Amazon.de'de aramak için 2-4 kelimelik Almanca ürün adı. ÖZGÜL olmalı: ürünü sıradan kategoriden ayıran kullanım alanını/hedefi içersin (ör. "Poncho" DEĞİL "Elektromobil Regenponcho"; "Abdeckung" DEĞİL "Grillabdeckung wasserdicht"). Tek kelimelik genel kategori adı verme.
 tanim: Türkçe, ürünün ne olduğu tek kısa cümle.`,
     { type: 'object', properties: { en: S, de: S, tanim: S }, required: ['en', 'de', 'tanim'] },
     300, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
