@@ -53,7 +53,7 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
         <h2 style={{ marginTop: 0 }}>Higgsfield (görseller)</h2>
         {process.env.HF_API_KEY || (process.env.HF_API_KEY_ID && process.env.HF_API_KEY_SECRET)
           ? <p className="bilgi">🔑 Anahtar tanımlı. Ürün ve POD sahne görselleri Higgsfield ile üretilir; hata olursa OpenAI yedek olarak devreye girer.</p>
-          : <p className="uyari">❌ HF_API_KEY_ID / HF_API_KEY_SECRET tanımlı değil. Görseller OpenAI ile üretiliyor.</p>}
+          : <p className="uyari">❌ HF_API_KEY tanımlı değil (Vercel'e ekleyip Redeploy yap). Görseller şimdilik OpenAI ile üretiliyor.</p>}
         <form action={higgsfieldBaglantiTest}><button type="submit">Bağlantıyı test et</button></form>
       </div>
       <div className="pn">
