@@ -45,7 +45,7 @@ export type AbdBilgi = {
   videolar?: { id: string; video: string | null; gorsel: string | null; sayfa: string; baslik: string; gun: number }[];
   durum: 'aday' | 'pazar' | 'analiz' | 'bitti' | 'hata' | 'elendi';
   yeni7?: number;
-  kaynak?: 'meta' | 'tiktok'; satis30?: number | null; gelir30?: number | null; buyume?: number | null; kategori?: string | null;
+  kaynak?: 'meta' | 'tiktok' | 'amazon'; satis30?: number | null; gelir30?: number | null; buyume?: number | null; kategori?: string | null;
   de?: { karar: AnalizSonuc['karar']; satici: number; aktifSatici: number; sonuc: 'bosluk' | 'erken' | 'gec' };
 };
 

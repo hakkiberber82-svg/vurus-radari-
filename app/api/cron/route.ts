@@ -5,6 +5,8 @@ import { topBaslat } from '@/lib/tiktokTop';
 import { aktifUlkeler } from '@/lib/config';
 import { abdBaslat } from '@/lib/abd';
 import { ttsBaslat } from '@/lib/tts';
+import { amzBaslat } from '@/lib/amzTrend';
+import { vayGuncelle } from '@/lib/vay';
 import { podAbdBaslat } from '@/lib/podAbd';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +27,10 @@ export async function GET(req: NextRequest) {
   // POD ABD → Almanya temaları: haftada bir, cuma
   if (!tur && new Date().getUTCDay() === 5) { try { sonuc.push({ ulke: 'US-POD', ...(await podAbdBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US-POD', ok: false, mesaj: String(e?.message || e) }); } }
   // TikTok Shop ABD → Almanya: haftada bir, çarşamba
+  // Amazon ABD Movers & Shakers: salı ve cuma
+  if (!tur && [2, 5].includes(new Date().getUTCDay())) { try { sonuc.push({ ulke: 'US-AMZ', ...(await amzBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US-AMZ', ok: false, mesaj: String(e?.message || e) }); } }
+  // Her gün: yeni ürünlere "vay be" puanı
+  if (!tur) { try { sonuc.push({ ulke: 'VAY', ok: true, mesaj: await vayGuncelle(60) }); } catch (e: any) { sonuc.push({ ulke: 'VAY', ok: false, mesaj: String(e?.message || e) }); } }
   if (!tur && new Date().getUTCDay() === 3) { try { sonuc.push({ ulke: 'US-TTS', ...(await ttsBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US-TTS', ok: false, mesaj: String(e?.message || e) }); } }
   return NextResponse.json({ sonuc });
 }

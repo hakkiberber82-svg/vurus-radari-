@@ -31,7 +31,7 @@ async function claude(sistem: string, istek: string, maksToken = 2500): Promise<
 
 // Yapılandırılmış çıktı: Claude'u bir "araç" çağırmaya zorlar; API geçerli JSON nesnesi döndürür
 // (metindeki tırnak/ölçü işaretleri JSON'u bozamaz).
-async function claudeJson<T>(sistem: string, istek: string, sema: object, maksToken = 4000, model = CLAUDE_MODEL()): Promise<T> {
+export async function claudeJson<T>(sistem: string, istek: string, sema: object, maksToken = 4000, model = CLAUDE_MODEL()): Promise<T> {
   const k = process.env.ANTHROPIC_API_KEY;
   if (!k) throw new Error('ANTHROPIC_API_KEY eksik.');
   // Bazı modeller (ör. Fable) aracı zorunlu kılmayı desteklemiyor: o zaman "auto" ile iste.

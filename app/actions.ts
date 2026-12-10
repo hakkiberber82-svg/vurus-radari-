@@ -586,3 +586,17 @@ export async function urunlerimIslem(form: FormData) {
   } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }
   redirect('/urunlerim?mesaj=' + encodeURIComponent(mesaj));
 }
+
+export async function amzSimdi(form: FormData) {
+  const geri = String(form.get('geri') || '/?asama=abd');
+  let m: string;
+  try { const { amzBaslat } = await import('@/lib/amzTrend'); m = (await amzBaslat(true)).mesaj; } catch (e: any) { m = String(e?.message || e); }
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m)}`);
+}
+
+export async function vaySimdi(form: FormData) {
+  const geri = String(form.get('geri') || '/?asama=vurus');
+  let m: string;
+  try { const { vayGuncelle } = await import('@/lib/vay'); m = await vayGuncelle(60); } catch (e: any) { m = String(e?.message || e); }
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m)}`);
+}

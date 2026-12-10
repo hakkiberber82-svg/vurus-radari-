@@ -5,6 +5,7 @@ import { topIsle } from '@/lib/tiktokTop';
 import { tedarikIsle } from '@/lib/tedarik';
 import { analizIsle } from '@/lib/analiz';
 import { abdIsle } from '@/lib/abd';
+import { amzIsle } from '@/lib/amzTrend';
 import { pazarIsle } from '@/lib/pazar';
 import { ttsIsle } from '@/lib/tts';
 import { podAbdIsle } from '@/lib/podAbd';
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
   if (!tarama || !runId) return NextResponse.json({ hata: 'tarama veya run bulunamadı' }, { status: 400 });
   try {
     const tur = p.get('tur');
-    const ozet = tur === 'tiktok' ? await tiktokIsle(tarama, ulke, runId) : tur === 'pod' ? await podIsle(tarama, ulke, runId) : tur === 'ttop' ? await topIsle(tarama, ulke, runId) : tur === 'analiz' ? await analizIsle(tarama, ulke, runId) : tur === 'abd' ? await abdIsle(tarama, runId) : tur === 'pazar' ? await pazarIsle(tarama, runId) : tur === 'tts' ? await ttsIsle(tarama, runId) : tur === 'podabd' ? await podAbdIsle(tarama, runId) : tur === 'tedarik' ? await tedarikIsle(tarama, String(p.get('anahtar') || ''), runId) : await taramayiIsle(tarama, ulke, runId);
+    const ozet = tur === 'tiktok' ? await tiktokIsle(tarama, ulke, runId) : tur === 'pod' ? await podIsle(tarama, ulke, runId) : tur === 'ttop' ? await topIsle(tarama, ulke, runId) : tur === 'analiz' ? await analizIsle(tarama, ulke, runId) : tur === 'abd' ? await abdIsle(tarama, runId) : tur === 'pazar' ? await pazarIsle(tarama, runId) : tur === 'tts' ? await ttsIsle(tarama, runId) : tur === 'amz' ? await amzIsle(tarama, runId) : tur === 'podabd' ? await podAbdIsle(tarama, runId) : tur === 'tedarik' ? await tedarikIsle(tarama, String(p.get('anahtar') || ''), runId) : await taramayiIsle(tarama, ulke, runId);
     return NextResponse.json({ ok: true, ozet });
   } catch (e: any) {
     await db().from('taramalar').update({ durum: 'hata', hata: String(e?.message || e).slice(0, 500), bitti: new Date().toISOString() }).eq('id', tarama);
