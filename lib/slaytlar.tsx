@@ -39,13 +39,39 @@ async function ciz(el: any): Promise<Uint8Array> {
   return new Uint8Array(await r.arrayBuffer());
 }
 
-export type SlaytMetin = { baslik: string; altBaslik?: string; maddeler: string[]; karsilastirma: { ozellik: string; biz: string; klasik: string }[]; adimlar: string[]; kisaAd: string };
+export type SlaytMetin = { problemKisa?: string; dertler?: string[]; baslik: string; altBaslik?: string; maddeler: string[]; karsilastirma: { ozellik: string; biz: string; klasik: string }[]; adimlar: string[]; kisaAd: string };
 
-// 1) Fayda slaytı: başlık + ürün kartı + 3–4 fayda
+// 0) Problem slaytı: müşterinin derdi → altta çözüm şeridi (ürün)
+function problem(m: SlaytMetin, foto: string | null) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', width: W, height: W, background: '#FBF4F2', padding: 64, fontFamily: 'P' }}>
+      <div style={{ display: 'flex', fontSize: 26, fontWeight: 700, color: RENK.bad, letterSpacing: 2 }}>DAS PROBLEM</div>
+      <div style={{ display: 'flex', fontSize: 62, fontWeight: 700, color: RENK.ink, lineHeight: 1.12, letterSpacing: -1, marginTop: 14 }}>{m.problemKisa}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24, marginTop: 44, flex: 1 }}>
+        {(m.dertler || []).slice(0, 3).map((d, i) => (
+          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 20, background: RENK.white, borderRadius: 24, padding: '24px 28px' }}>
+            <Tik ok={false} boy={44} />
+            <div style={{ display: 'flex', fontSize: 31, fontWeight: 600, color: RENK.ink }}>{d}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 24, background: RENK.accent, borderRadius: 28, padding: 22 }}>
+        {foto ? <img src={foto} width={120} height={120} style={{ borderRadius: 20, objectFit: 'cover' }} /> : null}
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', fontSize: 24, fontWeight: 600, color: '#C9D1FF' }}>Die Lösung</div>
+          <div style={{ display: 'flex', fontSize: 36, fontWeight: 700, color: RENK.white }}>{m.kisaAd}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 1) Fayda (çözüm) slaytı: başlık + ürün kartı + 3–4 fayda
 function fayda(m: SlaytMetin, foto: string | null) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: W, height: W, background: RENK.bg, padding: 64, fontFamily: 'P' }}>
-      <div style={{ display: 'flex', fontSize: 58, fontWeight: 700, color: RENK.ink, lineHeight: 1.12, letterSpacing: -1 }}>{m.baslik}</div>
+      <div style={{ display: 'flex', fontSize: 26, fontWeight: 700, color: RENK.accent, letterSpacing: 2 }}>DIE LÖSUNG</div>
+      <div style={{ display: 'flex', fontSize: 56, fontWeight: 700, color: RENK.ink, lineHeight: 1.12, letterSpacing: -1, marginTop: 14 }}>{m.baslik}</div>
       {m.altBaslik ? <div style={{ display: 'flex', fontSize: 28, fontWeight: 500, color: RENK.soft, marginTop: 16, lineHeight: 1.35 }}>{m.altBaslik}</div> : null}
       <div style={{ display: 'flex', flex: 1, marginTop: 40, gap: 40, alignItems: 'center' }}>
         {foto ? <img src={foto} width={470} height={470} style={{ borderRadius: 36, objectFit: 'cover', boxShadow: '0 30px 60px -30px rgba(18,26,51,.45)' }} /> : null}
@@ -102,10 +128,11 @@ function adimlar(m: SlaytMetin, foto: string | null) {
   );
 }
 
-export async function urunSlaytlari(m: SlaytMetin, fotoUrl: string | null, yukle: (b: Uint8Array, yol: string) => Promise<string>, klasor: string): Promise<{ fayda?: string; kiyas?: string; adimlar?: string }> {
+export async function urunSlaytlari(m: SlaytMetin, fotoUrl: string | null, yukle: (b: Uint8Array, yol: string) => Promise<string>, klasor: string): Promise<{ problem?: string; fayda?: string; kiyas?: string; adimlar?: string }> {
   const foto = fotoUrl ? await fotoData(fotoUrl) : null;
-  const sonuc: { fayda?: string; kiyas?: string; adimlar?: string } = {};
+  const sonuc: { problem?: string; fayda?: string; kiyas?: string; adimlar?: string } = {};
   const isler: [keyof typeof sonuc, () => any][] = [];
+  if (m.problemKisa && (m.dertler || []).length >= 2) isler.push(['problem', () => problem(m, foto)]);
   if (m.maddeler.length >= 3) isler.push(['fayda', () => fayda(m, foto)]);
   if (m.karsilastirma.filter(r => r.biz && r.klasik && !/^✘/.test(r.biz)).length >= 3) isler.push(['kiyas', () => kiyas(m)]);
   if (m.adimlar.length >= 2) isler.push(['adimlar', () => adimlar(m, foto)]);

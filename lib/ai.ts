@@ -68,7 +68,7 @@ const SA = { type: 'array', items: { type: 'string' } } as const;
 const URUN_SEMA = {
   type: 'object',
   properties: {
-    baslik: S, alt_baslik: S, maddeler: SA, problem: S, cozum: S,
+    baslik: S, alt_baslik: S, problem_kisa: S, dertler: SA, maddeler: SA, problem: S, cozum: S,
     ozellikler: { type: 'array', items: { type: 'object', properties: { ikon: S, baslik: S, metin: S }, required: ['ikon', 'baslik', 'metin'] } },
     adimlar: SA,
     karsilastirma: { type: 'array', items: { type: 'object', properties: { ozellik: S, biz: S, klasik: S }, required: ['ozellik', 'biz', 'klasik'] } },
@@ -97,7 +97,7 @@ function jsonAl<T>(metin: string): T {
 
 // ---------- Dönüşüm odaklı ürün sayfası ----------
 export type UrunMetni = {
-  baslik: string; alt_baslik: string; aciklama_html: string; maddeler: string[]; etiketler: string[];
+  baslik: string; alt_baslik: string; problem_kisa?: string; dertler?: string[]; aciklama_html: string; maddeler: string[]; etiketler: string[];
   seo_baslik: string; seo_aciklama: string; urun_tipi: string; koleksiyon: string; reklam_kancalari: string[]; gorsel_sahneleri: string[];
   problem: string; cozum: string; tedarikci_sec?: number; tedarik_notu?: string;
   ozellikler: { ikon: string; baslik: string; metin: string }[];
@@ -140,6 +140,7 @@ export function sayfaHtml(m: UrunMetni, gorseller: string[]): string {
 export async function urunMetniUret(o: { ad: string; rakipBaslik?: string | null; tedarikBaslik?: string | null; tedarikler?: string[]; fiyat?: number | null; alis?: number | null; notlar?: string | null; reklamMetinleri?: string[]; tedarikDetay?: string | null; amazon?: string | null }): Promise<UrunMetni> {
   const sistem = `Sen Almanya'da dönüşüm oranı yüksek Shopify ürün sayfaları yazan uzman bir e-ticaret metin yazarısın (CRO uzmanı).
 Hedef: ziyaretçiyi 5 saniyede ikna eden, net, güven veren, mobilde kolay okunan bir sayfa.
+Sayfa mantığı her zaman: ÖNCE PROBLEM (müşterinin kendini tanıdığı dert), SONRA ÇÖZÜM (bu ürün). Ürün özelliklerini değil, dertten kurtuluşu sat.
 Kurallar:
 - Müşteri metinleri doğal Almanca, samimi "du" hitabıyla. Kısa cümleler, somut fayda, duygusal + mantıksal ikna.
 - Rakip metnini, marka adlarını ve rakip reklam cümlelerini KOPYALAMA; tamamen özgün yaz. Rakip reklam metinleri sadece müşterinin hangi derdine dokunulduğunu anlaman için.
@@ -167,7 +168,9 @@ ${o.amazon}
 ` : ''}
 JSON:
 {"baslik":"Almanca ürün adı, en fazla 60 karakter, marka yok, ana fayda içersin",
- "alt_baslik":"tek cümlelik güçlü fayda vaadi",
+ "alt_baslik":"PROBLEM→ÇÖZÜM kancası, tek cümle: önce müşterinin derdi, sonra ürünün çözümü (ör. 'Nasse Beine auf dem Seniorenmobil? Dieses Cape hält dich rundum trocken.')",
+ "problem_kisa":"müşterinin derdi, kısa soru cümlesi, en fazla 9 kelime (ör. 'Nasse Beine bei jeder Fahrt im Regen?')",
+ "dertler":["müşterinin yaşadığı 3 somut, kısa dert (her biri en fazla 6 kelime)"],
  "maddeler":["5 kısa fayda maddesi (en fazla 8 kelime)"],
  "problem":"müşterinin yaşadığı sorun, 2 cümle",
  "cozum":"ürün bunu nasıl çözüyor, 2 cümle",

@@ -76,13 +76,16 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   const kisaltt = (x: string, n: number) => { const t = String(x || '').replace(/[.!]+$/, '').trim(); return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, ''); };
   const etiketler = ((m.ozellikler || []).map((o: any) => o.baslik).filter(Boolean).length >= 3 ? (m.ozellikler || []).map((o: any) => o.baslik) : (m.maddeler || [])).map((x: string) => kisaltt(x, 28)).slice(0, 3);
   // Profesyonel şablon slaytları (gerçek yazı tipi, yazım hatası yok): fayda, karşılaştırma, adımlar
-  let slayt: { fayda?: string; kiyas?: string; adimlar?: string } = {};
+  let slayt: { problem?: string; fayda?: string; kiyas?: string; adimlar?: string } = {};
   try {
     const { urunSlaytlari } = await import('./slaytlar');
     const { yukle } = await import('./ai');
     const kisaAd = String(u.problem_analiz?.urun_adi_de || m.baslik).split(/[–-]/)[0].trim().slice(0, 28);
+    const ilkCumle = (x: string) => String(x || '').split(/(?<=[.?!])\s/)[0];
     slayt = await urunSlaytlari({
-      baslik: kisaltt(m.alt_baslik || m.baslik, 70), maddeler: (m.maddeler || []).map((x: string) => kisaltt(x, 48)),
+      problemKisa: kisaltt(m.problem_kisa || ilkCumle(m.problem), 70),
+      dertler: (m.dertler?.length ? m.dertler : (m.karsilastirma || []).map((r: any) => r.klasik)).map((x: string) => kisaltt(String(x).replace(/^[✘✔\s]+/, ''), 40)).slice(0, 3),
+      baslik: kisaltt(m.cozum ? ilkCumle(m.cozum) : m.baslik, 70), maddeler: (m.maddeler || []).map((x: string) => kisaltt(x, 48)),
       karsilastirma: (m.karsilastirma || []).map((r: any) => ({ ozellik: r.ozellik, biz: kisaltt(r.biz, 48), klasik: kisaltt(r.klasik, 48) })),
       adimlar: (m.adimlar || []).map((x: string) => kisaltt(x, 90)), kisaAd,
     }, temizFoto[0] || tedarikFoto[0] || ref.gorsel, yukle, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`);
@@ -105,8 +108,8 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   // Sıra: ana foto → problem görseli → infografik → özellik görselleri → yaşam sahneleri → diğer
   // Tedarikçinin Almancaya çevrilmiş infografikleri varsa onlar problem/özellik görsellerinin yerine geçer (gerçek ürün, daha güvenilir)
   const destek = cevrilmis.length >= 2 ? cevrilmis : [...konuGorselleri.slice(0, 1), ...cevrilmis, ...konuGorselleri.slice(1)];
-  // Sıra: ana foto → fayda slaytı → problem/özellik görseli → karşılaştırma → yaşam sahneleri → adımlar → diğer
-  const gorseller = [temel[0], ...(info ? [info] : []), ...destek.slice(0, 1), ...(slayt.kiyas ? [slayt.kiyas] : []), ...destek.slice(1), ...temel.slice(1, 3), ...(slayt.adimlar ? [slayt.adimlar] : []), ...temel.slice(3)].filter(Boolean).slice(0, 12);
+  // Sayfa mantığı: ana foto → PROBLEM → ÇÖZÜM (fayda) → problem/özellik görseli → karşılaştırma → yaşam sahneleri → adımlar → diğer
+  const gorseller = [temel[0], ...(slayt.problem ? [slayt.problem] : []), ...(info ? [info] : []), ...destek.slice(0, 1), ...(slayt.kiyas ? [slayt.kiyas] : []), ...destek.slice(1), ...temel.slice(1, 3), ...(slayt.adimlar ? [slayt.adimlar] : []), ...temel.slice(3)].filter(Boolean).slice(0, 12);
   m.aciklama_html = sayfaHtml(m, gorseller);
   const fiyat = Number(u.satis_fiyat) || (m.onerilen_fiyat ? dokuzDokuz(Number(m.onerilen_fiyat)) : 0) || (u.fiyat ? Number(u.fiyat) : 0) || (alis ? dokuzDokuz(alis * 3.5) : 0);
   await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });
@@ -130,7 +133,7 @@ export async function shopifyaGonder(anahtar: string, yayinla: boolean): Promise
   const g: string[] = t.gorseller || [];
   // Şablon için yapılandırılmış sayfa verisi; açıklama alanı kısa tutulur (diğer kanallar ve SEO için).
   const sayfa = {
-    alt_baslik: m.alt_baslik, maddeler: m.maddeler || [], problem: m.problem || '', cozum: m.cozum || '',
+    alt_baslik: m.alt_baslik, problem_kisa: m.problem_kisa || "", dertler: m.dertler || [], maddeler: m.maddeler || [], problem: m.problem || '', cozum: m.cozum || '',
     ozellikler: m.ozellikler || [], adimlar: m.adimlar || [], karsilastirma: m.karsilastirma || [],
     sss: m.sss || [], kutu: m.kutu_icerigi || [], gorsel_yasam: g[1] || g[0] || '', gorsel_detay: g[2] || g[0] || '',
   };
