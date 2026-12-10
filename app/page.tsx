@@ -44,7 +44,8 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     .filter((u: any) => asama === 'kanit' ? kanitAnaliz(u).kanitli && !ELE.test(String(u.ad || '')) && u.problem_analiz?.riskli !== true : asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'pod' ? true : asama === 'vurus' ? (u.puan_detay?.vay?.puan ?? 0) >= 70 : asama === 'abd' ? abdIyi(u) : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
     .sort((a: any, b: any) => asama === 'vurus' ? (b.puan_detay?.vay?.puan ?? 0) - (a.puan_detay?.vay?.puan ?? 0) : asama === 'kanit' ? kanitAnaliz(b).skor - kanitAnaliz(a).skor || (b.problem_puan ?? 0) - (a.problem_puan ?? 0) || b.puan - a.puan : asama === 'abd' ? abdRank(a) - abdRank(b) || (b.puan + (b.problem_puan ?? 0)) - (a.puan + (a.problem_puan ?? 0)) : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
     .slice(0, 120);
-  const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama))
+  // Kalkışa hazır: yasaklı kategoriler (takviye, sağlık cihazı, kozmetik…) burada da gösterilmez
+  const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama) && !ELE.test(`${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`) && u.problem_analiz?.riskli !== true)
     .sort((a: any, b: any) => SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan).slice(0, 6);
 
   const anahtarlar = goster.map((u: any) => u.anahtar);
