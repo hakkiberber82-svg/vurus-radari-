@@ -6,7 +6,8 @@ import sharp from 'sharp';
 const W = 1080;
 const RENK = { ink: '#121A33', soft: '#5B6478', accent: '#2F45D8', accentSoft: '#E8ECFF', bg: '#F4F6FB', ok: '#12805C', bad: '#C2412D', white: '#FFFFFF' };
 
-let fontlar: { name: string; data: ArrayBuffer; weight: number; style: 'normal' }[] | null = null;
+type Agirlik = 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900;
+let fontlar: { name: string; data: ArrayBuffer; weight: Agirlik; style: 'normal' }[] | null = null;
 async function fontYukle() {
   if (fontlar) return fontlar;
   const al = async (dosya: string) => (await fetch(`https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/${dosya}`, { signal: AbortSignal.timeout(15_000) })).arrayBuffer();
