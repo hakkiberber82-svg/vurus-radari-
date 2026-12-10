@@ -82,13 +82,20 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
     const { yukle } = await import('./ai');
     const kisaAd = String(u.problem_analiz?.urun_adi_de || m.baslik).split(/[–-]/)[0].trim().slice(0, 28);
     const ilkCumle = (x: string) => String(x || '').split(/(?<=[.?!])\s/)[0];
-    slayt = await urunSlaytlari({
+    const slaytMetin = {
       problemKisa: kisaltt(m.problem_kisa || ilkCumle(m.problem), 70),
       dertler: (m.dertler?.length ? m.dertler : (m.karsilastirma || []).map((r: any) => r.klasik)).map((x: string) => kisaltt(String(x).replace(/^[✘✔\s]+/, ''), 40)).slice(0, 3),
       baslik: kisaltt(m.cozum ? ilkCumle(m.cozum) : m.baslik, 70), maddeler: (m.maddeler || []).map((x: string) => kisaltt(x, 48)),
       karsilastirma: (m.karsilastirma || []).map((r: any) => ({ ozellik: r.ozellik, biz: kisaltt(r.biz, 48), klasik: kisaltt(r.klasik, 48) })),
       adimlar: (m.adimlar || []).map((x: string) => kisaltt(x, 90)), kisaAd,
-    }, temizFoto[0] || tedarikFoto[0] || ref.gorsel, yukle, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`);
+    };
+    const slaytFoto = temizFoto[0] || tedarikFoto[0] || ref.gorsel;
+    const slaytKlasor = `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`;
+    // Önce Higgsfield ile gerçek fotoğraflı reklam görselleri; eksik kalanlar şablon slaytıyla tamamlanır
+    let hfS: typeof slayt = {};
+    try { const { hfReklamSlaytlari } = await import('./hfSlaytlar'); hfS = await hfReklamSlaytlari(slaytMetin, slaytFoto, String(tarif || ''), yukle, slaytKlasor); } catch { /* yedek: şablon */ }
+    const sablon = await urunSlaytlari(slaytMetin, slaytFoto, yukle, slaytKlasor);
+    slayt = { ...sablon, ...hfS };
   } catch { /* slaytlar opsiyonel */ }
   const info = slayt.fayda || null;
   void etiketler;
