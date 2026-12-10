@@ -552,6 +552,19 @@ export async function urunlerimIslem(form: FormData) {
       await sa.urunSil(id);
       if (t) await d.from('ai_taslak').update({ shopify_id: null, shopify_url: null, durum: null }).eq('anahtar', t.anahtar);
       mesaj = '🗑 Ürün Shopify\'dan silindi.';
+    } else if (islem === 'pod_sahne') {
+      // Mevcut POD ürününe mankenli fotoğraflar
+      const baslik = String(form.get('baslik') || '');
+      const gorsel = String(form.get('gorsel') || '');
+      if (!gorsel) throw new Error('Ürünün ana görseli yok.');
+      const slogan = baslik.split(/\s+(Rückendruck|Frontdruck|\|)/)[0].trim();
+      const yer: 'back' | 'front' = /Frontdruck/i.test(baslik) ? 'front' : 'back';
+      const tip = /T-?Shirt/i.test(baslik) ? 'T-Shirt' : /Tasse/i.test(baslik) ? 'Tasse' : /Poster/i.test(baslik) ? 'Poster' : 'Hoodie';
+      const { podSahneKaydet } = await import('@/lib/podSahne');
+      await podSahneKaydet({ urunId: id, baslik, slogan, yer, urunTipi: tip, anaMockup: gorsel.split('?')[0], partner: /Kinder|Partner/i.test(baslik) });
+      const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
+      try { await fetch(`${base}/api/pod-sahne?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&id=${encodeURIComponent(id)}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
+      mesaj = '📸 Mankenli fotoğraflar üretiliyor (2–3 dk). Sonra ürünü aç.';
     } else if (islem === 'yenile') {
       if (!t) throw new Error('Bu ürün Vuruş Radarı ile eklenmemiş; yeniden üretilemez.');
       // Çift basma kilidi: aynı ürün 12 dk içinde ikinci kez üretilmez (boşa görsel parası harcanmasın)

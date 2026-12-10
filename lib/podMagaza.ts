@@ -114,6 +114,7 @@ export async function podMagazayaEkle(briefId: number, i: number, renkSeti: 'koy
   const sahneler = ['a cozy rustic workshop wall with wooden shelves and tools, warm evening light', 'a bright Scandinavian living room with a wooden hanger rack and plants'];
   const arkaPlanli: Mockup[] = [];
   try {
+    if ((await import('./higgsfield')).hfVar()) throw new Error('higgsfield');
     const { podArkaPlan } = await import('./podArka');
     const { yukle } = await import('./ai');
     const adaylar = [mockA.find(m => m.ana), mockB.find(m => m.ana)].filter(Boolean) as Mockup[];
@@ -201,6 +202,18 @@ ${tablo || tabloK ? '<p><small>Maße am flach liegenden Hoodie gemessen, Abweich
     const h = await varyantGorselleri(sonuc.id, atamalar);
     if (h.length) sonuc.uyari.push('Varyant görselleri: ' + h[0]);
   } catch (e: any) { sonuc.uyari.push('Varyant görselleri atanamadı: ' + String(e?.message || e).slice(0, 120)); }
+  // Mankenli yaşam fotoğrafları (Higgsfield) ayrı arka plan çağrısında üretilir
+  try {
+    const { hfVar } = await import('./higgsfield');
+    const ana = mockA.find(m => m.ana) || mockA[0];
+    if (hfVar() && ana) {
+      const { podSahneKaydet } = await import('./podSahne');
+      await podSahneKaydet({ urunId: sonuc.id, baslik, slogan, yer, urunTipi: 'Hoodie', anaMockup: ana.url, cocukMockup: mockK[0]?.url || null, partner: !!(motivler.length || kidsKalip) });
+      const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
+      try { await fetch(`${base}/api/pod-sahne?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&id=${encodeURIComponent(sonuc.id)}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
+      sonuc.uyari.push('📸 Mankenli fotoğraflar 2–3 dk içinde galeriye eklenecek.');
+    }
+  } catch { /* opsiyonel */ }
   await d.from('ayarlar').upsert({ anahtar: `pf_bekleyen:${sonuc.id}`, deger: JSON.stringify({ tasarim, yer, eslesme, briefId, i, adminUrl: sonuc.adminUrl }) }, { onConflict: 'anahtar' });
   await d.from('pod_brif').update({ gorseller: { ...(b.gorseller || {}), [`urun_${i}`]: sonuc.adminUrl, [`pid_${i}`]: sonuc.id } }).eq('id', briefId);
 

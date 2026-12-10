@@ -249,3 +249,14 @@ export async function sayfaVerisiGuncelle(urunId: string, ozellikler: any[]): Pr
     { p: { id: urunId, metafields: [{ namespace: 'vurus', key: 'sayfa', type: 'json', value: JSON.stringify(s) }] } });
   const e = u.productUpdate.userErrors; if (e?.length) throw new Error(e.map((x: any) => x.message).join('; '));
 }
+
+// Yeni görselleri ürüne ekler ve ana görselin hemen arkasına (2., 3. … sıraya) taşır
+export async function podSahneEkle(urunId: string, urls: string[], alt: string): Promise<void> {
+  const once = new Set((await urunMedyalari(urunId)).map(m => m.id));
+  const g: any = await gql(`mutation($p: ProductUpdateInput!, $m: [CreateMediaInput!]) { productUpdate(product: $p, media: $m) { userErrors { message } } }`,
+    { p: { id: urunId }, m: urls.map(src => ({ originalSource: src, mediaContentType: 'IMAGE', alt })) });
+  const e = g.productUpdate.userErrors; if (e?.length) throw new Error(e.map((x: any) => x.message).join('; '));
+  const yeni = (await urunMedyalari(urunId)).filter(m => !once.has(m.id));
+  if (yeni.length) await gql(`mutation($id: ID!, $moves: [MoveInput!]!) { productReorderMedia(id: $id, moves: $moves) { mediaUserErrors { message } } }`,
+    { id: urunId, moves: yeni.map((m, i) => ({ id: m.id, newPosition: String(1 + i) })) }).catch(() => null);
+}
