@@ -11,6 +11,8 @@ export default async function Urunlerim({ searchParams }: { searchParams: Promis
   try { urunler = await magazaUrunleri(); } catch (e: any) { hata = String(e?.message || e); }
   const { data: tas } = await db().from('ai_taslak').select('anahtar,shopify_id');
   const { data: uu } = await db().from('urunler').select('anahtar,son_islem');
+  const { data: ps } = await db().from('ayarlar').select('anahtar,deger').like('anahtar', 'pod_sahne_sonuc:%');
+  const sahneOf = new Map((ps || []).map((x: any) => [String(x.anahtar).replace('pod_sahne_sonuc:', ''), x.deger]));
   const anahtarOf = new Map((tas || []).filter((t: any) => t.shopify_id).map((t: any) => [t.shopify_id, t.anahtar]));
   const islemOf = new Map((uu || []).map((u: any) => [u.anahtar, u.son_islem]));
   const f = sp.f || 'hepsi';
@@ -42,6 +44,7 @@ export default async function Urunlerim({ searchParams }: { searchParams: Promis
                 {anahtar ? ' · Vuruş Radarı' : ''}
               </span>
               {son && <p className="sm mu" style={{ margin: '4px 0 0' }}>{String(son).slice(0, 140)}</p>}
+              {sahneOf.get(u.id) && <p className="sm mu" style={{ margin: '4px 0 0' }}>{String(sahneOf.get(u.id)).slice(0, 220)}</p>}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                 <a href={u.adminUrl} target="_blank"><button type="button" className="ghost">Shopify'da aç</button></a>
                 {u.onlineUrl && <a href={u.onlineUrl} target="_blank"><button type="button" className="ghost">Mağazada gör</button></a>}

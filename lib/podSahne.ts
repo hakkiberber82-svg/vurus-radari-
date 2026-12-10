@@ -26,15 +26,16 @@ export async function podSahneUret(urunId: string): Promise<string> {
     { p: `Gift scene: exactly this ${tip} on a wooden table next to wrapping paper and a small card, warm light, print clearly readable. ${sabit}`, ref: [is.anaMockup], oran: '4:3' },
   ];
   const { yukle } = await import('@/lib/ai');
+  const hatalar: string[] = [];
   const urls = (await Promise.all(sahneler.map(async (s, n) => {
     try {
       const [u] = await hfGorsel(s.p, s.ref, s.oran);
       const r = await fetch(u, { signal: AbortSignal.timeout(30_000) });
       if (!r.ok) return null;
       return await yukle(new Uint8Array(await r.arrayBuffer()), `pod/sahne/${urunId.split('/').pop()}-${n}-${Date.now()}.png`);
-    } catch (e) { console.error('POD sahne atlandı', n, e); return null; }
+    } catch (e: any) { hatalar.push(String(e?.message || e).slice(0, 120)); console.error('POD sahne atlandı', n, e); return null; }
   }))).filter((x): x is string => !!x);
-  if (!urls.length) return 'Mankenli fotoğraf üretilemedi.';
+  if (!urls.length) return 'Mankenli fotoğraf üretilemedi: ' + (hatalar[0] || 'bilinmeyen hata');
   const { podSahneEkle } = await import('@/lib/shopifyAdmin');
   await podSahneEkle(urunId, urls, is.baslik);
   await d.from('ayarlar').delete().eq('anahtar', `pod_sahne:${urunId}`);
