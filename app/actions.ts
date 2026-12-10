@@ -527,3 +527,9 @@ export async function yenilemeyiDurdur() {
   await yenilemeDurdur();
   redirect('/ayarlar?mesaj=' + encodeURIComponent('⏹ Yenileme durduruldu (şu an işlenen ürün bitirilir).'));
 }
+
+export async function higgsfieldBaglantiTest() {
+  const { hfTest } = await import('@/lib/higgsfield');
+  const r = await hfTest();
+  redirect('/ayarlar?mesaj=' + encodeURIComponent(r.mesaj));
+}

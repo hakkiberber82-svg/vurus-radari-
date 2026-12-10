@@ -227,7 +227,46 @@ export async function gorselKaydet(url: string, yol: string): Promise<string> {
   return yukle(new Uint8Array(await r.arrayBuffer()), yol);
 }
 
+// Higgsfield varsa ürün görselleri önce orada üretilir (maske/şeffaf arka plan gerektirenler OpenAI'da kalır); hata olursa OpenAI'ya düşer.
+async function higgsfieldDene(kur: (model: string, sade: boolean) => FormData | object): Promise<string[] | null> {
+  const { hfVar, hfGorsel, oranBul } = await import('@/lib/higgsfield');
+  if (!hfVar() || process.env.HF_KAPALI === '1') return null;
+  const g = kur('gpt-image-1', false);
+  let prompt = '', size: string | null = null, maske = false, seffaf = false;
+  const bloblar: Blob[] = [];
+  if (g instanceof FormData) {
+    prompt = String(g.get('prompt') || '');
+    size = g.get('size') as string | null;
+    maske = g.has('mask');
+    seffaf = g.get('background') === 'transparent';
+    for (const anah of ['image', 'image[]']) for (const v of g.getAll(anah)) if (v instanceof Blob) bloblar.push(v);
+  } else {
+    const o = g as any;
+    prompt = String(o.prompt || ''); size = o.size || null; seffaf = o.background === 'transparent';
+  }
+  if (!prompt || maske || seffaf) return null;
+  try {
+    const urls: string[] = [];
+    for (const b of bloblar) {
+      const bayt = new Uint8Array(await b.arrayBuffer());
+      urls.push(await yukle(bayt, `hf-girdi/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`));
+    }
+    const cikti = await hfGorsel(prompt, urls, oranBul(size));
+    const sonuc: string[] = [];
+    for (const u of cikti.slice(0, 1)) {
+      const r = await fetch(u, { signal: AbortSignal.timeout(30_000) });
+      if (!r.ok) continue;
+      const bayt = new Uint8Array(await r.arrayBuffer());
+      let ikili = ''; for (let i = 0; i < bayt.length; i += 0x8000) ikili += String.fromCharCode(...bayt.subarray(i, i + 0x8000));
+      sonuc.push(btoa(ikili));
+    }
+    return sonuc.length ? sonuc : null;
+  } catch (e) { console.error('Higgsfield → OpenAI yedeğine geçildi:', e); return null; }
+}
+
 async function openaiGorsel(yol: '/images/edits' | '/images/generations', kur: (model: string, sade: boolean) => FormData | object): Promise<string[]> {
+  const hf = await higgsfieldDene(kur);
+  if (hf) return hf;
   const k = process.env.OPENAI_API_KEY;
   if (!k) throw new Error('OPENAI_API_KEY eksik.');
   let sonHata = '';

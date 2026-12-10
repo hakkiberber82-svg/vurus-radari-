@@ -3,7 +3,7 @@ import { aktifUlkeler, BUTCE } from '@/lib/config';
 import { buAyHarcama } from '@/lib/scan';
 import { tarih } from '@/components/Ufak';
 import { baglantiDurumu } from '@/lib/shopifyAdmin';
-import { cjBaglantiTest, printfulBaglantiTest, tumUrunleriYenile, yenilemeyiDurdur, cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
+import { higgsfieldBaglantiTest, cjBaglantiTest, printfulBaglantiTest, tumUrunleriYenile, yenilemeyiDurdur, cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +48,13 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
           ? <><p className="bilgi">⏳ Sürüyor: {kuyruk.toplam - kuyruk.liste.length}/{kuyruk.toplam}{kuyruk.su_an ? ` · şu an: ${kuyruk.su_an}` : ''}</p>
               <form action={yenilemeyiDurdur}><button className="ghost">Durdur</button></form></>
           : <form action={tumUrunleriYenile}><button type="submit" disabled={!urunSayisi}>Tüm ürünleri yenile</button></form>}
+      </div>
+      <div className="pn">
+        <h2 style={{ marginTop: 0 }}>Higgsfield (görseller)</h2>
+        {process.env.HF_API_KEY_ID && process.env.HF_API_KEY_SECRET
+          ? <p className="bilgi">🔑 Anahtar tanımlı. Ürün ve POD sahne görselleri Higgsfield ile üretilir; hata olursa OpenAI yedek olarak devreye girer.</p>
+          : <p className="uyari">❌ HF_API_KEY_ID / HF_API_KEY_SECRET tanımlı değil. Görseller OpenAI ile üretiliyor.</p>}
+        <form action={higgsfieldBaglantiTest}><button type="submit">Bağlantıyı test et</button></form>
       </div>
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>CJdropshipping</h2>
