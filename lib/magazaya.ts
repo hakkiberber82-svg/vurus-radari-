@@ -39,6 +39,16 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   const eksikMi = (x: any) => !x?.maddeler?.length || !x?.ozellikler?.length || !x?.adimlar?.length || !x?.sss?.length || !x?.problem;
   let m = await metinUret();
   if (eksikMi(m)) { const m2 = await metinUret().catch(() => null); if (m2 && !eksikMi(m2)) m = m2; }
+  // Hâlâ eksikse önceki (dolu) taslaktaki bölümlerle tamamla: yenileme sayfayı asla eskisinden fakir yapmasın
+  if (eksikMi(m)) {
+    const { data: eski } = await d.from('ai_taslak').select('metin').eq('anahtar', anahtar).maybeSingle();
+    const e: any = eski?.metin || {};
+    for (const k of ['maddeler', 'ozellikler', 'adimlar', 'sss', 'karsilastirma', 'dertler', 'kutu_icerigi'] as const) {
+      if (!(m as any)[k]?.length && e[k]?.length) (m as any)[k] = k === 'ozellikler' ? e[k].map((o: any) => ({ ikon: o.ikon, baslik: o.baslik, metin: o.metin })) : e[k];
+    }
+    for (const k of ['problem', 'cozum', 'problem_kisa'] as const) if (!(m as any)[k] && e[k]) (m as any)[k] = e[k];
+    if (eksikMi(m)) throw new Error('Sayfa metni eksik üretildi (özellikler/adımlar/SSS yok); mağazadaki sayfa değiştirilmedi. Birkaç dakika sonra tekrar dene.');
+  }
   // Fable ürünü en iyi anlatan tedarikçiyi seçer; görseller ve alış fiyatı ondan alınır
   const sec = Number(m.tedarikci_sec);
   if (sec >= 1 && adaylar[sec - 1]) ref = adaylar[sec - 1];
