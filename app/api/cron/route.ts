@@ -6,7 +6,6 @@ import { aktifUlkeler } from '@/lib/config';
 import { abdBaslat } from '@/lib/abd';
 import { ttsBaslat } from '@/lib/tts';
 import { amzBaslat } from '@/lib/amzTrend';
-import { vayGuncelle } from '@/lib/vay';
 import { podAbdBaslat } from '@/lib/podAbd';
 
 export const dynamic = 'force-dynamic';
@@ -29,8 +28,14 @@ export async function GET(req: NextRequest) {
   // TikTok Shop ABD → Almanya: haftada bir, çarşamba
   // Amazon ABD Movers & Shakers: salı ve cuma
   if (!tur && [2, 5].includes(new Date().getUTCDay())) { try { sonuc.push({ ulke: 'US-AMZ', ...(await amzBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US-AMZ', ok: false, mesaj: String(e?.message || e) }); } }
-  // Her gün: yeni ürünlere "vay be" puanı
-  if (!tur) { try { sonuc.push({ ulke: 'VAY', ok: true, mesaj: await vayGuncelle(60) }); } catch (e: any) { sonuc.push({ ulke: 'VAY', ok: false, mesaj: String(e?.message || e) }); } }
+  // Her gün: rakip mağaza yenileri, Google Trends doğrulaması ve "vay be" puanı — ayrı arka plan çağrılarında (cron 60 sn sınırı)
+  if (!tur) {
+    const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
+    for (const gorev of ['rakip', 'trend', 'vay']) {
+      try { await fetch(`${base}/api/is?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&gorev=${gorev}`, { method: 'POST', signal: AbortSignal.timeout(3000) }); } catch { /* arka planda sürer */ }
+      sonuc.push({ ulke: gorev.toUpperCase(), ok: true, mesaj: 'arka planda başlatıldı' });
+    }
+  }
   if (!tur && new Date().getUTCDay() === 3) { try { sonuc.push({ ulke: 'US-TTS', ...(await ttsBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US-TTS', ok: false, mesaj: String(e?.message || e) }); } }
   return NextResponse.json({ sonuc });
 }

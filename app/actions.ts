@@ -600,3 +600,23 @@ export async function vaySimdi(form: FormData) {
   try { const { vayGuncelle } = await import('@/lib/vay'); m = await vayGuncelle(60); } catch (e: any) { m = String(e?.message || e); }
   redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m)}`);
 }
+
+export async function rakipSimdi(form: FormData) {
+  const geri = String(form.get('geri') || '/?asama=rakip');
+  let m: string;
+  try { const { magazalariTara } = await import('@/lib/magazaTakip'); m = await magazalariTara(); } catch (e: any) { m = String(e?.message || e); }
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m.slice(0, 600))}`);
+}
+
+export async function trendSimdi(form: FormData) {
+  const geri = String(form.get('geri') || '/?asama=vurus');
+  let m: string;
+  try { const { trendGuncelle } = await import('@/lib/trend'); m = await trendGuncelle(25); } catch (e: any) { m = String(e?.message || e); }
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m)}`);
+}
+
+export async function izlenenKaydet(form: FormData) {
+  const { izlenenMagazalarKaydet } = await import('@/lib/magazaTakip');
+  const l = await izlenenMagazalarKaydet(String(form.get('liste') || ''));
+  redirect('/ayarlar?mesaj=' + encodeURIComponent(`🏪 ${l.length} mağaza izleniyor.`));
+}

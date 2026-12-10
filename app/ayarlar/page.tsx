@@ -3,7 +3,7 @@ import { aktifUlkeler, BUTCE } from '@/lib/config';
 import { buAyHarcama } from '@/lib/scan';
 import { tarih } from '@/components/Ufak';
 import { baglantiDurumu } from '@/lib/shopifyAdmin';
-import { higgsfieldBaglantiTest, cjBaglantiTest, printfulBaglantiTest, tumUrunleriYenile, yenilemeyiDurdur, cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
+import { izlenenKaydet, higgsfieldBaglantiTest, cjBaglantiTest, printfulBaglantiTest, tumUrunleriYenile, yenilemeyiDurdur, cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +24,8 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
   ]);
   const { kuyrukDurumu, magazadakiUrunSayisi } = await import('@/lib/yenile');
   const [kuyruk, urunSayisi] = await Promise.all([kuyrukDurumu().catch(() => null), magazadakiUrunSayisi().catch(() => 0)]);
+  const { izlenenMagazalar } = await import('@/lib/magazaTakip');
+  const izlenen = await izlenenMagazalar().catch(() => [] as string[]);
   const aktifMagaza = (mg || []).filter((m: any) => m.aktif).length;
 
   return (
@@ -48,6 +50,14 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
           ? <><p className="bilgi">⏳ Sürüyor: {kuyruk.toplam - kuyruk.liste.length}/{kuyruk.toplam}{kuyruk.su_an ? ` · şu an: ${kuyruk.su_an}` : ''}</p>
               <form action={yenilemeyiDurdur}><button className="ghost">Durdur</button></form></>
           : <form action={tumUrunleriYenile}><button type="submit" disabled={!urunSayisi}>Tüm ürünleri yenile</button></form>}
+      </div>
+      <div className="pn">
+        <h2 style={{ marginTop: 0 }}>🏪 İzlenen rakip mağazalar</h2>
+        <p className="sm mu">Başarılı Alman Shopify mağazaları. Her gün yeni eklenen ürünleri Radar → "Rakip yenileri"ne düşer. Her satıra bir alan adı (ör. pfotchenliebe.com).</p>
+        <form action={izlenenKaydet}>
+          <textarea name="liste" rows={6} defaultValue={izlenen.join('\n')} style={{ width: '100%' }} />
+          <button type="submit">Kaydet</button>
+        </form>
       </div>
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>Higgsfield (görseller)</h2>
