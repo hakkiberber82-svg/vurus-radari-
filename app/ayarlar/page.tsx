@@ -67,7 +67,7 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
             {oneriler.map(o => (
               <label key={o.domain} className="sm" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '6px 0', borderBottom: '1px solid #eef1f6' }}>
                 <input type="checkbox" name="dom" value={o.domain} />
-                <span><b>{o.domain}</b> · {o.urunSayisi} ürün · en uzun reklam {o.enUzunGun} gün · {o.aktif} aktif reklam<br /><span className="mu">ör. {o.ornek}</span> · <a href={`https://${o.domain}`} target="_blank">aç</a></span>
+                <span><b>{o.domain}</b>{o.urunSayisi ? ` · ${o.urunSayisi} ürün` : ''} · en uzun reklam {o.enUzunGun} gün · {o.aktif} aktif reklam<br /><span className="mu">{o.ornek ? `ürün: ${o.ornek}` : ''}</span> · <a href={`https://${o.domain}`} target="_blank">aç</a></span>
               </label>
             ))}
             <button type="submit" style={{ marginTop: 8 }}>Seçilenleri izlemeye ekle</button>

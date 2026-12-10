@@ -85,25 +85,28 @@ export async function magazaOnerileri(): Promise<MagazaOneri[]> {
   const { data: pr } = await d.from('ayarlar').select('anahtar,deger').like('anahtar', 'mprofil:%');
   const profil = new Map<string, any>();
   for (const r of pr || []) { try { profil.set(String(r.anahtar).slice(8), JSON.parse(r.deger)); } catch { /* */ } }
-  const sinir = new Date(Date.now() - 75 * GUN).toISOString();
-  const { data: urunler } = await d.from('urunler').select('ad,magazalar,ilk_reklam,aktif_reklam,guncellendi,ulke').eq('ulke', 'DE').gte('guncellendi', sinir).limit(3000);
   const izlenen = new Set(await izlenenMagazalar());
-  const { podMu, ELE } = await import('./abd');
+  const BUYUK = /amazon|ebay|otto|zalando|temu|shein|aliexpress|lidl|aldi|kaufland|mediamarkt|saturn|ikea|dm\.de|rossmann|tchibo|douglas|apple|google|facebook|instagram|tiktok|youtube/i;
+  // Reklam analizlerindeki reklamveren listeleri (alan adı, Shopify mi, en uzun reklam, aktif mi)
+  const sinir = new Date(Date.now() - 75 * GUN).toISOString();
+  const { data: tr } = await d.from('taramalar').select('ulke,ozet').eq('platform', 'analiz').eq('durum', 'bitti').gte('basladi', sinir).limit(400);
   const ist = new Map<string, MagazaOneri>();
-  for (const u of urunler || []) {
-    if (ELE.test(String(u.ad || '')) || podMu(u)) continue;
-    const gun = u.ilk_reklam ? Math.round((Date.now() - Date.parse(u.ilk_reklam)) / GUN) : 0;
-    for (const m of (u.magazalar || []) as string[]) {
-      const dom = String(m || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+  for (const t of tr || []) {
+    if (t.ulke && t.ulke !== 'DE') continue;
+    const sonuc = t.ozet?.sonuc;
+    const sorgu = String(t.ozet?.sorgu || '');
+    for (const rv of (sonuc?.reklamverenler || []) as any[]) {
+      const dom = String(rv.alanAdi || '').toLowerCase().replace(/^www\./, '');
+      if (!dom || izlenen.has(dom) || BUYUK.test(dom) || rv.shopify === false) continue;
       const p = profil.get(dom);
-      if (!dom || izlenen.has(dom) || !p || p.cop || !(p.urun >= 3 && p.urun <= 400)) continue;
-      const o = ist.get(dom) || { domain: dom, urunSayisi: p.urun, reklamliUrun: 0, enUzunGun: 0, aktif: 0, ornek: '' };
-      o.reklamliUrun++; o.enUzunGun = Math.max(o.enUzunGun, gun); o.aktif += Number(u.aktif_reklam || 0);
-      if (!o.ornek) o.ornek = String(u.ad || '').slice(0, 60);
+      if (p?.cop) continue;
+      const o = ist.get(dom) || { domain: dom, urunSayisi: p?.urun ?? 0, reklamliUrun: 0, enUzunGun: 0, aktif: 0, ornek: '' };
+      o.reklamliUrun++; o.enUzunGun = Math.max(o.enUzunGun, Number(rv.enUzunGun) || 0); o.aktif += rv.durdu ? 0 : Number(rv.aktif) || 0;
+      if (!o.ornek && sorgu) o.ornek = sorgu.slice(0, 60);
       ist.set(dom, o);
     }
   }
-  return [...ist.values()].filter(o => o.enUzunGun >= 30).sort((a, b) => b.enUzunGun + b.aktif * 2 - (a.enUzunGun + a.aktif * 2)).slice(0, 25);
+  return [...ist.values()].filter(o => o.enUzunGun >= 30 && (!o.urunSayisi || o.urunSayisi <= 400)).sort((a, b) => b.enUzunGun + b.aktif * 2 - (a.enUzunGun + a.aktif * 2)).slice(0, 30);
 }
 
 export async function magazaEkle(domainler: string[]): Promise<string[]> {
