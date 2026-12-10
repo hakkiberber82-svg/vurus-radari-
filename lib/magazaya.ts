@@ -30,11 +30,15 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
     aramaKelimeleri(anahtar).then(k => amazonArastirma(k.en)).catch(() => ''),
   ]);
   const tedarikDetay = tdet ? [`Özellikler: ${tdet.ozellikler}`, `Açıklama: ${tdet.aciklama}`, tdet.kargo ? `Almanya'ya kargo: ${tdet.kargo}` : ''].filter(Boolean).join('\n') : null;
-  const m = await urunMetniUret({
+  const metinUret = () => urunMetniUret({
     tedarikDetay, amazon: amz || null,
     ad: u.ad, rakipBaslik: u.ad, tedarikBaslik: ref.baslik, tedarikler: adaylar.map((t: any) => `${t.baslik} (${t.fiyat_eur ?? '?'} €)`), fiyat: u.satis_fiyat ? Number(u.satis_fiyat) : u.fiyat ? Number(u.fiyat) : null,
     alis, notlar: [u.problem ? `Çözdüğü dert (müşteri ağzından): ${u.problem}` : '', u.hedef_kitle ? `Hedef kitle: ${u.hedef_kitle}` : '', u.not_metni || ''].filter(Boolean).join(' | ') || null, reklamMetinleri: (rk || []).map((x: any) => String(x.metin)),
   });
+  // Satış sayfası bölümleri eksik gelirse (özellikler, adımlar, SSS…) bir kez daha üret: eksik sayfa satmaz
+  const eksikMi = (x: any) => !x?.maddeler?.length || !x?.ozellikler?.length || !x?.adimlar?.length || !x?.sss?.length || !x?.problem;
+  let m = await metinUret();
+  if (eksikMi(m)) { const m2 = await metinUret().catch(() => null); if (m2 && !eksikMi(m2)) m = m2; }
   // Fable ürünü en iyi anlatan tedarikçiyi seçer; görseller ve alış fiyatı ondan alınır
   const sec = Number(m.tedarikci_sec);
   if (sec >= 1 && adaylar[sec - 1]) ref = adaylar[sec - 1];
