@@ -3,7 +3,7 @@ import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
 import { abdSimdi, ttsSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle } from './actions';
 import { GonderButon } from '@/components/GonderButon';
-import { ABD_SONUC, abdDurum, ELE, ELEKTRIK } from '@/lib/abd';
+import { ABD_SONUC, abdDurum, ELE, ELEKTRIK, podMu } from '@/lib/abd';
 import { kanitAnaliz } from '@/lib/kanit';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 
@@ -28,15 +28,18 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   }
 
   const { data: hepsi } = await d.from('urunler').select('*').eq('ulke', ulke).order('puan', { ascending: false }).limit(400);
-  const urunler = (hepsi || []).filter((u: any) => kuralDisiGoster || !u.kural_disi);
+  const tumu = (hepsi || []).filter((u: any) => kuralDisiGoster || !u.kural_disi);
+  // Kişiselleştirilmiş/baskılı ürünler (Tasse, Poster, T-Shirt…) radardan ayrılır → POD sekmesi
+  const podListe = tumu.filter(podMu);
+  const urunler = tumu.filter((u: any) => !podMu(u));
   const sayac: Record<string, number> = {};
   for (const u of urunler) sayac[u.asama] = (sayac[u.asama] || 0) + 1;
   // Fırsatlar sıralaması: Almanya reklam sonucu + Amazon sonucu birlikte (en iyi: boşluk/erken + Amazon fiyatı yüksek)
   const abdPazar = asama === 'abd' ? await pazarSonuclari(urunler.filter((u: any) => u.asama === 'abd').map((u: any) => u.anahtar)).catch(() => new Map()) : new Map();
   const PZ: Record<string, number> = { uygun: 0, yok: 0, dikkat: 1, ucuz: 5 };
   const abdRank = (u: any) => { const a = u.puan_detay?.abd; if (a?.durum === 'elendi') return 9; if (a?.durum === 'aday') return 6; const de = a?.de?.sonuc; const p: any = abdPazar.get(u.anahtar); return (de === 'gec' ? 3 : de ? 0 : 2) + (p?.durum === 'bitti' ? PZ[p.karar] ?? 1 : 1); };
-  const goster = urunler
-    .filter((u: any) => asama === 'kanit' ? kanitAnaliz(u).kanitli && !ELE.test(String(u.ad || '')) && u.problem_analiz?.riskli !== true : asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
+  const goster = (asama === 'pod' ? podListe : urunler)
+    .filter((u: any) => asama === 'kanit' ? kanitAnaliz(u).kanitli && !ELE.test(String(u.ad || '')) && u.problem_analiz?.riskli !== true : asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'pod' ? true : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
     .sort((a: any, b: any) => asama === 'kanit' ? kanitAnaliz(b).skor - kanitAnaliz(a).skor || (b.problem_puan ?? 0) - (a.problem_puan ?? 0) || b.puan - a.puan : asama === 'abd' ? abdRank(a) - abdRank(b) || (b.puan + (b.problem_puan ?? 0)) - (a.puan + (a.problem_puan ?? 0)) : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
     .slice(0, 120);
   const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama))
@@ -66,6 +69,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     ['izleniyor', 'İzlenen', sayac.izleniyor || 0],
     ['kalkti', 'Kalktı', sayac.kalkti || 0],
     ['favori', '★ Favoriler', urunler.filter((u: any) => u.favori).length],
+    ['pod', "🎨 POD'a uygun", podListe.length],
   ];
 
   return (

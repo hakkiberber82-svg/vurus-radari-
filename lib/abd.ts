@@ -244,3 +244,7 @@ export async function zincirDevam(anahtar: string, ucuz: boolean, etiket: string
   await d.from('urunler').update({ puan_detay: { abd: { ...abd, durum: r.ok ? 'analiz' : 'hata' } }, son_islem: r.ok ? `${etiket} · 🇩🇪 Almanya reklam analizi yapılıyor…` : r.mesaj.slice(0, 300) }).eq('anahtar', anahtar);
   return r.ok ? 'Almanya analizine gönderildi' : r.mesaj;
 }
+
+// POD'a uygun ürünler (kişiselleştirilmiş, baskılı): radarda problem çözen ürünlerden ayrılır, POD tarafına gider
+export const POD = /(personali[sz](iert|ed)|personalised|custom(ized)?|individuell|wunschname|wunschtext|mit (dein|ihr|eure)\w* (name|namen|foto|bild|text)|namen?s?(tasse|kette|schild|kissen)|(tasse|becher|mug)s?\b|kaffeetasse|poster|leinwand|canvas|wandbild|kunstdruck|fotodruck|bilderrahmen|t-?shirt|hoodie|kapuzenpullover|sweatshirt|pullover|tank ?top|kissenbezug|fotokissen|fotodecke|kuscheldecke mit|fußmatte|fussmatte|türschild|tuerschild|aufkleber|sticker|handyh(ü|ue)lle|phone ?case|tote ?bag|jutebeutel|socken mit|stammbaum|sternenkarte|star ?map|haustierportr(ä|ae)t|pet portrait|family shirt|partnerlook)/i;
+export const podMu = (u: any) => POD.test(`${u?.ad || ''} ${u?.problem_analiz?.urun_adi_de || ''} ${u?.problem_analiz?.urun_adi || ''}`);

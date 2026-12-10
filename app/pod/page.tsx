@@ -72,6 +72,7 @@ export default async function Pod({ searchParams }: { searchParams: Promise<{ ti
       <>
         <p><a href={filtre(tip)}>← POD Radarı</a></p>
         <h1>👕 {ad}</h1>
+        <p className="sm">🎨 Radarda bulunan kişiselleştirilmiş/baskılı ürünler (Tasse, Poster, T-Shirt…) artık ayrı listede: <a href="/?asama=pod">Radar → POD'a uygun</a></p>
         <p className="sm mu">{reklamlar.length} aktif reklam · {mag.size} mağaza · {reklamlar.filter((r: any) => r.start_date && Date.now() - Date.parse(r.start_date) >= 30 * 86_400_000).length} tanesi 30+ gündür yayında{tip ? ` · sadece ${tip}` : ''}</p>
         <div className="satir" style={{ margin: '8px 0 12px', gap: 10, flexWrap: 'wrap' }}>
           <form action={podFormatUret}><input type="hidden" name="tema" value={sp.tema} /><input type="hidden" name="tip" value={tip || ''} /><GonderButon bekleme="Kazanan formatlar analiz ediliyor…|En uzun süredir yayında olan reklamlar inceleniyor, 30–60 saniye.">🏆 Kazanan formatları bul + özgün tasarım</GonderButon></form>

@@ -46,8 +46,8 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   }
   const { pazarSonuclari, pazarBaslat, PAZAR_KARAR } = await import('./pazar');
   const pazar = await pazarSonuclari((abdUrunler || []).map((u: any) => u.anahtar));
-  const { ELE, ELEKTRIK } = await import('./abd');
-  const abdAday = (abdUrunler || []).filter((u: any) => !atla.has(u.anahtar) && !ELE.test(String(u.ad || '')) && !ELEKTRIK.test(String(u.ad || '')) && SIRA[u.puan_detay?.abd?.de?.sonuc] != null && u.problem_puan != null && u.problem_puan >= esikAbd - 10 && pazar.get(u.anahtar)?.karar !== 'ucuz')
+  const { ELE, ELEKTRIK, podMu } = await import('./abd');
+  const abdAday = (abdUrunler || []).filter((u: any) => !atla.has(u.anahtar) && !podMu(u) && !ELE.test(String(u.ad || '')) && !ELEKTRIK.test(String(u.ad || '')) && SIRA[u.puan_detay?.abd?.de?.sonuc] != null && u.problem_puan != null && u.problem_puan >= esikAbd - 10 && pazar.get(u.anahtar)?.karar !== 'ucuz')
     .sort((a: any, b: any) => SIRA[a.puan_detay.abd.de.sonuc] - SIRA[b.puan_detay.abd.de.sonuc] || (b.puan + (b.problem_puan ?? 50)) - (a.puan + (a.problem_puan ?? 50)))
     .slice(0, adet);
   if (abdAday.length) {
@@ -79,7 +79,7 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
     .eq('ulke', ulke).in('asama', ['peron', 'isiniyor', 'kalkti']).is('kural_disi', null).not('gorsel_url', 'is', null)
     .order('puan', { ascending: false }).limit(60);
   const esik = Number(process.env.PROBLEM_ESIK ?? 60);
-  const uygun = (adaylar || []).filter((u: any) => !atla.has(u.anahtar) && !String(u.anahtar).startsWith('analiz:') && !ELE.test(String(u.ad || '')) && !ELEKTRIK.test(String(u.ad || '')));
+  const uygun = (adaylar || []).filter((u: any) => !atla.has(u.anahtar) && !String(u.anahtar).startsWith('analiz:') && !podMu(u) && !ELE.test(String(u.ad || '')) && !ELEKTRIK.test(String(u.ad || '')));
   // Önce kanıtlı kazananlar (para kazandığı belli olan), sprey reklamlı test ürünleri hiç alınmaz
   const { kanitAnaliz } = await import('./kanit');
   const problemli = uygun.filter((u: any) => (u.problem_puan ?? -1) >= esik && !kanitAnaliz(u).sprey && !kanitAnaliz(u).testMagaza && (u.asama !== 'kalkti' || kanitAnaliz(u).kanitli))
