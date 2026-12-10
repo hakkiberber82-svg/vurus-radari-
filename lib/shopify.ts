@@ -111,3 +111,15 @@ export async function urunSecenekleri(link: string): Promise<Secenekler | null> 
     return { options: ops, varyantlar: secili.map((v: any) => ({ degerler: v.degerler, fiyat: v.fiyat })) };
   } catch { return null; }
 }
+
+// Rakip ürün galerisinin görsel linkleri (sadece hangi mesajları verdiğini analiz etmek için; görseller kopyalanmaz)
+export async function rakipGaleri(link: string): Promise<string[]> {
+  const m = String(link).match(/^https?:\/\/([^/]+)\/(?:[a-z-]+\/)?products\/([^/?#]+)/i);
+  if (!m) return [];
+  const r = await getir(`https://${m[1]}/products/${m[2]}.js`, 10000);
+  if (!r || !r.ok) return [];
+  try {
+    const j = await r.json();
+    return (j.images || []).map((u: string) => (String(u).startsWith('//') ? 'https:' + u : String(u))).slice(0, 8);
+  } catch { return []; }
+}

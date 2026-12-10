@@ -74,8 +74,21 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   const info = etiketler.length >= 2
     ? await infografikUret(temizFoto[0] || tedarikFoto[0] || ref.gorsel, { baslik: kisaltt(m.maddeler?.[0] || m.alt_baslik || m.baslik, 40), etiketler }, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`, tarif).catch(() => null)
     : null;
+  // Rakibin galerisinde hangi dertler/özellikler görselle anlatılıyorsa, aynı mesajları ÖZGÜN Almanca görsellerle ver
+  // (rakip yoksa sayfanın kendi problem/özellik metninden). Görsel ve metin kopyalanmaz.
+  let konuGorselleri: string[] = [];
+  try {
+    const { rakipGaleri } = await import('./shopify');
+    const { rakipGorselKonulari, konuGorseli } = await import('./ai');
+    const galeri = u.ornek_link && !/cjdropshipping|aliexpress/i.test(u.ornek_link) ? await rakipGaleri(u.ornek_link).catch(() => []) : [];
+    let konular = galeri.length ? await rakipGorselKonulari(galeri, String(u.problem_analiz?.urun_adi_de || m.baslik)) : [];
+    if (!konular.length && m.problem) konular = [{ tur: 'problem', baslik: kisaltt(m.alt_baslik || 'Kennst du das?', 40), etiketler: (m.karsilastirma || []).map((k: any) => kisaltt(String(k.klasik || '').replace(/^✘\s*/, ''), 24)).slice(0, 3), sahne: String(m.problem).slice(0, 300) }];
+    const klasor = `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`;
+    konuGorselleri = (await Promise.all(konular.slice(0, 3).map(k => konuGorseli(k, temizFoto[0] || tedarikFoto[0] || ref.gorsel, klasor, tarif).catch(() => null)))).filter((x): x is string => !!x);
+  } catch { /* opsiyonel */ }
   const temel = temizFoto.length ? [temizFoto[0], ...aiGorsel, ...temizFoto.slice(1, 6)] : aiGorsel;
-  const gorseller = info ? [temel[0], info, ...temel.slice(1)].filter(Boolean) : temel;
+  // Sıra: ana foto → problem görseli → infografik → özellik görselleri → yaşam sahneleri → diğer
+  const gorseller = [temel[0], ...konuGorselleri.slice(0, 1), ...(info ? [info] : []), ...konuGorselleri.slice(1), ...temel.slice(1)].filter(Boolean).slice(0, 12);
   m.aciklama_html = sayfaHtml(m, gorseller);
   const fiyat = Number(u.satis_fiyat) || (m.onerilen_fiyat ? dokuzDokuz(Number(m.onerilen_fiyat)) : 0) || (u.fiyat ? Number(u.fiyat) : 0) || (alis ? dokuzDokuz(alis * 3.5) : 0);
   await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });

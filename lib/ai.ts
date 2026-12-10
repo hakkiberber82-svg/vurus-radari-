@@ -483,3 +483,52 @@ export async function infografikUret(referansUrl: string, metin: { baslik: strin
   }).catch(() => []))[0];
   return b64 ? yukle(b64Bayt(b64), `${klasor}/info-${Date.now()}.png`) : null;
 }
+
+// Rakibin galeri görsellerinin MESAJLARINI çıkar (problem / özellik / kullanım) ve bunları ÖZGÜN Almanca metne çevir.
+// Görseller ve metinler kopyalanmaz; sadece hangi derde/özelliğe görselle dokunulduğu alınır.
+export type GorselKonu = { tur: 'problem' | 'ozellik'; baslik: string; etiketler: string[]; sahne: string };
+export async function rakipGorselKonulari(urller: string[], urunAdi: string): Promise<GorselKonu[]> {
+  const k = process.env.ANTHROPIC_API_KEY;
+  if (!k || !urller.length) return [];
+  const content: any[] = urller.slice(0, 6).map(u => ({ type: 'image', source: { type: 'url', url: u } }));
+  content.push({ type: 'text', text: `Ürün: ${urunAdi}. Bunlar bir rakibin ürün galerisi. Hangi görseller bir PROBLEMİ (müşterinin derdini) ya da bir ÖZELLİĞİ yazılı bir infografikle anlatıyor? En güçlü 3 mesajı seç ve bizim mağazamız için ÖZGÜN Almanca infografik planı yaz (rakibin cümlelerini çevirip kopyalama, kendi kısa ifadeni kullan; kanıtsız iddia, test/sağlık vaadi yok).
+Sadece JSON dizi döndür: [{"tur":"problem"|"ozellik","baslik":"Almanca başlık, en fazla 5 kelime","etiketler":["Almanca 1-3 kelime", "...", "..."],"sahne":"İngilizce: görselde ne gösterilecek (problem için: ürün OLMADAN dertli durumun 3 küçük fotoğraf paneli; özellik için: ürünün o özelliği gösterdiği yakın çekim)"}]` });
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5', max_tokens: 1200, messages: [{ role: 'user', content }] }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    const j = await r.json();
+    const t = (j.content || []).map((c: any) => c.text || '').join('');
+    const d = JSON.parse(t.slice(t.indexOf('['), t.lastIndexOf(']') + 1));
+    return (Array.isArray(d) ? d : []).filter((x: any) => x?.baslik && x?.sahne).slice(0, 3);
+  } catch { return []; }
+}
+
+// Konuya göre Almanca infografik: problem → 3 panelli dert görseli (ürünsüz, üretim); özellik → ürün fotoğrafından yakın çekim + başlık
+export async function konuGorseli(konu: GorselKonu, referansUrl: string | null, klasor: string, urunTarifi?: string | null): Promise<string | null> {
+  const etiket = (konu.etiketler || []).filter(Boolean).slice(0, 3).map(e => `"${e}"`).join(', ');
+  const metin = `Add ONLY this German text, spelled exactly as given with correct umlauts: headline "${konu.baslik}"${etiket ? `; short labels with simple line icons: ${etiket}` : ''}. No other words, no English, no prices, no logos, no watermark. Bold readable sans-serif typography, dark navy text, one accent color, clean premium layout.`;
+  if (konu.tur === 'problem' || !referansUrl) {
+    const b64 = (await openaiGorsel('/images/generations', (model, sade) => ({
+      model, size: '1024x1024', ...(sade ? {} : { quality: process.env.OPENAI_IMAGE_QUALITY || 'medium' }),
+      prompt: `E-commerce problem infographic for a German online shop. Three photorealistic photo panels side by side under a headline, showing this everyday problem (without any product): ${konu.sahne}. Light grey background. ${metin}`,
+    })).catch(() => []))[0];
+    return b64 ? yukle(b64Bayt(b64), `${klasor}/problem-${Date.now()}.png`) : null;
+  }
+  const ref = await fetch(referansUrl, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  if (!ref?.ok) return null;
+  const bayt = new Uint8Array(await ref.arrayBuffer());
+  const tip = bayt[0] === 0x89 && bayt[1] === 0x50 ? 'image/png' : bayt[8] === 0x57 && bayt[9] === 0x45 ? 'image/webp' : 'image/jpeg';
+  const b64 = (await openaiGorsel('/images/edits', (model, sade) => {
+    const f = new FormData();
+    f.append('model', model);
+    f.append('image', new Blob([bayt as any], { type: tip }), tip.includes('png') ? 'ref.png' : tip.includes('webp') ? 'ref.webp' : 'ref.jpg');
+    f.append('prompt', `E-commerce feature infographic for a German online shop. Show exactly the product from the reference image (same shape, color and details)${urunTarifi ? `; the product is: ${urunTarifi}` : ''} in this situation: ${konu.sahne}. Photorealistic. ${metin}`);
+    f.append('size', '1024x1024');
+    if (!sade) f.append('quality', process.env.OPENAI_IMAGE_QUALITY || 'medium');
+    return f;
+  }).catch(() => []))[0];
+  return b64 ? yukle(b64Bayt(b64), `${klasor}/ozellik-${Date.now()}.png`) : null;
+}
