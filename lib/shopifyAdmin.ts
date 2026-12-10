@@ -66,6 +66,26 @@ export async function taslakOlustur(o: {
         seo: { title: o.seoBaslik || o.baslik, description: o.seoAciklama || undefined } },
     });
     if (u.productUpdate.userErrors?.length) throw new Error('Shopify: ' + u.productUpdate.userErrors.map((e: any) => e.message).join('; '));
+    // Görselleri yenile: önce yenileri ekle, sonra eskileri üründen kaldır (galeri hiç boş kalmaz)
+    if (o.gorseller?.length) {
+      try {
+        const eski = await urunMedyalari(o.mevcutId);
+        const yeniUrl = new Set(o.gorseller);
+        const g = await gql(`mutation($product: ProductUpdateInput!, $media: [CreateMediaInput!]) { productUpdate(product: $product, media: $media) { userErrors { message } } }`, {
+          product: { id: o.mevcutId }, media: o.gorseller.map(src => ({ originalSource: src, mediaContentType: 'IMAGE', alt: o.baslik })),
+        });
+        const ge = g.productUpdate.userErrors;
+        if (ge?.length) uyari.push('Görseller eklenemedi: ' + ge.map((e: any) => e.message).join('; ').slice(0, 150));
+        else if (eski.length) {
+          const kaldir = eski.filter(m => !yeniUrl.has(m.url)).map(m => ({ id: m.id, referencesToRemove: [o.mevcutId!] }));
+          if (kaldir.length) {
+            const f = await gql(`mutation($files: [FileUpdateInput!]!) { fileUpdate(files: $files) { userErrors { message } } }`, { files: kaldir });
+            const fe = f.fileUpdate.userErrors;
+            if (fe?.length) uyari.push('Eski görseller kaldırılamadı: ' + fe.map((e: any) => e.message).join('; ').slice(0, 150));
+          }
+        }
+      } catch (e: any) { uyari.push('Görsel güncelleme: ' + String(e?.message || e).slice(0, 150)); }
+    }
     const sayi = o.mevcutId.split('/').pop();
     return { id: o.mevcutId, adminUrl: `https://${magazaAdresi()}/admin/products/${sayi}`, handle: u.productUpdate.product.handle, uyari };
   }
