@@ -38,8 +38,10 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const abdPazar = asama === 'abd' ? await pazarSonuclari(urunler.filter((u: any) => u.asama === 'abd').map((u: any) => u.anahtar)).catch(() => new Map()) : new Map();
   const PZ: Record<string, number> = { uygun: 0, yok: 0, dikkat: 1, ucuz: 5 };
   const abdRank = (u: any) => { const a = u.puan_detay?.abd; if (a?.durum === 'elendi') return 9; if (a?.durum === 'aday') return 6; const de = a?.de?.sonuc; const p: any = abdPazar.get(u.anahtar); return (de === 'gec' ? 3 : de ? 0 : 2) + (p?.durum === 'bitti' ? PZ[p.karar] ?? 1 : 1); };
+  // ABD fırsatları: sadece gerçekten problem çözen (puan ≥ 65), sıradan olmayan, yasaklı kategoride olmayan ürünler
+  const abdIyi = (u: any) => u.asama === 'abd' && (u.problem_puan ?? 0) >= 65 && u.problem_analiz?.siradan !== true && !ELE.test(String(u.ad || ''));
   const goster = (asama === 'pod' ? podListe : urunler)
-    .filter((u: any) => asama === 'kanit' ? kanitAnaliz(u).kanitli && !ELE.test(String(u.ad || '')) && u.problem_analiz?.riskli !== true : asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'pod' ? true : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
+    .filter((u: any) => asama === 'kanit' ? kanitAnaliz(u).kanitli && !ELE.test(String(u.ad || '')) && u.problem_analiz?.riskli !== true : asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'pod' ? true : asama === 'abd' ? abdIyi(u) : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
     .sort((a: any, b: any) => asama === 'kanit' ? kanitAnaliz(b).skor - kanitAnaliz(a).skor || (b.problem_puan ?? 0) - (a.problem_puan ?? 0) || b.puan - a.puan : asama === 'abd' ? abdRank(a) - abdRank(b) || (b.puan + (b.problem_puan ?? 0)) - (a.puan + (a.problem_puan ?? 0)) : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
     .slice(0, 120);
   const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama))
@@ -61,7 +63,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
 
   const filtreler: [string, string, number][] = [
     ['kanit', '💰 Kanıtlı kazananlar', urunler.filter((u: any) => kanitAnaliz(u).kanitli && !ELE.test(String(u.ad || '')) && u.problem_analiz?.riskli !== true).length],
-    ['abd', '🇺🇸→🇩🇪 Fırsatlar', sayac.abd || 0],
+    ['abd', '🇺🇸→🇩🇪 Fırsatlar', urunler.filter((u: any) => u.asama === 'abd' && (u.problem_puan ?? 0) >= 65 && u.problem_analiz?.siradan !== true && !ELE.test(String(u.ad || ''))).length],
     ['problem', '🧩 Problem çözenler', urunler.filter((u: any) => (u.problem_puan ?? 0) >= 50).length],
     ['aktif', 'Peron ve ısınan', (sayac.peron || 0) + (sayac.isiniyor || 0)],
     ['peron', 'Peronda', sayac.peron || 0],

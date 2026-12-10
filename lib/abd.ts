@@ -16,6 +16,8 @@ const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PR
 
 // Dropshipping mağazalarının ABD reklamlarında sık geçen ifadeler (ABD_KELIMELERI ile değiştirilebilir)
 const GENEL_KELIMELER = ['TikTok made me buy it', 'as seen on TikTok'];
+// Problem-çözüm reklamlarının tipik kancaları: bu ifadelerle aranan reklamlar çoğunlukla bir derde çözüm satar
+const PROBLEM_KANCALARI = ['tired of', 'say goodbye to', 'no more', 'finally a solution', 'problem solved', 'game changer for', 'never again', 'life hack', 'genius invention', 'stop struggling', 'the easiest way to', 'fixes in seconds', 'without the mess', 'hate when', 'must have for moms', 'must have for dog owners', 'must have for seniors', 'must have for car'];
 const KELIME_BASINA = 40;
 // Dropshipping'e uymayan ya da Almanya'da hukuken riskli kategoriler (gıda takviyesi, ilaç, kozmetik iddiaları, kişiselleştirilmiş takı, araç parçası)
 // Kozmetik (krem, serum, makyaj, şampuan…) AB'de CPNP kaydı ve sorumlu kişi ister → dropshipping'e uygun değil
@@ -32,7 +34,10 @@ async function abdKelimeleri(): Promise<string[]> {
   const de: string[] = [...new Set<string>((data || []).map((k: any) => String(k.kelime)))].sort(() => Math.random() - 0.5).slice(0, 6);
   const { ingilizceArama } = await import('./ai');
   const en = await sinirli(de, 3, k => ingilizceArama(k).catch(() => ''));
-  return [...new Set([...en.map(k => k.trim()).filter(k => k.length > 2), ...GENEL_KELIMELER])].slice(0, 8);
+  // 6 problem kancası (her taramada farklı) + 2 Almanya'daki kategoriden kelime → aynı ürünler tekrar tekrar gelmez
+  const kanca = [...PROBLEM_KANCALARI].sort(() => Math.random() - 0.5).slice(0, 6);
+  void GENEL_KELIMELER;
+  return [...new Set([...kanca, ...en.map(k => k.trim()).filter(k => k.length > 2).slice(0, 2)])].slice(0, 8);
 }
 
 export type AbdBilgi = {
