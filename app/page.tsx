@@ -42,7 +42,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   // ABD fırsatları: sadece gerçekten problem çözen (puan ≥ 65), sıradan olmayan, yasaklı kategoride olmayan ürünler
   const abdIyi = (u: any) => u.asama === 'abd' && (u.problem_puan ?? 0) >= 65 && u.problem_analiz?.siradan !== true && !ELE.test(String(u.ad || ''));
   const goster = (asama === 'pod' ? podListe : urunler)
-    .filter((u: any) => asama === 'kanit' ? kanitAnaliz(u).kanitli && !ELE.test(String(u.ad || '')) && u.problem_analiz?.riskli !== true : asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'pod' ? true : asama === 'vurus' ? (u.puan_detay?.vay?.puan ?? 0) >= 70 && u.puan_detay?.trend?.yon !== 'falling' : asama === 'abd' ? abdIyi(u) : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
+    .filter((u: any) => asama === 'kanit' ? kanitAnaliz(u).kanitli && !ELE.test(String(u.ad || '')) && u.problem_analiz?.riskli !== true : asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'pod' ? true : asama === 'vurus' ? (u.puan_detay?.vay?.puan ?? 0) >= 50 && u.puan_detay?.trend?.yon !== 'falling' : asama === 'abd' ? abdIyi(u) : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
     .sort((a: any, b: any) => asama === 'vurus' ? (b.puan_detay?.vay?.puan ?? 0) + (b.puan_detay?.trend?.yon === 'rising' ? 10 : 0) - (a.puan_detay?.vay?.puan ?? 0) - (a.puan_detay?.trend?.yon === 'rising' ? 10 : 0) : asama === 'rakip' ? (b.puan_detay?.vay?.puan ?? b.problem_puan ?? 0) - (a.puan_detay?.vay?.puan ?? a.problem_puan ?? 0) : asama === 'kanit' ? kanitAnaliz(b).skor - kanitAnaliz(a).skor || (b.problem_puan ?? 0) - (a.problem_puan ?? 0) || b.puan - a.puan : asama === 'abd' ? abdRank(a) - abdRank(b) || (b.puan + (b.problem_puan ?? 0)) - (a.puan + (a.problem_puan ?? 0)) : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
     .slice(0, 120);
   // Kalkışa hazır: yasaklı kategoriler (takviye, sağlık cihazı, kozmetik…) burada da gösterilmez
@@ -73,7 +73,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     ['izleniyor', 'İzlenen', sayac.izleniyor || 0],
     ['kalkti', 'Kalktı', sayac.kalkti || 0],
     ['favori', '★ Favoriler', urunler.filter((u: any) => u.favori).length],
-    ['vurus', '🔥 Haftanın vuruşları', urunler.filter((u: any) => (u.puan_detay?.vay?.puan ?? 0) >= 70 && u.puan_detay?.trend?.yon !== 'falling').length],
+    ['vurus', '🔥 Haftanın vuruşları', Math.min(10, urunler.filter((u: any) => (u.puan_detay?.vay?.puan ?? 0) >= 50 && u.puan_detay?.trend?.yon !== 'falling').length)],
     ['rakip', '🏪 Rakip yenileri', urunler.filter((u: any) => u.asama === 'rakip').length],
     ['pod', "🎨 POD'a uygun", podListe.length],
   ];
@@ -165,7 +165,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
       {(
         <form action={vaySimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=vurus`} />
-          <span className="sm">🔥 <b>Haftanın vuruşları:</b> son 3 haftada bulunan ürünler "vay be" puanıyla sıralanır (3 saniyede gösterilebilir mi, yeni mi, fiyatına değer mi, gerçek derdi çözüyor mu, reklamı kolay mı). Sadece 70+ alanlar burada.</span>
+          <span className="sm">🔥 <b>Haftanın vuruşları:</b> son 3 haftada bulunan ürünler "vay be" puanıyla sıralanır (3 saniyede gösterilebilir mi, yeni mi, fiyatına değer mi, gerçek derdi çözüyor mu, reklamı kolay mı). En iyi 10 ürün (50+); 🔥 70+ olanlar gerçek "vay be" adayları.</span>
           <GonderButon className="ghost" bekleme="Puanlanıyor…|Yeni ürünler değerlendiriliyor (~1 dk).">Yeni ürünleri puanla</GonderButon>
         </form>
       )}
