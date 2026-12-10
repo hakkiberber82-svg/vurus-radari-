@@ -42,7 +42,7 @@ export default async function Urunlerim({ searchParams }: { searchParams: Promis
             <div style={{ flex: 1, minWidth: 0 }}>
               <strong style={{ display: 'block' }}>{u.baslik}</strong>
               <span className="sm mu">
-                {u.durum === 'ACTIVE' ? '🟢 Yayında' : '⚪ Taslak'}{u.fiyat ? ` · ${Number(u.fiyat).toFixed(2).replace('.', ',')} €` : ''} · {new Date(u.guncelleme).toLocaleDateString('de-DE')}
+                {u.durum === 'ACTIVE' ? (u.vitrinde ? '🟢 Yayında' : '🟠 Aktif ama mağazada GÖRÜNMÜYOR') : '⚪ Taslak'}{u.fiyat ? ` · ${Number(u.fiyat).toFixed(2).replace('.', ',')} €` : ''} · {new Date(u.guncelleme).toLocaleDateString('de-DE')}
                 {anahtar ? ' · Vuruş Radarı' : ''}
               </span>
               {son && <p className="sm mu" style={{ margin: '4px 0 0' }}>{String(son).slice(0, 140)}</p>}
@@ -53,7 +53,7 @@ export default async function Urunlerim({ searchParams }: { searchParams: Promis
                 {anahtar && <a href={`/urun/${encodeURIComponent(anahtar)}`}><button type="button" className="ghost">Radar sayfası</button></a>}
                 {anahtar && <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value="yenile" /><GonderButon bekleme="Başlatılıyor…">🔄 Yeniden üret</GonderButon></form>}
                 {!anahtar && /hoodie|t-?shirt|tasse|poster/i.test(u.baslik) && u.gorsel && <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value="pod_sahne" /><input type="hidden" name="baslik" value={u.baslik} /><input type="hidden" name="gorsel" value={u.gorsel} /><GonderButon bekleme="Fotoğraflar üretiliyor…|2–3 dakika sürer, sayfayı kapatma.">📸 Mankenli foto ekle (2–3 dk)</GonderButon></form>}
-                <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value={u.durum === 'ACTIVE' ? 'taslak' : 'yayinla'} /><button className="ghost">{u.durum === 'ACTIVE' ? 'Taslağa al' : 'Yayınla'}</button></form>
+                <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value={u.durum === 'ACTIVE' && u.vitrinde ? 'taslak' : 'yayinla'} /><button className={u.durum === 'ACTIVE' && !u.vitrinde ? '' : 'ghost'}>{u.durum === 'ACTIVE' ? (u.vitrinde ? 'Taslağa al' : 'Mağazada yayınla') : 'Yayınla'}</button></form>
               </div>
               <form action={urunlerimIslem} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
                 <input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value="sil" />

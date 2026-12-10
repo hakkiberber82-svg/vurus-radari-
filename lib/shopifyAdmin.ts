@@ -212,15 +212,15 @@ export async function varyantFiyatlari(urunId: string, liste: { id: string; fiya
 }
 
 // 🛍 Mağazadaki ürünler (Ürünlerim sayfası)
-export type MagazaUrunu = { id: string; sayi: string; baslik: string; durum: string; handle: string; gorsel: string | null; fiyat: string | null; guncelleme: string; adminUrl: string; onlineUrl: string | null };
+export type MagazaUrunu = { id: string; sayi: string; baslik: string; durum: string; vitrinde: boolean; handle: string; gorsel: string | null; fiyat: string | null; guncelleme: string; adminUrl: string; onlineUrl: string | null };
 export async function magazaUrunleri(): Promise<MagazaUrunu[]> {
   const out: MagazaUrunu[] = [];
   let after: string | null = null;
   for (let s = 0; s < 5; s++) {
-    const d: any = await gql(`query($after:String){ products(first:100, after:$after, sortKey:UPDATED_AT, reverse:true){ nodes{ id title status handle updatedAt onlineStorePreviewUrl featuredMedia{ preview{ image{ url } } } priceRangeV2{ minVariantPrice{ amount } } } pageInfo{ hasNextPage endCursor } } }`, { after });
+    const d: any = await gql(`query($after:String){ products(first:100, after:$after, sortKey:UPDATED_AT, reverse:true){ nodes{ id title status handle updatedAt onlineStoreUrl onlineStorePreviewUrl featuredMedia{ preview{ image{ url } } } priceRangeV2{ minVariantPrice{ amount } } } pageInfo{ hasNextPage endCursor } } }`, { after });
     for (const p of d.products.nodes) {
       const sayi = String(p.id).split('/').pop()!;
-      out.push({ id: p.id, sayi, baslik: p.title, durum: p.status, handle: p.handle, gorsel: p.featuredMedia?.preview?.image?.url || null,
+      out.push({ id: p.id, sayi, baslik: p.title, durum: p.status, vitrinde: !!p.onlineStoreUrl, handle: p.handle, gorsel: p.featuredMedia?.preview?.image?.url || null,
         fiyat: p.priceRangeV2?.minVariantPrice?.amount || null, guncelleme: p.updatedAt,
         adminUrl: `https://${magazaAdresi()}/admin/products/${sayi}`, onlineUrl: p.onlineStorePreviewUrl || null });
     }
@@ -233,6 +233,8 @@ export async function magazaUrunleri(): Promise<MagazaUrunu[]> {
 export async function urunDurumDegistir(id: string, durum: 'ACTIVE' | 'DRAFT'): Promise<void> {
   const d: any = await gql(`mutation($p:ProductUpdateInput!){ productUpdate(product:$p){ userErrors{ message } } }`, { p: { id, status: durum } });
   const e = d.productUpdate.userErrors; if (e?.length) throw new Error(e.map((x: any) => x.message).join('; '));
+  // "Aktif" tek başına yetmez: ürün Online Store satış kanalında da yayınlanmalı, yoksa müşteri göremez
+  if (durum === 'ACTIVE') await onlineMagazadaYayinla(id);
 }
 
 export async function urunSil(id: string): Promise<void> {
