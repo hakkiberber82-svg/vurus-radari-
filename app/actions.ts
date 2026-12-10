@@ -560,12 +560,9 @@ export async function urunlerimIslem(form: FormData) {
       const slogan = baslik.split(/\s+(Rückendruck|Frontdruck|\|)/)[0].trim();
       const yer: 'back' | 'front' = /Frontdruck/i.test(baslik) ? 'front' : 'back';
       const tip = /T-?Shirt/i.test(baslik) ? 'T-Shirt' : /Tasse/i.test(baslik) ? 'Tasse' : /Poster/i.test(baslik) ? 'Poster' : 'Hoodie';
-      const { podSahneKaydet } = await import('@/lib/podSahne');
-      await d.from('ayarlar').upsert({ anahtar: `pod_sahne_sonuc:${id}`, deger: '⏳ Mankenli fotoğraflar üretiliyor…' }, { onConflict: 'anahtar' });
-      await podSahneKaydet({ urunId: id, baslik, slogan, yer, urunTipi: tip, anaMockup: gorsel.split('?')[0], partner: /Kinder|Partner/i.test(baslik) });
-      const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
-      try { await fetch(`${base}/api/pod-sahne?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&id=${encodeURIComponent(id)}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
-      mesaj = '📸 Mankenli fotoğraflar üretiliyor (2–3 dk). Sonra ürünü aç.';
+      // Doğrudan üret (2–3 dk sürer; sonuç ya da hata sayfanın üstünde görünür)
+      const { podSahneUret } = await import('@/lib/podSahne');
+      mesaj = await podSahneUret(id, { urunId: id, baslik, slogan, yer, urunTipi: tip, anaMockup: gorsel.split('?')[0], partner: /Kinder|Partner/i.test(baslik) });
     } else if (islem === 'yenile') {
       if (!t) throw new Error('Bu ürün Vuruş Radarı ile eklenmemiş; yeniden üretilemez.');
       // Çift basma kilidi: aynı ürün 12 dk içinde ikinci kez üretilmez (boşa görsel parası harcanmasın)

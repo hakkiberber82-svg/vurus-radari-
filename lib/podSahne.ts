@@ -8,12 +8,16 @@ export async function podSahneKaydet(is: PodSahneIs) {
   await db().from('ayarlar').upsert({ anahtar: `pod_sahne:${is.urunId}`, deger: JSON.stringify(is) }, { onConflict: 'anahtar' });
 }
 
-export async function podSahneUret(urunId: string): Promise<string> {
-  if (!hfVar()) return 'Higgsfield anahtarı yok.';
+export async function podSahneUret(urunId: string, dogrudan?: PodSahneIs): Promise<string> {
+  if (!hfVar()) return 'Higgsfield anahtarı yok (HF_API_KEY).';
   const d = db();
-  const { data } = await d.from('ayarlar').select('deger').eq('anahtar', `pod_sahne:${urunId}`).maybeSingle();
-  if (!data?.deger) return 'İş bulunamadı.';
-  const is: PodSahneIs = JSON.parse(data.deger);
+  let is: PodSahneIs;
+  if (dogrudan) is = dogrudan;
+  else {
+    const { data } = await d.from('ayarlar').select('deger').eq('anahtar', `pod_sahne:${urunId}`).maybeSingle();
+    if (!data?.deger) return 'İş bulunamadı.';
+    is = JSON.parse(data.deger);
+  }
   const tip = is.urunTipi.toLowerCase();
   const giyim = /hoodie|shirt|pullover|sweat/.test(tip);
   const sabit = `The garment/product must look EXACTLY like the reference image: same color, same print, same print size and position${is.slogan ? `, and the printed German text must read exactly "${is.slogan}" with correct spelling` : ''}. Do not add any other text, logos or watermarks. Photorealistic, natural light, authentic candid feel, premium fashion e-commerce photography, real German everyday setting.`;

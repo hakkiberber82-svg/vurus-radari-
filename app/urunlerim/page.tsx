@@ -3,6 +3,7 @@ import { magazaUrunleri } from '@/lib/shopifyAdmin';
 import { urunlerimIslem } from '../actions';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
 
 export default async function Urunlerim({ searchParams }: { searchParams: Promise<{ mesaj?: string; f?: string }> }) {
   const sp = await searchParams;
@@ -50,7 +51,7 @@ export default async function Urunlerim({ searchParams }: { searchParams: Promis
                 {u.onlineUrl && <a href={u.onlineUrl} target="_blank"><button type="button" className="ghost">Mağazada gör</button></a>}
                 {anahtar && <a href={`/urun/${encodeURIComponent(anahtar)}`}><button type="button" className="ghost">Radar sayfası</button></a>}
                 {anahtar && <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value="yenile" /><button>🔄 Yeniden üret</button></form>}
-                {!anahtar && /hoodie|t-?shirt|tasse|poster/i.test(u.baslik) && u.gorsel && <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value="pod_sahne" /><input type="hidden" name="baslik" value={u.baslik} /><input type="hidden" name="gorsel" value={u.gorsel} /><button>📸 Mankenli foto ekle</button></form>}
+                {!anahtar && /hoodie|t-?shirt|tasse|poster/i.test(u.baslik) && u.gorsel && <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value="pod_sahne" /><input type="hidden" name="baslik" value={u.baslik} /><input type="hidden" name="gorsel" value={u.gorsel} /><button title="2–3 dakika sürer, sayfa bu sırada bekler">📸 Mankenli foto ekle (2–3 dk)</button></form>}
                 <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value={u.durum === 'ACTIVE' ? 'taslak' : 'yayinla'} /><button className="ghost">{u.durum === 'ACTIVE' ? 'Taslağa al' : 'Yayınla'}</button></form>
               </div>
               <form action={urunlerimIslem} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
