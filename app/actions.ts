@@ -533,3 +533,33 @@ export async function higgsfieldBaglantiTest() {
   const r = await hfTest();
   redirect('/ayarlar?mesaj=' + encodeURIComponent(r.mesaj));
 }
+
+// 🛍 Ürünlerim: durum değiştir / sil / yeniden üret
+export async function urunlerimIslem(form: FormData) {
+  const id = String(form.get('id') || '');
+  const islem = String(form.get('islem') || '');
+  const d = db();
+  let mesaj = '';
+  try {
+    const sa = await import('@/lib/shopifyAdmin');
+    const { data: t } = await d.from('ai_taslak').select('anahtar').eq('shopify_id', id).maybeSingle();
+    if (islem === 'yayinla' || islem === 'taslak') {
+      await sa.urunDurumDegistir(id, islem === 'yayinla' ? 'ACTIVE' : 'DRAFT');
+      if (t) await d.from('ai_taslak').update({ durum: islem === 'yayinla' ? 'yayinda' : 'taslak' }).eq('anahtar', t.anahtar);
+      mesaj = islem === 'yayinla' ? '✅ Ürün yayında.' : '✅ Ürün taslağa alındı (mağazada görünmez).';
+    } else if (islem === 'sil') {
+      if (form.get('onay') !== 'evet') throw new Error('Silmek için "Eminim" kutusunu işaretle.');
+      await sa.urunSil(id);
+      if (t) await d.from('ai_taslak').update({ shopify_id: null, shopify_url: null, durum: null }).eq('anahtar', t.anahtar);
+      mesaj = '🗑 Ürün Shopify\'dan silindi.';
+    } else if (islem === 'yenile') {
+      if (!t) throw new Error('Bu ürün Vuruş Radarı ile eklenmemiş; yeniden üretilemez.');
+      const { data: r } = await d.from('ai_taslak').select('durum').eq('anahtar', t.anahtar).maybeSingle();
+      const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
+      await d.from('urunler').update({ son_islem: '🔄 Sayfa ve görseller yeniden üretiliyor…' }).eq('anahtar', t.anahtar);
+      try { await fetch(`${base}/api/ekle?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&anahtar=${encodeURIComponent(t.anahtar)}&mod=${r?.durum === 'yayinda' ? 'yayinla' : 'taslak'}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
+      mesaj = '🔄 Yeniden üretim başladı (4–5 dk). Sonra sayfayı yenile.';
+    }
+  } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }
+  redirect('/urunlerim?mesaj=' + encodeURIComponent(mesaj));
+}

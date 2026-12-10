@@ -1,0 +1,64 @@
+import { db } from '@/lib/db';
+import { magazaUrunleri } from '@/lib/shopifyAdmin';
+import { urunlerimIslem } from '../actions';
+
+export const dynamic = 'force-dynamic';
+
+export default async function Urunlerim({ searchParams }: { searchParams: Promise<{ mesaj?: string; f?: string }> }) {
+  const sp = await searchParams;
+  let urunler: Awaited<ReturnType<typeof magazaUrunleri>> = [];
+  let hata = '';
+  try { urunler = await magazaUrunleri(); } catch (e: any) { hata = String(e?.message || e); }
+  const { data: tas } = await db().from('ai_taslak').select('anahtar,shopify_id');
+  const { data: uu } = await db().from('urunler').select('anahtar,son_islem');
+  const anahtarOf = new Map((tas || []).filter((t: any) => t.shopify_id).map((t: any) => [t.shopify_id, t.anahtar]));
+  const islemOf = new Map((uu || []).map((u: any) => [u.anahtar, u.son_islem]));
+  const f = sp.f || 'hepsi';
+  const liste = urunler.filter(u => f === 'hepsi' || (f === 'yayinda' ? u.durum === 'ACTIVE' : u.durum !== 'ACTIVE'));
+  const yayinda = urunler.filter(u => u.durum === 'ACTIVE').length;
+
+  return (
+    <>
+      <h1>Ürünlerim</h1>
+      {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
+      {hata && <p className="uyari">Shopify'a ulaşılamadı: {hata}</p>}
+      <p className="sm">
+        Trendvo'da {urunler.length} ürün · {yayinda} yayında · {urunler.length - yayinda} taslak &nbsp;
+        {[['hepsi', 'Hepsi'], ['yayinda', 'Yayında'], ['taslak', 'Taslak']].map(([k, ad]) =>
+          <a key={k} href={`/urunlerim?f=${k}`} style={{ marginLeft: 8, fontWeight: f === k ? 700 : 400 }}>{ad}</a>)}
+      </p>
+      {liste.map(u => {
+        const anahtar = anahtarOf.get(u.id) as string | undefined;
+        const son = anahtar ? islemOf.get(anahtar) : null;
+        return (
+          <div key={u.id} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+            {u.gorsel
+              ? <img src={u.gorsel + (u.gorsel.includes('?') ? '&' : '?') + 'width=160'} alt="" width={72} height={72} style={{ borderRadius: 10, objectFit: 'cover', flex: 'none' }} />
+              : <div style={{ width: 72, height: 72, borderRadius: 10, background: '#eef1f6', flex: 'none' }} />}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <strong style={{ display: 'block' }}>{u.baslik}</strong>
+              <span className="sm mu">
+                {u.durum === 'ACTIVE' ? '🟢 Yayında' : '⚪ Taslak'}{u.fiyat ? ` · ${Number(u.fiyat).toFixed(2).replace('.', ',')} €` : ''} · {new Date(u.guncelleme).toLocaleDateString('de-DE')}
+                {anahtar ? ' · Vuruş Radarı' : ''}
+              </span>
+              {son && <p className="sm mu" style={{ margin: '4px 0 0' }}>{String(son).slice(0, 140)}</p>}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                <a href={u.adminUrl} target="_blank"><button type="button" className="ghost">Shopify'da aç</button></a>
+                {u.onlineUrl && <a href={u.onlineUrl} target="_blank"><button type="button" className="ghost">Mağazada gör</button></a>}
+                {anahtar && <a href={`/urun/${encodeURIComponent(anahtar)}`}><button type="button" className="ghost">Radar sayfası</button></a>}
+                {anahtar && <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value="yenile" /><button>🔄 Yeniden üret</button></form>}
+                <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value={u.durum === 'ACTIVE' ? 'taslak' : 'yayinla'} /><button className="ghost">{u.durum === 'ACTIVE' ? 'Taslağa al' : 'Yayınla'}</button></form>
+              </div>
+              <form action={urunlerimIslem} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                <input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value="sil" />
+                <label className="sm"><input type="checkbox" name="onay" value="evet" /> Eminim</label>
+                <button className="ghost" style={{ color: '#b42318' }}>🗑 Sil</button>
+              </form>
+            </div>
+          </div>
+        );
+      })}
+      {!hata && !liste.length && <p className="sm mu">Bu filtrede ürün yok.</p>}
+    </>
+  );
+}
