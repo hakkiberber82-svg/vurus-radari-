@@ -10,7 +10,15 @@ export async function POST(req: NextRequest) {
   const p = req.nextUrl.searchParams;
   if (!process.env.CRON_SECRET || p.get('secret') !== process.env.CRON_SECRET) return NextResponse.json({ hata: 'yetkisiz' }, { status: 401 });
   const anahtar = String(p.get('anahtar') || '');
-  const mod = p.get('mod'); // 'yayinla' | 'taslak' | 'onizleme'
+  const mod = p.get('mod'); // 'yayinla' | 'taslak' | 'onizleme' | 'ozellik'
+  if (mod === 'ozellik') {
+    const { ozellikFotolariEkle } = await import('@/lib/magazaya');
+    const r = await ozellikFotolariEkle(anahtar).catch((e: any) => ({ ok: false, mesaj: String(e?.message || e) }));
+    const d0 = db();
+    const { data: u0 } = await d0.from('urunler').select('son_islem').eq('anahtar', anahtar).maybeSingle();
+    await d0.from('urunler').update({ son_islem: `${String(u0?.son_islem || '').slice(0, 380)} · ${r.mesaj}`.slice(0, 500) }).eq('anahtar', anahtar);
+    return NextResponse.json(r);
+  }
   const d = db();
   let m: string;
   try {

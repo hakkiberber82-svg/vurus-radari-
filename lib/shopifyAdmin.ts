@@ -239,3 +239,13 @@ export async function urunSil(id: string): Promise<void> {
   const d: any = await gql(`mutation($i:ProductDeleteInput!){ productDelete(input:$i){ deletedProductId userErrors{ message } } }`, { i: { id } });
   const e = d.productDelete.userErrors; if (e?.length) throw new Error(e.map((x: any) => x.message).join('; '));
 }
+
+// Sayfa verisindeki (vurus.sayfa) özellikleri günceller; diğer alanlar korunur
+export async function sayfaVerisiGuncelle(urunId: string, ozellikler: any[]): Promise<void> {
+  const d: any = await gql(`query($id: ID!) { product(id: $id) { metafield(namespace: "vurus", key: "sayfa") { value } } }`, { id: urunId });
+  let s: any = {}; try { s = JSON.parse(d.product?.metafield?.value || '{}'); } catch { /* boş */ }
+  s.ozellikler = ozellikler;
+  const u: any = await gql(`mutation($p: ProductUpdateInput!) { productUpdate(product: $p) { userErrors { message } } }`,
+    { p: { id: urunId, metafields: [{ namespace: 'vurus', key: 'sayfa', type: 'json', value: JSON.stringify(s) }] } });
+  const e = u.productUpdate.userErrors; if (e?.length) throw new Error(e.map((x: any) => x.message).join('; '));
+}

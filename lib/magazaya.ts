@@ -93,16 +93,7 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
     const slaytKlasor = `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`;
     // Önce Higgsfield ile gerçek fotoğraflı reklam görselleri; eksik kalanlar şablon slaytıyla tamamlanır
     let hfS: typeof slayt = {};
-    try {
-      const { hfReklamSlaytlari, hfOzellikFotolari } = await import('./hfSlaytlar');
-      // Reklam görselleri ve özellik fotoğrafları aynı anda üretilir (süre sınırı için)
-      const [s1, foto] = await Promise.all([
-        hfReklamSlaytlari(slaytMetin, slaytFoto, String(tarif || ''), yukle, slaytKlasor).catch(() => ({})),
-        hfOzellikFotolari(m.ozellikler || [], slaytFoto, String(tarif || ''), yukle, slaytKlasor).catch(() => []),
-      ]);
-      hfS = s1;
-      (foto as (string | null)[]).forEach((g, i) => { if (g && m.ozellikler?.[i]) (m.ozellikler[i] as any).gorsel = g; });
-    } catch { /* yedek: şablon */ }
+    try { const { hfReklamSlaytlari } = await import('./hfSlaytlar'); hfS = await hfReklamSlaytlari(slaytMetin, slaytFoto, String(tarif || ''), yukle, slaytKlasor); } catch { /* yedek: şablon */ }
     const sablon = await urunSlaytlari(slaytMetin, slaytFoto, yukle, slaytKlasor);
     slayt = { ...sablon, ...hfS };
   } catch { /* slaytlar opsiyonel */ }
@@ -128,6 +119,8 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   const gorseller = [temel[0], ...(slayt.problem ? [slayt.problem] : []), ...(info ? [info] : []), ...destek.slice(0, 1), ...(slayt.kiyas ? [slayt.kiyas] : []), ...destek.slice(1), ...temel.slice(1, 3), ...(slayt.adimlar ? [slayt.adimlar] : []), ...temel.slice(3)].filter(Boolean).slice(0, 12);
   m.aciklama_html = sayfaHtml(m, gorseller);
   const fiyat = Number(u.satis_fiyat) || (m.onerilen_fiyat ? dokuzDokuz(Number(m.onerilen_fiyat)) : 0) || (u.fiyat ? Number(u.fiyat) : 0) || (alis ? dokuzDokuz(alis * 3.5) : 0);
+  (m as any).ref_foto = temizFoto[0] || tedarikFoto[0] || ref.gorsel || null;
+  (m as any).tarif = tarif;
   await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });
   if (!u.satis_fiyat && fiyat) await d.from('urunler').update({ satis_fiyat: fiyat }).eq('anahtar', anahtar);
   if (uyariTedarik) await d.from('urunler').update({ not_metni: [u.not_metni, uyariTedarik].filter(Boolean).join('\n').slice(0, 1000) }).eq('anahtar', anahtar);
@@ -170,6 +163,11 @@ export async function shopifyaGonder(anahtar: string, yayinla: boolean): Promise
     const b = await import('./cj').then(x => x.cjBagla(s.id, cjLink)).catch((e: any) => `⚠️ CJ bağlantısı yapılamadı: ${String(e?.message || e).slice(0, 150)} – detay sayfasından "CJ'ye bağla"yı dene.`);
     s.uyari.push(b);
   }
+  // Özellik fotoğrafları henüz yoksa ayrı arka plan çağrısında üretilsin (süre sınırına takılmasın)
+  if ((m.ozellikler || []).length && !(m.ozellikler || []).some((o: any) => o.gorsel)) {
+    const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
+    try { await fetch(`${base}/api/ekle?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&anahtar=${encodeURIComponent(anahtar)}&mod=ozellik`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
+  }
   const ek = s.uyari.length ? ` (Not: ${s.uyari.join(' | ')})` : '';
   return { ok: true, url: s.adminUrl, mesaj: (secenekler ? `[${secenekler.varyantlar.length} varyant] ` : '') + (t.shopify_id ? 'Mağazadaki ürün güncellendi' : yayinla ? 'Ürün mağazanda yayında' : 'Ürün Shopify\'a taslak olarak eklendi') + ` – ${fiyat.toFixed(2).replace('.', ',')} €, koleksiyon: ${m.koleksiyon || '–'}.${ek}` };
 }
@@ -179,4 +177,26 @@ export async function magazayaEkle(anahtar: string, yayinla: boolean): Promise<{
   const t = await taslakUret(anahtar);
   if (!t.ok) return t;
   return shopifyaGonder(anahtar, yayinla);
+}
+
+// 2. adım (ayrı çağrı, süre sınırına takılmasın): özellik fotoğraflarını üret, taslağa ve Shopify sayfa verisine yaz
+export async function ozellikFotolariEkle(anahtar: string): Promise<{ ok: boolean; mesaj: string }> {
+  const d = db();
+  const { data: t } = await d.from('ai_taslak').select('metin,shopify_id').eq('anahtar', anahtar).maybeSingle();
+  if (!t?.metin) return { ok: false, mesaj: 'Taslak yok.' };
+  const m = t.metin;
+  if (!m.ozellikler?.length || !m.ref_foto) return { ok: false, mesaj: 'Özellik veya referans foto yok.' };
+  const { hfOzellikFotolari } = await import('./hfSlaytlar');
+  const { yukle } = await import('./ai');
+  const klasor = `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`;
+  const foto = await hfOzellikFotolari(m.ozellikler, m.ref_foto, String(m.tarif || ''), yukle, klasor);
+  let n = 0;
+  foto.forEach((g, i) => { if (g && m.ozellikler[i]) { m.ozellikler[i].gorsel = g; n++; } });
+  if (!n) return { ok: false, mesaj: 'Özellik fotoğrafı üretilemedi.' };
+  await d.from('ai_taslak').update({ metin: m }).eq('anahtar', anahtar);
+  if (t.shopify_id) {
+    const { sayfaVerisiGuncelle } = await import('./shopifyAdmin');
+    await sayfaVerisiGuncelle(t.shopify_id, m.ozellikler);
+  }
+  return { ok: true, mesaj: `📸 ${n} özellik fotoğrafı eklendi.` };
 }
