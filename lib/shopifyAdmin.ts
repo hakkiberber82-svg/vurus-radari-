@@ -265,3 +265,22 @@ export async function podSahneEkle(urunId: string, urls: string[], alt: string):
   if (yeni.length) await gql(`mutation($id: ID!, $moves: [MoveInput!]!) { productReorderMedia(id: $id, moves: $moves) { mediaUserErrors { message } } }`,
     { id: urunId, moves: yeni.map((m, i) => ({ id: m.id, newPosition: String(i) })) }).catch(() => null);
 }
+
+// Kalite kontrolü için ürünün mağazadaki durumu
+export async function urunDurumu(id: string): Promise<{ baslik: string; durum: string; vitrinde: boolean; koleksiyon: number; fiyat: number; medya: { id: string; url: string }[]; sayfa: any }> {
+  const d: any = await gql(`query($id: ID!) { product(id: $id) { title status onlineStoreUrl collections(first: 5) { nodes { id } } priceRangeV2 { minVariantPrice { amount } } media(first: 30) { nodes { id ... on MediaImage { image { url } } } } metafield(namespace: "vurus", key: "sayfa") { value } } }`, { id });
+  const p = d.product;
+  let sayfa: any = null; try { sayfa = JSON.parse(p.metafield?.value || 'null'); } catch { /* yok */ }
+  return {
+    baslik: p.title, durum: p.status, vitrinde: !!p.onlineStoreUrl, koleksiyon: p.collections.nodes.length,
+    fiyat: Number(p.priceRangeV2?.minVariantPrice?.amount || 0),
+    medya: p.media.nodes.filter((m: any) => m.image?.url).map((m: any) => ({ id: m.id, url: m.image.url })), sayfa,
+  };
+}
+
+// Galeriyi verilen medya listesine indirger (sıra korunur)
+export async function galeriyiAyarla(urunId: string, medyaIdleri: string[]): Promise<void> {
+  const g: any = await gql(`mutation($id: ID!, $input: ProductSetInput!) { productSet(identifier: { id: $id }, input: $input, synchronous: true) { userErrors { message } } }`,
+    { id: urunId, input: { files: medyaIdleri.map(i => ({ id: i })) } });
+  const e = g.productSet.userErrors; if (e?.length) throw new Error(e.map((x: any) => x.message).join('; '));
+}

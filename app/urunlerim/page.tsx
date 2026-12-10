@@ -14,6 +14,9 @@ export default async function Urunlerim({ searchParams }: { searchParams: Promis
   const { data: tas } = await db().from('ai_taslak').select('anahtar,shopify_id');
   const { data: uu } = await db().from('urunler').select('anahtar,son_islem');
   const { data: ps } = await db().from('ayarlar').select('anahtar,deger').like('anahtar', 'pod_sahne_sonuc:%');
+  const { data: ks } = await db().from('ayarlar').select('anahtar,deger').like('anahtar', 'kalite:%');
+  const { kaliteOzet } = await import('@/lib/kalite');
+  const kaliteOf = new Map<string, any>((ks || []).map((x: any): [string, any] => { try { return [String(x.anahtar).replace('kalite:', ''), JSON.parse(x.deger)]; } catch { return [x.anahtar, null]; } }));
   const sahneOf = new Map((ps || []).map((x: any) => [String(x.anahtar).replace('pod_sahne_sonuc:', ''), x.deger]));
   const anahtarOf = new Map((tas || []).filter((t: any) => t.shopify_id).map((t: any) => [t.shopify_id, t.anahtar]));
   const islemOf = new Map((uu || []).map((u: any) => [u.anahtar, u.son_islem]));
@@ -46,6 +49,7 @@ export default async function Urunlerim({ searchParams }: { searchParams: Promis
                 {anahtar ? ' · Vuruş Radarı' : ''}
               </span>
               {son && <p className="sm mu" style={{ margin: '4px 0 0' }}>{String(son).slice(0, 140)}</p>}
+              {kaliteOf.get(u.id) && <p className="sm" style={{ margin: '4px 0 0', color: kaliteOf.get(u.id).durum === 'hazir' ? '#067647' : kaliteOf.get(u.id).durum === 'uyari' ? '#b54708' : '#b42318' }}>{kaliteOzet(kaliteOf.get(u.id)).slice(0, 400)}</p>}
               {sahneOf.get(u.id) && <p className="sm mu" style={{ margin: '4px 0 0' }}>{String(sahneOf.get(u.id)).slice(0, 220)}</p>}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                 <a href={u.adminUrl} target="_blank"><button type="button" className="ghost">Shopify'da aç</button></a>
@@ -53,6 +57,7 @@ export default async function Urunlerim({ searchParams }: { searchParams: Promis
                 {anahtar && <a href={`/urun/${encodeURIComponent(anahtar)}`}><button type="button" className="ghost">Radar sayfası</button></a>}
                 {anahtar && <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value="yenile" /><GonderButon bekleme="Başlatılıyor…">🔄 Yeniden üret</GonderButon></form>}
                 {!anahtar && /hoodie|t-?shirt|tasse|poster/i.test(u.baslik) && u.gorsel && <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value="pod_sahne" /><input type="hidden" name="baslik" value={u.baslik} /><input type="hidden" name="gorsel" value={u.gorsel} /><GonderButon bekleme="Fotoğraflar üretiliyor…|2–3 dakika sürer, sayfayı kapatma.">📸 Mankenli foto ekle (2–3 dk)</GonderButon></form>}
+                <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value="kontrol" /><GonderButon className="ghost" bekleme="Kontrol ediliyor…|Görseller tek tek inceleniyor (~30–60 sn).">🔍 Kontrol et</GonderButon></form>
                 <form action={urunlerimIslem}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="islem" value={u.durum === 'ACTIVE' && u.vitrinde ? 'taslak' : 'yayinla'} /><button className={u.durum === 'ACTIVE' && !u.vitrinde ? '' : 'ghost'}>{u.durum === 'ACTIVE' ? (u.vitrinde ? 'Taslağa al' : 'Mağazada yayınla') : 'Yayınla'}</button></form>
               </div>
               <form action={urunlerimIslem} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>

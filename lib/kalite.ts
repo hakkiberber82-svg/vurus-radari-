@@ -1,0 +1,91 @@
+import { db } from '@/lib/db';
+
+// 🔍 Otomatik kalite kontrolü: görseller (yapay zekâ gözüyle) + sayfa + mağaza ayarları.
+// Hatalı görseller galeriden çıkarılır; kritik sorun varsa ürün taslağa alınır (yayın kilidi).
+export type KaliteSonuc = { durum: 'hazir' | 'uyari' | 'kritik'; sorunlar: string[]; duzeltilen: string[]; tarih: string };
+
+type GorselNot = { i: number; ok: boolean; sorun?: string };
+
+async function gorselleriDenetle(urller: string[], baslik: string, pod: boolean): Promise<GorselNot[]> {
+  const k = process.env.ANTHROPIC_API_KEY;
+  if (!k || !urller.length) return [];
+  const notlar: GorselNot[] = [];
+  for (let bas = 0; bas < urller.length; bas += 6) {
+    const parca = urller.slice(bas, bas + 6);
+    const content: any[] = [];
+    parca.forEach((u, j) => { content.push({ type: 'text', text: `Görsel ${bas + j}:` }); content.push({ type: 'image', source: { type: 'url', url: u.split('?')[0] + '?width=900' } }); });
+    content.push({ type: 'text', text: `Ürün: "${baslik}". Bunlar bir Alman online mağazasının ürün galerisi. Her görseli SIKI denetle. Görsel HATALI sayılır eğer:
+- üzerinde İngilizce ya da Çince metin varsa (Almanca olmayan her yazı),
+- Almanca metinde yazım hatası, anlamsız/bozuk harfler, yarım kelimeler varsa,
+- ürün belirgin şekilde bozuk, deforme ya da başlıktaki üründen farklı görünüyorsa,
+- fiyat, sahte indirim, yıldız/puan, başka marka logosu, filigran varsa,
+${pod ? '- giyim baskısı: iki farklı motif tek baskıda birleşmişse, baskı yazısı bozuk/yanlışsa, aynı ürünün farklı görsellerinde baskı birbirini tutmuyorsa,\n' : ''}- çok bulanık, kesik ya da amatör duruyorsa.
+Sadece JSON dizi döndür: [{"i":numara,"ok":true|false,"sorun":"ok=false ise Türkçe kısa sebep"}]` });
+    try {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({ model: process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5', max_tokens: 1200, messages: [{ role: 'user', content }] }),
+        signal: AbortSignal.timeout(90_000),
+      });
+      const j = await r.json();
+      const t = (j.content || []).map((c: any) => c.text || '').join('');
+      const d = JSON.parse(t.slice(t.indexOf('['), t.lastIndexOf(']') + 1));
+      if (Array.isArray(d)) notlar.push(...d.filter((x: any) => typeof x?.i === 'number'));
+    } catch { /* bu parti denetlenemedi: dokunma */ }
+  }
+  return notlar;
+}
+
+export async function kaliteKontrol(urunId: string, opts: { duzelt?: boolean; kilit?: boolean } = { duzelt: true, kilit: true }): Promise<KaliteSonuc> {
+  const sa = await import('./shopifyAdmin');
+  const u = await sa.urunDurumu(urunId);
+  const pod = /hoodie|t-?shirt|tasse|poster|sweat/i.test(u.baslik);
+  const sorunlar: string[] = [];
+  const duzeltilen: string[] = [];
+  let kritik = false;
+
+  // 1) Görseller
+  const notlar = await gorselleriDenetle(u.medya.map(m => m.url), u.baslik, pod);
+  const kotu = new Set(notlar.filter(n => n.ok === false).map(n => n.i));
+  if (kotu.size) {
+    const kalan = u.medya.filter((_, i) => !kotu.has(i));
+    const sebepler = notlar.filter(n => n.ok === false).map(n => `#${n.i + 1}: ${n.sorun || 'hatalı'}`);
+    if (opts.duzelt && kalan.length >= 3) {
+      try { await sa.galeriyiAyarla(urunId, kalan.map(m => m.id)); duzeltilen.push(`🗑 ${kotu.size} hatalı görsel kaldırıldı (${sebepler.join(' · ').slice(0, 300)})`); }
+      catch (e: any) { sorunlar.push(`Hatalı görseller kaldırılamadı: ${String(e?.message || e).slice(0, 100)}`); }
+    } else sorunlar.push(`Hatalı görseller: ${sebepler.join(' · ').slice(0, 300)}`);
+  }
+  const gorselSayisi = u.medya.length - (duzeltilen.length ? kotu.size : 0);
+  if (gorselSayisi < 3) { sorunlar.push(`Galeride sadece ${gorselSayisi} görsel var (en az 3 olmalı)`); kritik = true; }
+
+  // 2) Sayfa içeriği (POD ürünlerinde sayfa verisi yok, açıklama yeterli)
+  if (!pod) {
+    const s = u.sayfa || {};
+    const eksik = ['ozellikler', 'adimlar', 'karsilastirma', 'maddeler'].filter(k => !(s[k]?.length));
+    if (!s.problem || !s.cozum) eksik.push('problem/çözüm');
+    if (eksik.length) { sorunlar.push(`Sayfada eksik bölüm: ${eksik.join(', ')}`); kritik = true; }
+    if (s.ozellikler?.length && !s.ozellikler.some((o: any) => o.gorsel)) sorunlar.push('Özellik fotoğrafları yok');
+  }
+
+  // 3) Mağaza ayarları
+  if (u.fiyat <= 0) { sorunlar.push('Fiyat yok'); kritik = true; }
+  if (u.durum === 'ACTIVE' && !u.vitrinde) {
+    try { const { urunDurumDegistir } = sa; await urunDurumDegistir(urunId, 'ACTIVE'); duzeltilen.push('🛍 Online Store kanalında yayınlandı'); }
+    catch { sorunlar.push('Aktif ama mağazada görünmüyor'); }
+  }
+  if (!u.koleksiyon) sorunlar.push('Hiçbir koleksiyonda değil');
+
+  // 4) Yayın kilidi
+  if (kritik && opts.kilit && u.durum === 'ACTIVE') {
+    try { await sa.urunDurumDegistir(urunId, 'DRAFT'); duzeltilen.push('🔒 Kritik sorun yüzünden taslağa alındı'); } catch { /* */ }
+  }
+
+  const sonuc: KaliteSonuc = { durum: kritik ? 'kritik' : sorunlar.length ? 'uyari' : 'hazir', sorunlar, duzeltilen, tarih: new Date().toISOString() };
+  await db().from('ayarlar').upsert({ anahtar: `kalite:${urunId}`, deger: JSON.stringify(sonuc) }, { onConflict: 'anahtar' });
+  return sonuc;
+}
+
+export function kaliteOzet(k: KaliteSonuc): string {
+  const bas = k.durum === 'hazir' ? '✅ Kalite: hazır' : k.durum === 'uyari' ? '⚠️ Kalite: küçük sorun' : '⛔ Kalite: kritik sorun';
+  return [bas, ...k.duzeltilen, ...k.sorunlar.map(s => '• ' + s)].join(' · ');
+}

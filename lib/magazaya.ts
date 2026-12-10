@@ -174,9 +174,14 @@ export async function shopifyaGonder(anahtar: string, yayinla: boolean): Promise
     s.uyari.push(b);
   }
   // Özellik fotoğrafları henüz yoksa ayrı arka plan çağrısında üretilsin (süre sınırına takılmasın)
-  if ((m.ozellikler || []).length && !(m.ozellikler || []).some((o: any) => o.gorsel)) {
+  {
+    // Özellik fotoğrafları yoksa üret (sonunda kalite kontrolü de çalışır); varsa doğrudan kalite kontrolü
     const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
-    try { await fetch(`${base}/api/ekle?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&anahtar=${encodeURIComponent(anahtar)}&mod=ozellik`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
+    const sec = encodeURIComponent(process.env.CRON_SECRET || '');
+    const url = (m.ozellikler || []).length && !(m.ozellikler || []).some((o: any) => o.gorsel)
+      ? `${base}/api/ekle?secret=${sec}&anahtar=${encodeURIComponent(anahtar)}&mod=ozellik`
+      : `${base}/api/kontrol?secret=${sec}&id=${encodeURIComponent(s.id)}`;
+    try { await fetch(url, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
   }
   const ek = s.uyari.length ? ` (Not: ${s.uyari.join(' | ')})` : '';
   return { ok: true, url: s.adminUrl, mesaj: (secenekler ? `[${secenekler.varyantlar.length} varyant] ` : '') + (t.shopify_id ? 'Mağazadaki ürün güncellendi' : yayinla ? 'Ürün mağazanda yayında' : 'Ürün Shopify\'a taslak olarak eklendi') + ` – ${fiyat.toFixed(2).replace('.', ',')} €, koleksiyon: ${m.koleksiyon || '–'}.${ek}` };

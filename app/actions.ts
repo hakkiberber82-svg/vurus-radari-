@@ -552,6 +552,9 @@ export async function urunlerimIslem(form: FormData) {
       await sa.urunSil(id);
       if (t) await d.from('ai_taslak').update({ shopify_id: null, shopify_url: null, durum: null }).eq('anahtar', t.anahtar);
       mesaj = '🗑 Ürün Shopify\'dan silindi.';
+    } else if (islem === 'kontrol') {
+      const { kaliteKontrol, kaliteOzet } = await import('@/lib/kalite');
+      mesaj = kaliteOzet(await kaliteKontrol(id));
     } else if (islem === 'pod_sahne') {
       // Mevcut POD ürününe mankenli fotoğraflar
       const baslik = String(form.get('baslik') || '');

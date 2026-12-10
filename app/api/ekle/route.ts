@@ -15,6 +15,13 @@ export async function POST(req: NextRequest) {
     const { ozellikFotolariEkle } = await import('@/lib/magazaya');
     const r = await ozellikFotolariEkle(anahtar).catch((e: any) => ({ ok: false, mesaj: String(e?.message || e) }));
     const d0 = db();
+    // Son adım: kalite kontrolü (hatalı görselleri çıkarır, kritik sorunda taslağa alır)
+    const { data: t0 } = await d0.from('ai_taslak').select('shopify_id').eq('anahtar', anahtar).maybeSingle();
+    if (t0?.shopify_id) {
+      const { kaliteKontrol, kaliteOzet } = await import('@/lib/kalite');
+      const k = await kaliteKontrol(t0.shopify_id).catch(() => null);
+      if (k) r.mesaj = `${r.mesaj} · ${kaliteOzet(k)}`;
+    }
     const { data: u0 } = await d0.from('urunler').select('son_islem').eq('anahtar', anahtar).maybeSingle();
     await d0.from('urunler').update({ son_islem: `${String(u0?.son_islem || '').slice(0, 380)} · ${r.mesaj}`.slice(0, 500) }).eq('anahtar', anahtar);
     return NextResponse.json(r);

@@ -51,5 +51,8 @@ export async function podSahneUret(urunId: string, dogrudan?: PodSahneIs): Promi
   const { podSahneEkle } = await import('@/lib/shopifyAdmin');
   await podSahneEkle(urunId, urls, is.baslik);
   await d.from('ayarlar').delete().eq('anahtar', `pod_sahne:${urunId}`);
-  return `📸 ${urls.length} mankenli fotoğraf eklendi.`;
+  // Kalite kontrolü: bozuk baskılı / birleşmiş motifli fotoğraflar otomatik çıkarılır
+  const { kaliteKontrol, kaliteOzet } = await import('@/lib/kalite');
+  const k = await kaliteKontrol(urunId).catch(() => null);
+  return `📸 ${urls.length} mankenli fotoğraf eklendi.${k ? ' ' + kaliteOzet(k) : ''}`;
 }
