@@ -210,7 +210,7 @@ ${o.ornekler.slice(0, 8).map((x, i) => `${i + 1}. ${x.slice(0, 200)}`).join('\n'
 
 // ---------- Görseller ----------
 const b64Bayt = (s: string): Uint8Array => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-async function yukle(png: Uint8Array, yol: string): Promise<string> {
+export async function yukle(png: Uint8Array, yol: string): Promise<string> {
   const s = (db() as any).storage.from(KOVA);
   const { error } = await s.upload(yol, png, { contentType: 'image/png', upsert: true });
   if (error) throw new Error(`Görsel kaydedilemedi (Supabase Storage "${KOVA}" kovası var mı?): ${error.message}`);

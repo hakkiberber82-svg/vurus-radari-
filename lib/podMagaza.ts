@@ -74,7 +74,7 @@ export async function podMagazayaEkle(briefId: number, i: number, renkSeti: 'koy
   const pfVaryant = (k: Kalip, renkPf: string, beden: string) => k.varyantlar.find((v: any) => v.color === renkPf && v.size === beden);
 
   // 2) Mockup'lar (mümkünse insan üzerinde); süreli linkler kendi depomuza kaydedilir
-  type Mockup = { url: string; vids: number[]; kalip: string; motiv: number };
+  type Mockup = { url: string; vids: number[]; kalip: string; motiv: number; ana?: boolean };
   const mockupUret = async (k: Kalip, url: string, varyantlar: any[], etiket: string, motiv: number): Promise<Mockup[]> => {
     const govde = (gruplu: boolean) => JSON.stringify({
       variant_ids: varyantlar.map((v: any) => v.id), format: 'jpg', width: 1600,
@@ -95,10 +95,10 @@ export async function podMagazayaEkle(briefId: number, i: number, renkSeti: 'koy
         // Ana mockup + ek açılar/insan üzerinde görseller (extra)
         const liste = (g.mockups || []).flatMap((m: any) => [
           ...(m.extra || []).filter((x: any) => x?.url && /men|women|couple|lifestyle|kid|youth|model|person|wear/i.test(`${x.title} ${x.option_group} ${x.option}`)).map((x: any) => ({ u: x.url, vids: m.variant_ids || [] })),
-          { u: m.mockup_url, vids: m.variant_ids || [] },
+          { u: m.mockup_url, vids: m.variant_ids || [], ana: true },
         ]).filter((x: any) => x.u);
         return Promise.all(liste.slice(0, 5).map(async (x: any, n: number) => ({
-          url: await gorselKaydet(x.u, `pod/${briefId}/mockup-${i}-${etiket}-${n}-${Date.now()}.jpg`).catch(() => x.u), vids: x.vids, kalip: k.ad, motiv,
+          url: await gorselKaydet(x.u, `pod/${briefId}/mockup-${i}-${etiket}-${n}-${Date.now()}.jpg`).catch(() => x.u), vids: x.vids, kalip: k.ad, motiv, ana: !!x.ana,
         })));
       }
       if (g?.status === 'failed') { uyarilar.push('Mockup: ' + (g.error || 'üretilemedi')); return []; }
@@ -110,6 +110,18 @@ export async function podMagazayaEkle(briefId: number, i: number, renkSeti: 'koy
   const mockB = tasarim2 ? await mockupUret(yetiskin, tasarim2, ornek(yetiskin).slice(0, 1), 'b', 1).catch((): Mockup[] => []) : [];
   // Çocuk mockup'ı: partnerlook'ta ikinci motif (Papa = 1. motif, Kind = 2. motif)
   const mockK = kidsKalip ? await mockupUret(kidsKalip, tasarim2 || tasarim, ornek(kidsKalip).slice(0, 1), 'k', tasarim2 ? 1 : 0).catch((): Mockup[] => []) : [];
+  // Yaşam tarzı arka planı: her motifin ilk düz mockup'ı (yetişkin) bir sahneye yerleştirilir; baskı piksel piksel korunur
+  const sahneler = ['a cozy rustic workshop wall with wooden shelves and tools, warm evening light', 'a bright Scandinavian living room with a wooden hanger rack and plants'];
+  const arkaPlanli: Mockup[] = [];
+  try {
+    const { podArkaPlan } = await import('./podArka');
+    const { yukle } = await import('./ai');
+    const adaylar = [mockA.find(m => m.ana), mockB.find(m => m.ana)].filter(Boolean) as Mockup[];
+    const sonuc = await Promise.all(adaylar.map((m, n) => podArkaPlan(m.url, sahneler[n % sahneler.length], yukle, `pod/${briefId}/sahne-${i}-${n}-${Date.now()}.jpg`).catch(() => null)));
+    sonuc.forEach((u, n) => { if (u) arkaPlanli.push({ ...adaylar[n], url: u, ana: false }); });
+  } catch { /* arka plan opsiyonel */ }
+  if (arkaPlanli.length) mockA.unshift(...arkaPlanli.filter(m => m.motiv === 0));
+  if (arkaPlanli.some(m => m.motiv === 1)) mockB.unshift(...arkaPlanli.filter(m => m.motiv === 1));
   const tumMockup = [...mockA.slice(0, 2), ...mockB.slice(0, 2), ...mockK.slice(0, 2), ...mockA.slice(2), ...mockB.slice(2), ...mockK.slice(2)].slice(0, 10);
 
   // 3) Shopify ürünü

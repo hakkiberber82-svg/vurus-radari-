@@ -2,7 +2,7 @@
   "name": "vurus-radari",
   "version": "1.0.0",
   "private": true,
-  "description": "Meta reklamlarında yeni kazanmaya başlayan Shopify ürünlerini bulan radar",
+  "description": "Meta reklamlar\u0131nda yeni kazanmaya ba\u015flayan Shopify \u00fcr\u00fcnlerini bulan radar",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -12,7 +12,8 @@
     "@supabase/supabase-js": "^2.45.0",
     "next": "^15.1.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "sharp": "^0.33.5"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
