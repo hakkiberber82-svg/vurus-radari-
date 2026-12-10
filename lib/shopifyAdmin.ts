@@ -159,8 +159,9 @@ async function koleksiyonaEkle(urunId: string, baslik: string) {
 }
 
 async function onlineMagazadaYayinla(id: string) {
-  const p = await gql(`{ publications(first: 20) { nodes { id name } } }`, {});
-  const pub = p.publications.nodes.find((x: any) => /online store|onlineshop|online-shop|onlineshop/i.test(x.name)) || p.publications.nodes[0];
+  // Online Store kanalını kanal handle'ından bul (eski 'name' alanı kaldırıldı)
+  const p = await gql(`{ publications(first: 20) { nodes { id catalog { title } } } }`, {});
+  const pub = p.publications.nodes.find((x: any) => /online store/i.test(String(x.catalog?.title || ''))) || p.publications.nodes[0];
   if (!pub) throw new Error('Satış kanalı bulunamadı');
   const r = await gql(`mutation($id: ID!, $input: [PublicationInput!]!) { publishablePublish(id: $id, input: $input) { userErrors { message } } }`, { id, input: [{ publicationId: pub.id }] });
   if (r.publishablePublish.userErrors?.length) throw new Error(r.publishablePublish.userErrors[0].message);
