@@ -77,6 +77,8 @@ export async function taslakOlustur(o: {
         if (ge?.length) uyari.push('Görseller güncellenemedi: ' + ge.map((e: any) => e.message).join('; ').slice(0, 150));
       } catch (e: any) { uyari.push('Görsel güncelleme: ' + String(e?.message || e).slice(0, 150)); }
     }
+    // Güncellemede de koleksiyona ekle (önceden sadece yeni ürünlerde yapılıyordu)
+    if (o.koleksiyon) { try { await koleksiyonaEkle(o.mevcutId, o.koleksiyon); } catch (e: any) { uyari.push('Koleksiyon: ' + String(e?.message || e).slice(0, 120)); } }
     const sayi = o.mevcutId.split('/').pop();
     return { id: o.mevcutId, adminUrl: `https://${magazaAdresi()}/admin/products/${sayi}`, handle: u.productUpdate.product.handle, uyari };
   }
