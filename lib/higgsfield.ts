@@ -2,8 +2,15 @@
 // Varsayılan model: Marketing Studio Image 2.5 Flare (ürün/reklam fotoğrafı, referans görselle düzenleme).
 const TABAN = 'https://api.higgsfield.ai';
 
-export const hfVar = () => !!(process.env.HF_API_KEY_ID && process.env.HF_API_KEY_SECRET);
-const bas = () => ({ Authorization: `Key ${process.env.HF_API_KEY_ID}:${process.env.HF_API_KEY_SECRET}`, 'Content-Type': 'application/json' });
+// İki parça (HF_API_KEY_ID + HF_API_KEY_SECRET) ya da tek parça HF_API_KEY ("id:secret") kabul edilir
+const anahtar = () => {
+  const tek = (process.env.HF_API_KEY || '').trim();
+  if (tek) return tek.replace(/^Key\s+/i, '');
+  const id = (process.env.HF_API_KEY_ID || '').trim(), sec = (process.env.HF_API_KEY_SECRET || '').trim();
+  return id && sec ? `${id}:${sec}` : '';
+};
+export const hfVar = () => !!anahtar();
+const bas = () => ({ Authorization: `Key ${anahtar()}`, 'Content-Type': 'application/json' });
 const uc = () => (process.env.HF_IMAGE_ENDPOINT || 'marketing-studio/image/flare').replace(/^\/+/, '');
 
 export function oranBul(size?: string | null): string {
@@ -14,7 +21,7 @@ export function oranBul(size?: string | null): string {
 
 // Görseli üretir ve hazır olunca görsel adreslerini döndürür (en fazla ~150 sn bekler)
 export async function hfGorsel(prompt: string, imageUrls: string[], oran = '1:1'): Promise<string[]> {
-  if (!hfVar()) throw new Error('HF_API_KEY_ID / HF_API_KEY_SECRET tanımlı değil.');
+  if (!hfVar()) throw new Error('Higgsfield anahtarı tanımlı değil.');
   const govde: any = {
     prompt: prompt.slice(0, 5000),
     aspect_ratio: oran,
