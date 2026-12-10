@@ -89,6 +89,14 @@ export async function kelimeSil(form: FormData) {
   revalidatePath('/ayarlar');
 }
 
+export async function gecAction(form: FormData) {
+  const anahtar = String(form.get('anahtar'));
+  const d = db();
+  const { data: u } = await d.from('urunler').select('puan_detay').eq('anahtar', anahtar).maybeSingle();
+  await d.from('urunler').update({ puan_detay: { ...(u?.puan_detay || {}), gec: true } }).eq('anahtar', anahtar);
+  revalidatePath('/');
+}
+
 export async function favoriDegistir(form: FormData) {
   const anahtar = String(form.get('anahtar'));
   await db().from('urunler').update({ favori: form.get('favori') === '1' }).eq('anahtar', anahtar);

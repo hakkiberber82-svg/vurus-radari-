@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle } from './actions';
+import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 import { ABD_SONUC, abdDurum, ELE, ELEKTRIK, podMu } from '@/lib/abd';
 import { trendEtiketi } from '@/lib/trend';
@@ -17,10 +17,13 @@ const HIZ: Record<string, string> = { hizlaniyor: '🚀 Satış hızlanıyor', s
 const gunOnce = (s?: string | null) => (s ? Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 86_400_000)) : null);
 const bg = (u?: string | null) => (u ? { backgroundImage: `url("${u.replace(/"/g, '%22')}")` } : undefined);
 
+const skorGun = (u: any) => (u.problem_puan ?? 0) + (u.puan_detay?.vay?.puan ?? 0) + (u.puan_detay?.trend?.yon === 'rising' ? 15 : 0) + (u.puan ?? 0) / 4;
+
 export default async function Radar({ searchParams }: { searchParams: Promise<{ ulke?: string; asama?: string; kural?: string; mesaj?: string }> }) {
   const sp = await searchParams;
   const ulkeler = aktifUlkeler();
   const ulke = (sp.ulke || ulkeler[0]?.kod || 'DE').toUpperCase();
+  const gunModu = !sp.asama;
   const asama = sp.asama || 'aktif';
   const kuralDisiGoster = sp.kural === '1';
   let d: ReturnType<typeof db>;
@@ -45,6 +48,27 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     .filter((u: any) => asama === 'kanit' ? kanitAnaliz(u).kanitli && !ELE.test(String(u.ad || '')) && u.problem_analiz?.riskli !== true : asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'pod' ? true : asama === 'vurus' ? (u.puan_detay?.vay?.puan ?? 0) >= 50 && u.puan_detay?.trend?.yon !== 'falling' : asama === 'abd' ? abdIyi(u) : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
     .sort((a: any, b: any) => asama === 'vurus' ? (b.puan_detay?.vay?.puan ?? 0) + (b.puan_detay?.trend?.yon === 'rising' ? 10 : 0) - (a.puan_detay?.vay?.puan ?? 0) - (a.puan_detay?.trend?.yon === 'rising' ? 10 : 0) : asama === 'rakip' ? (b.puan_detay?.vay?.puan ?? b.problem_puan ?? 0) - (a.puan_detay?.vay?.puan ?? a.problem_puan ?? 0) : asama === 'kanit' ? kanitAnaliz(b).skor - kanitAnaliz(a).skor || (b.problem_puan ?? 0) - (a.problem_puan ?? 0) || b.puan - a.puan : asama === 'abd' ? abdRank(a) - abdRank(b) || (b.puan + (b.problem_puan ?? 0)) - (a.puan + (a.problem_puan ?? 0)) : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
     .slice(0, asama === 'vurus' ? 10 : 120);
+  // ⭐ Günün 5 adayı: tüm kaynaklardan (Meta, Amazon trend, TikTok Shop, rakip) sadece kanıtlı/aktif, Google'da düşmeyen, doymamış ürünler
+  const { data: ekliler } = await d.from('ai_taslak').select('anahtar').not('shopify_id', 'is', null);
+  const ekli = new Set((ekliler || []).map((x: any) => x.anahtar));
+  const metinAd = (u: any) => `${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`;
+  const adayNeden = (u: any): string | null => {
+    const k = kanitAnaliz(u);
+    const de = u.puan_detay?.abd?.de?.sonuc;
+    const vay = u.puan_detay?.vay?.puan ?? 0;
+    if (k.kanitli) return k.sinyaller.slice(0, 2).join(' · ');
+    if (u.asama === 'peron' || u.asama === 'isiniyor') return `Almanya'da ${u.magaza_sayisi || 'az'} mağaza yeni ölçekliyor, pazar doymamış`;
+    if (abdIyi(u) && (de === 'bosluk' || de === 'erken')) return de === 'bosluk' ? "🇺🇸 ABD'de satıyor, Almanya'da henüz kimse satmıyor" : "🇺🇸 ABD'de satıyor, Almanya'da yeni başlıyor";
+    if (u.asama === 'rakip' && (u.puan_detay?.rakip?.tukendi || vay >= 60)) return u.puan_detay?.rakip?.tukendi ? `🏪 Rakip mağazada tükendi: talep var` : `🏪 Başarılı rakip mağazaya yeni eklendi`;
+    return null;
+  };
+  const gunAdaylari = gunModu ? urunler
+    .filter((u: any) => !ekli.has(u.anahtar) && !u.puan_detay?.gec && !u.kural_disi && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true
+      && !ELE.test(metinAd(u)) && u.puan_detay?.trend?.yon !== 'falling' && (u.problem_puan ?? 0) >= 50 && !kanitAnaliz(u).sprey && Number(u.magaza_sayisi || 0) <= 6)
+    .map((u: any) => ({ u, neden: adayNeden(u) }))
+    .filter((x: any) => x.neden)
+    .sort((a: any, b: any) => skorGun(b.u) - skorGun(a.u))
+    .slice(0, 5) : [];
   // Kalkışa hazır: yasaklı kategoriler (takviye, sağlık cihazı, kozmetik…) burada da gösterilmez
   const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama) && !ELE.test(`${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`) && u.problem_analiz?.riskli !== true)
     .sort((a: any, b: any) => SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan).slice(0, 6);
@@ -101,6 +125,38 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
           <small className="mu">{abdIlerleme.kalanDk ? `Yaklaşık ${abdIlerleme.kalanDk} dk kaldı · ` : ''}Sayfa 15 saniyede bir kendiliğinden yenilenir.</small>
         </a>
       )}
+      {gunModu && (
+        <section className="pn" aria-label="Günün 5 adayı" style={{ padding: '14px 16px' }}>
+          <h2 style={{ margin: '0 0 4px' }}>⭐ Günün {gunAdaylari.length || 5} adayı</h2>
+          <p className="mu sm" style={{ margin: '0 0 12px' }}>Sadece kanıtlı/aktif satan, Google'da düşmeyen, doymamış ürünler. Beğendiğini ekle, beğenmediğini geç.</p>
+          {!gunAdaylari.length && <p className="mu">Bugün iyi ürün yok. Zorla ürün eklemek yerine yarınki taramayı bekle.</p>}
+          <div style={{ display: 'grid', gap: 10 }}>
+            {gunAdaylari.map(({ u, neden }: any) => (
+              <div key={u.anahtar} style={{ display: 'flex', gap: 12, alignItems: 'center', borderTop: '1px solid #eaecf0', paddingTop: 10 }}>
+                <a href={`/urun/${encodeURIComponent(u.anahtar)}`} className="kucuk-g" style={{ ...bg(u.gorsel_url), width: 64, height: 64, flex: '0 0 64px', borderRadius: 8 }} aria-label={u.ad} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <a href={`/urun/${encodeURIComponent(u.anahtar)}`} style={{ fontWeight: 700, display: 'block' }}>{u.problem_analiz?.urun_adi_de || u.problem_analiz?.urun_adi || u.ad}</a>
+                  <small style={{ display: 'block' }}>{neden}</small>
+                  {(u.problem || u.problem_analiz?.problem) && <small className="mu" style={{ display: "block" }}>🧩 {String(u.problem || u.problem_analiz?.problem).slice(0, 90)}</small>}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <form action={tekTusEkle}>
+                    <input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
+                    <GonderButon bekleme="Ekleniyor">Ekle</GonderButon>
+                  </form>
+                  <form action={gecAction}>
+                    <input type="hidden" name="anahtar" value={u.anahtar} />
+                    <button className="ghost">Geç</button>
+                  </form>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <details className="gelismis" open={!gunModu}>
+      <summary className="pn" style={{ cursor: 'pointer', fontWeight: 700, padding: '10px 16px' }}>⚙️ Gelişmiş (tüm sekmeler, taramalar, listeler)</summary>
       <section className="tablo" aria-label="Peronda bekleyen ürünler">
         <div className="tablo-bas">
           <h2>Kalkışa hazır</h2>
@@ -301,6 +357,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
       <p className="not">
         Vuruş puanı: reklamın ne kadar süredir açık olduğu, yeni reklam açılıp açılmadığı, AB erişimi ve az mağaza. Ürünü kopyalamak serbest; rakibin videosunu, fotoğrafını ve metnini kullanma.
       </p>
+      </details>
     </>
   );
 }
