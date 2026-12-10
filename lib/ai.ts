@@ -464,3 +464,22 @@ export async function gorselYaziTemizle(url: string, klasor: string): Promise<st
   }).catch(() => []))[0];
   return b64 ? yukle(b64Bayt(b64), `${klasor}/temiz-${Date.now()}.png`) : null;
 }
+
+// Almanca infografik: ürün fotoğrafı + kısa Almanca başlık ve 3 fayda etiketi (yazı birebir verilir)
+export async function infografikUret(referansUrl: string, metin: { baslik: string; etiketler: string[] }, klasor: string, urunTarifi?: string | null): Promise<string | null> {
+  const ref = await fetch(referansUrl, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  if (!ref?.ok) return null;
+  const bayt = new Uint8Array(await ref.arrayBuffer());
+  const tip = bayt[0] === 0x89 && bayt[1] === 0x50 ? 'image/png' : bayt[8] === 0x57 && bayt[9] === 0x45 ? 'image/webp' : 'image/jpeg';
+  const etiket = metin.etiketler.filter(Boolean).slice(0, 3).map(e => `"${e}"`).join(', ');
+  const b64 = (await openaiGorsel('/images/edits', (model, sade) => {
+    const f = new FormData();
+    f.append('model', model);
+    f.append('image', new Blob([bayt as any], { type: tip }), tip.includes('png') ? 'ref.png' : tip.includes('webp') ? 'ref.webp' : 'ref.jpg');
+    f.append('prompt', `Clean, modern e-commerce product infographic for a German online shop. Show exactly the product from the reference image (same shape, color and details)${urunTarifi ? `; the product is: ${urunTarifi}` : ''}, large and centered on a calm light background. Add ONLY this German text, spelled exactly as given with correct umlauts: headline at the top "${metin.baslik}"; three short labels with simple line icons pointing to the product: ${etiket}. No other words, no English, no prices, no logos, no watermark. Bold readable sans-serif typography, dark navy text, one accent color, generous spacing, premium look.`);
+    f.append('size', '1024x1024');
+    if (!sade) f.append('quality', process.env.OPENAI_IMAGE_QUALITY || 'medium');
+    return f;
+  }).catch(() => []))[0];
+  return b64 ? yukle(b64Bayt(b64), `${klasor}/info-${Date.now()}.png`) : null;
+}

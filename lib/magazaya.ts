@@ -67,7 +67,15 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
     }));
     temizFoto = sonuc.filter((x): x is string => !!x);
   }
-  const gorseller = temizFoto.length ? [temizFoto[0], ...aiGorsel, ...temizFoto.slice(1, 6)] : aiGorsel;
+  // Almanca infografik (2. sıradaki görsel): kısa başlık + 3 fayda etiketi, metin sayfa metninden birebir
+  const kisaltt = (x: string, n: number) => { const t = String(x || '').replace(/[.!]+$/, '').trim(); return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, ''); };
+  const etiketler = ((m.ozellikler || []).map((o: any) => o.baslik).filter(Boolean).length >= 3 ? (m.ozellikler || []).map((o: any) => o.baslik) : (m.maddeler || [])).map((x: string) => kisaltt(x, 28)).slice(0, 3);
+  const { infografikUret } = await import('./ai');
+  const info = etiketler.length >= 2
+    ? await infografikUret(temizFoto[0] || tedarikFoto[0] || ref.gorsel, { baslik: kisaltt(m.maddeler?.[0] || m.alt_baslik || m.baslik, 40), etiketler }, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`, tarif).catch(() => null)
+    : null;
+  const temel = temizFoto.length ? [temizFoto[0], ...aiGorsel, ...temizFoto.slice(1, 6)] : aiGorsel;
+  const gorseller = info ? [temel[0], info, ...temel.slice(1)].filter(Boolean) : temel;
   m.aciklama_html = sayfaHtml(m, gorseller);
   const fiyat = Number(u.satis_fiyat) || (m.onerilen_fiyat ? dokuzDokuz(Number(m.onerilen_fiyat)) : 0) || (u.fiyat ? Number(u.fiyat) : 0) || (alis ? dokuzDokuz(alis * 3.5) : 0);
   await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });
