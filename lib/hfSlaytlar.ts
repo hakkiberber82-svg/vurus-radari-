@@ -43,7 +43,7 @@ export async function hfReklamSlaytlari(m: SlaytMetin, fotoUrl: string | null, t
 // Her özellik için kendi fotoğrafı (yazısız, gerçek ev ortamı) → sayfada görsel + metin satırları
 export async function hfOzellikFotolari(ozellikler: { baslik?: string; metin?: string }[], fotoUrl: string | null, tarif: string, yukle: (b: Uint8Array, yol: string) => Promise<string>, klasor: string): Promise<(string | null)[]> {
   if (!hfVar() || !fotoUrl || !ozellikler?.length) return [];
-  return Promise.all(ozellikler.slice(0, 4).map(async (o, i) => {
+  return Promise.all(ozellikler.slice(0, 3).map(async (o, i) => {
     try {
       const prompt = `Photorealistic premium lifestyle product photo, exactly the product from the reference image (same shape, color, material and details)${tarif ? `: ${tarif}` : ''}. ` +
         `The photo visually demonstrates this benefit: "${String(o.baslik || '')}" – ${String(o.metin || '').slice(0, 220)}. ` +

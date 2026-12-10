@@ -554,6 +554,11 @@ export async function urunlerimIslem(form: FormData) {
       mesaj = '🗑 Ürün Shopify\'dan silindi.';
     } else if (islem === 'yenile') {
       if (!t) throw new Error('Bu ürün Vuruş Radarı ile eklenmemiş; yeniden üretilemez.');
+      // Çift basma kilidi: aynı ürün 12 dk içinde ikinci kez üretilmez (boşa görsel parası harcanmasın)
+      const kilitA = `kilit:${t.anahtar}`;
+      const { data: kl } = await d.from('ayarlar').select('deger').eq('anahtar', kilitA).maybeSingle();
+      if (kl?.deger && Date.now() - Number(kl.deger) < 12 * 60_000) throw new Error('Bu ürün zaten yeniden üretiliyor; bitmesini bekle (en fazla ~10 dk).');
+      await d.from('ayarlar').upsert({ anahtar: kilitA, deger: String(Date.now()) }, { onConflict: 'anahtar' });
       const { data: r } = await d.from('ai_taslak').select('durum').eq('anahtar', t.anahtar).maybeSingle();
       const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
       await d.from('urunler').update({ son_islem: '🔄 Sayfa ve görseller yeniden üretiliyor…' }).eq('anahtar', t.anahtar);

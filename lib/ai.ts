@@ -265,8 +265,8 @@ async function higgsfieldDene(kur: (model: string, sade: boolean) => FormData | 
 }
 
 async function openaiGorsel(yol: '/images/edits' | '/images/generations', kur: (model: string, sade: boolean) => FormData | object): Promise<string[]> {
-  const hf = await higgsfieldDene(kur);
-  if (hf) return hf;
+  // Higgsfield sadece seçilmiş, satışı etkileyen görsellerde kullanılır (hfSlaytlar); diğerleri OpenAI'da kalır (maliyet)
+  if (process.env.HF_HER_GORSEL === '1') { const hf = await higgsfieldDene(kur); if (hf) return hf; }
   const k = process.env.OPENAI_API_KEY;
   if (!k) throw new Error('OPENAI_API_KEY eksik.');
   let sonHata = '';

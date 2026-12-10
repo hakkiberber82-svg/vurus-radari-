@@ -26,7 +26,7 @@ export async function hfGorsel(prompt: string, imageUrls: string[], oran = '1:1'
     prompt: prompt.slice(0, 5000),
     aspect_ratio: oran,
     resolution: process.env.HF_RESOLUTION || '1k',
-    quality: process.env.HF_QUALITY || 'high',
+    quality: process.env.HF_QUALITY || 'medium',
   };
   if (imageUrls.length) govde.image_urls = imageUrls.slice(0, 16);
   const r = await fetch(`${TABAN}/${uc()}`, {
@@ -59,7 +59,7 @@ export async function hfTest(): Promise<{ ok: boolean; mesaj: string }> {
   try {
     const r = await fetch(`${TABAN}/estimate/${uc()}`, {
       method: 'POST', headers: bas(), signal: AbortSignal.timeout(20_000),
-      body: JSON.stringify({ prompt: 'Product photo of a ceramic mug on a wooden table', aspect_ratio: '1:1', resolution: process.env.HF_RESOLUTION || '1k', quality: process.env.HF_QUALITY || 'high' }),
+      body: JSON.stringify({ prompt: 'Product photo of a ceramic mug on a wooden table', aspect_ratio: '1:1', resolution: process.env.HF_RESOLUTION || '1k', quality: process.env.HF_QUALITY || 'medium' }),
     });
     const t = await r.text();
     if (r.status === 401 || r.status === 403) return { ok: false, mesaj: `❌ Higgsfield anahtarı kabul edilmedi (${r.status}). Key ID ve Secret'ı kontrol et.` };
