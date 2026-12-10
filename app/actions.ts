@@ -561,8 +561,12 @@ export async function urunlerimIslem(form: FormData) {
       const yer: 'back' | 'front' = /Frontdruck/i.test(baslik) ? 'front' : 'back';
       const tip = /T-?Shirt/i.test(baslik) ? 'T-Shirt' : /Tasse/i.test(baslik) ? 'Tasse' : /Poster/i.test(baslik) ? 'Poster' : 'Hoodie';
       // Doğrudan üret (2–3 dk sürer; sonuç ya da hata sayfanın üstünde görünür)
+      // Referans: Printful'un orijinal mockup'ları (önceki AI fotoğrafları değil). a = 1. motif, b = 2. motif, k = çocuk
+      const medya = (await sa.urunMedyalari(id)).map(m => m.url.split('?')[0]);
+      const bul = (r: RegExp) => medya.find(u => r.test(u.split('/').pop() || ''));
+      const anaM = bul(/^mockup-\d+-a-/) || gorsel.split('?')[0];
       const { podSahneUret } = await import('@/lib/podSahne');
-      mesaj = await podSahneUret(id, { urunId: id, baslik, slogan, yer, urunTipi: tip, anaMockup: gorsel.split('?')[0], partner: /Kinder|Partner/i.test(baslik) });
+      mesaj = await podSahneUret(id, { urunId: id, baslik, slogan, yer, urunTipi: tip, anaMockup: anaM, ikinciMockup: bul(/^mockup-\d+-b-/) || null, cocukMockup: bul(/^mockup-\d+-k-/) || null, partner: /Kinder|Partner|&/i.test(baslik) });
     } else if (islem === 'yenile') {
       if (!t) throw new Error('Bu ürün Vuruş Radarı ile eklenmemiş; yeniden üretilemez.');
       // Çift basma kilidi: aynı ürün 12 dk içinde ikinci kez üretilmez (boşa görsel parası harcanmasın)

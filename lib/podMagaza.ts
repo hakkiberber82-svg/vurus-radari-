@@ -208,7 +208,7 @@ ${tablo || tabloK ? '<p><small>Maße am flach liegenden Hoodie gemessen, Abweich
     const ana = mockA.find(m => m.ana) || mockA[0];
     if (hfVar() && ana) {
       const { podSahneKaydet } = await import('./podSahne');
-      await podSahneKaydet({ urunId: sonuc.id, baslik, slogan, yer, urunTipi: 'Hoodie', anaMockup: ana.url, cocukMockup: mockK[0]?.url || null, partner: !!(motivler.length || kidsKalip) });
+      await podSahneKaydet({ urunId: sonuc.id, baslik, slogan, yer, urunTipi: 'Hoodie', anaMockup: ana.url, ikinciMockup: (mockB.find(m => m.ana) || mockB[0])?.url || null, cocukMockup: mockK[0]?.url || null, partner: !!(motivler.length || kidsKalip) });
       const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
       try { await fetch(`${base}/api/pod-sahne?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&id=${encodeURIComponent(sonuc.id)}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
       sonuc.uyari.push('📸 Mankenli fotoğraflar 2–3 dk içinde galeriye eklenecek.');
