@@ -131,48 +131,53 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
         <a href={`/?ulke=${ulke}&asama=${asama}${kuralDisiGoster ? '' : '&kural=1'}`}>{kuralDisiGoster ? 'Kural dışıları gizle' : 'Kural dışıları göster'}</a>
       </nav>
 
-      {asama === 'abd' && (
+      <details className="pn" style={{ padding: '10px 16px' }} open={['abd', 'rakip', 'vurus'].includes(asama)}>
+        <summary style={{ cursor: 'pointer', fontWeight: 700 }}>🔎 Taramaları elle başlat (ABD Meta, Amazon trend, TikTok Shop, rakip mağazalar, Google Trends, vay puanı)</summary>
+        <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+      {(
         <form action={abdSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=abd`} />
           <span className="sm">🇺🇸→🇩🇪 <b>ABD → Almanya boşluğu:</b> her pazartesi ve perşembe ABD'de uzun süredir dönen ve çoğalan reklamlar bulunur, problem çözen en güçlü 6 ürün Almanya'da reklam analizinden geçer. <b>🟢 Reklam boşluğu</b> = ABD'de tutuyor, Almanya'da Meta'da reklamını yapan yok (Amazon/eBay'de yine de satılıyor olabilir, fiyatına bak). Otomatik ekleme önce bu listeden (🟡 Erken, sonra 🟢 Boşluk) seçer.</span>
           <GonderButon className="ghost" bekleme="Başlatılıyor…|ABD reklamları taranıyor; adaylar 10–20 dakikada Almanya analizine girer.">Şimdi ABD tara (Meta)</GonderButon>
         </form>
       )}
-      {asama === 'abd' && (
+      {(
         <form action={amzSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=abd`} />
           <span className="sm">📈 <b>Amazon ABD Movers &amp; Shakers:</b> salı ve cuma, ABD Amazon'da son 24 saatte satışı en çok fırlayan ürünler (ev, mutfak, evcil hayvan, bahçe, oto, bebek, alet, spor). Az yorumlu (yeni) ve problem çözenler Almanya analizine gider.</span>
           <GonderButon className="ghost" bekleme="Başlatılıyor…|Amazon trend listeleri okunuyor; adaylar 10–20 dakikada Almanya analizine girer.">Şimdi Amazon trend tara</GonderButon>
         </form>
       )}
-      {asama === 'rakip' && (
+      {(
         <form action={rakipSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=rakip`} />
           <span className="sm">🏪 <b>Rakip mağaza yenileri:</b> izlenen başarılı Alman mağazalarına her gün yeni eklenen ürünler. Kazanan mağaza ürünü test edip para kazanınca kataloğa ekler; ⚠️ <b>tükenmiş</b> olanlar talebin işaretidir. Mağaza listesini Ayarlar'dan düzenle.</span>
           <GonderButon className="ghost" bekleme="Taranıyor…|Mağazaların ürün listeleri okunuyor (~1 dk).">Şimdi mağazaları tara</GonderButon>
         </form>
       )}
-      {asama === 'vurus' && (
+      {(
         <form action={trendSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=vurus`} />
           <span className="sm">📈 <b>Google Trends (DE):</b> ürünlerin Almanya'daki arama ilgisi son 4 ayda yükseliyor mu? Düşenler bu listeden çıkar, yükselenler öne geçer. Her gün otomatik.</span>
           <GonderButon className="ghost" bekleme="Kontrol ediliyor…|Google Trends okunuyor (1–3 dk).">Google Trends kontrol et</GonderButon>
         </form>
       )}
-      {asama === 'vurus' && (
+      {(
         <form action={vaySimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=vurus`} />
           <span className="sm">🔥 <b>Haftanın vuruşları:</b> son 3 haftada bulunan ürünler "vay be" puanıyla sıralanır (3 saniyede gösterilebilir mi, yeni mi, fiyatına değer mi, gerçek derdi çözüyor mu, reklamı kolay mı). Sadece 70+ alanlar burada.</span>
           <GonderButon className="ghost" bekleme="Puanlanıyor…|Yeni ürünler değerlendiriliyor (~1 dk).">Yeni ürünleri puanla</GonderButon>
         </form>
       )}
-      {asama === 'abd' && (
+      {(
         <form action={ttsSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=abd`} />
           <span className="sm">🎵 <b>TikTok Shop ABD:</b> her çarşamba ABD TikTok Shop'ta son 30 günde en hızlı büyüyen ürünler (güzellik cihazları, ev, mutfak, ev aletleri, evcil hayvan, alet). Sadece <b>gerçek bir derdi çözen</b> ürünler (problem puanı 60+) Almanya analizi ve Amazon.de kontrolüne gider; giyim, kozmetik ve sıradan ürünler elenir.</span>
           <GonderButon className="ghost" bekleme="Başlatılıyor…|TikTok Shop ABD en çok satanları okunuyor; adaylar 10–20 dakikada Almanya analizine girer.">Şimdi TikTok Shop tara</GonderButon>
         </form>
       )}
+        </div>
+      </details>
       <form action={otomatikSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
         <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=${asama}`} />
         <span className="sm">🤖 <b>Otomatik ekleme açık:</b> her sabah 1 ürün eklenir. Önce <b>🇺🇸 ABD'de tutan, Almanya'da doymamış</b> ürünler seçilir; yoksa Almanya radarından reklam analizinde <b>Yükselişte/Tutuyor</b> çıkan ürün. Doymuş ve zayıf sinyaller atlanır.</span>
