@@ -106,7 +106,7 @@ export async function magazaOnerileri(): Promise<MagazaOneri[]> {
       ist.set(dom, o);
     }
   }
-  return [...ist.values()].filter(o => o.enUzunGun >= 30 && (!o.urunSayisi || o.urunSayisi <= 400)).sort((a, b) => b.enUzunGun + b.aktif * 2 - (a.enUzunGun + a.aktif * 2)).slice(0, 30);
+  return [...ist.values()].filter(o => o.enUzunGun >= 30 && o.aktif > 0 && (!o.urunSayisi || o.urunSayisi <= 400)).sort((a, b) => b.enUzunGun + b.aktif * 2 - (a.enUzunGun + a.aktif * 2)).slice(0, 30);
 }
 
 export async function magazaEkle(domainler: string[]): Promise<string[]> {

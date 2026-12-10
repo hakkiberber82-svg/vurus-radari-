@@ -61,7 +61,7 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
           <button type="submit">Kaydet</button>
         </form>
         <h3 style={{ marginBottom: 4 }}>Radardan öneriler</h3>
-        <p className="sm mu">Meta'da en az 30 gündür reklamı dönen, çöp mağaza filtresinden geçen Alman Shopify mağazaları (uzun süre reklam = büyük ihtimalle kârlı). İzlemek istediklerini işaretle.</p>
+        <p className="sm mu">Meta'da en az 30 gündür reklam veren ve reklamı ŞU AN HÂLÂ AKTİF olan Shopify mağazaları (hâlâ para harcıyorsa büyük ihtimalle kârlı). İzlemek istediklerini işaretle.</p>
         {oneriler.length ? (
           <form action={onerilenMagazalariEkle}>
             {oneriler.map(o => (
