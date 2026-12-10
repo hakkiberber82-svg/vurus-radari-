@@ -93,7 +93,16 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
     const slaytKlasor = `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`;
     // Önce Higgsfield ile gerçek fotoğraflı reklam görselleri; eksik kalanlar şablon slaytıyla tamamlanır
     let hfS: typeof slayt = {};
-    try { const { hfReklamSlaytlari } = await import('./hfSlaytlar'); hfS = await hfReklamSlaytlari(slaytMetin, slaytFoto, String(tarif || ''), yukle, slaytKlasor); } catch { /* yedek: şablon */ }
+    try {
+      const { hfReklamSlaytlari, hfOzellikFotolari } = await import('./hfSlaytlar');
+      // Reklam görselleri ve özellik fotoğrafları aynı anda üretilir (süre sınırı için)
+      const [s1, foto] = await Promise.all([
+        hfReklamSlaytlari(slaytMetin, slaytFoto, String(tarif || ''), yukle, slaytKlasor).catch(() => ({})),
+        hfOzellikFotolari(m.ozellikler || [], slaytFoto, String(tarif || ''), yukle, slaytKlasor).catch(() => []),
+      ]);
+      hfS = s1;
+      (foto as (string | null)[]).forEach((g, i) => { if (g && m.ozellikler?.[i]) (m.ozellikler[i] as any).gorsel = g; });
+    } catch { /* yedek: şablon */ }
     const sablon = await urunSlaytlari(slaytMetin, slaytFoto, yukle, slaytKlasor);
     slayt = { ...sablon, ...hfS };
   } catch { /* slaytlar opsiyonel */ }

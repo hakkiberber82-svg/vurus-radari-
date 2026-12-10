@@ -39,3 +39,20 @@ export async function hfReklamSlaytlari(m: SlaytMetin, fotoUrl: string | null, t
   }));
   return sonuc;
 }
+
+// Her özellik için kendi fotoğrafı (yazısız, gerçek ev ortamı) → sayfada görsel + metin satırları
+export async function hfOzellikFotolari(ozellikler: { baslik?: string; metin?: string }[], fotoUrl: string | null, tarif: string, yukle: (b: Uint8Array, yol: string) => Promise<string>, klasor: string): Promise<(string | null)[]> {
+  if (!hfVar() || !fotoUrl || !ozellikler?.length) return [];
+  return Promise.all(ozellikler.slice(0, 4).map(async (o, i) => {
+    try {
+      const prompt = `Photorealistic premium lifestyle product photo, exactly the product from the reference image (same shape, color, material and details)${tarif ? `: ${tarif}` : ''}. ` +
+        `The photo visually demonstrates this benefit: "${String(o.baslik || '')}" – ${String(o.metin || '').slice(0, 220)}. ` +
+        'Authentic scene in a modern German home, natural window light, shallow depth of field, close enough that the relevant detail of the product is clearly visible, real people only as hands or from behind, pets allowed. ' +
+        'Absolutely no text, no letters, no numbers, no labels, no icons, no logos, no watermarks.';
+      const [u] = await hfGorsel(prompt, [fotoUrl], '4:3');
+      const r = await fetch(u, { signal: AbortSignal.timeout(30_000) });
+      if (!r.ok) return null;
+      return await yukle(new Uint8Array(await r.arrayBuffer()), `${klasor}/hf-ozellik-${i}-${Date.now()}.png`);
+    } catch (e) { console.error('Özellik fotoğrafı atlandı:', i, e); return null; }
+  }));
+}
