@@ -15,18 +15,18 @@ export async function kuyrukDurumu(): Promise<Kuyruk | null> {
 }
 
 export async function magazadakiUrunSayisi() {
-  const { count } = await db().from('ai_taslak').select('anahtar', { count: 'exact', head: true }).not('shopify_id', 'is', null);
+  const { count } = await db().from('ai_taslak').select('anahtar', { count: 'exact', head: true }).not('shopify_id', 'is', null).eq('durum', 'yayinda');
   return count || 0;
 }
 
 export async function yenilemeBaslat(): Promise<{ ok: boolean; mesaj: string }> {
   const d = db();
-  const { data } = await d.from('ai_taslak').select('anahtar,durum').not('shopify_id', 'is', null);
-  const liste = (data || []).map((r: any) => ({ anahtar: String(r.anahtar), mod: (r.durum === 'yayinda' ? 'yayinla' : 'taslak') as 'yayinla' | 'taslak' }));
-  if (!liste.length) return { ok: false, mesaj: 'Mağazada Vuruş Radarı ile eklenmiş ürün yok.' };
+  const { data } = await d.from('ai_taslak').select('anahtar,durum').not('shopify_id', 'is', null).eq('durum', 'yayinda');
+  const liste = (data || []).map((r: any) => ({ anahtar: String(r.anahtar), mod: 'yayinla' as 'yayinla' | 'taslak' }));
+  if (!liste.length) return { ok: false, mesaj: 'Mağazada yayında olan Vuruş Radarı ürünü yok.' };
   await d.from('ayarlar').upsert({ anahtar: ANAHTAR, deger: JSON.stringify({ liste, toplam: liste.length, basla: new Date().toISOString() } as Kuyruk) }, { onConflict: 'anahtar' });
   await sonrakiniBaslat();
-  return { ok: true, mesaj: `🔄 ${liste.length} ürün sırayla yenileniyor (ürün başı ~3 dk, toplam ~${Math.ceil(liste.length * 3)} dk, maliyet ~${(liste.length * 0.5).toFixed(1)} $). Sayfayı yenileyerek takip edebilirsin.` };
+  return { ok: true, mesaj: `🔄 ${liste.length} ürün sırayla yenileniyor (ürün başı ~3 dk, toplam ~${Math.ceil(liste.length * 3)} dk, maliyet ~${(liste.length * 0.3).toFixed(1)} $). Sayfayı yenileyerek takip edebilirsin.` };
 }
 
 export async function yenilemeDurdur() {

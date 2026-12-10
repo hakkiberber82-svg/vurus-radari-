@@ -43,7 +43,7 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
       </div>
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>🔄 Tüm ürünleri yenile</h2>
-        <p className="sm mu">Mağazadaki {urunSayisi} ürünün sayfası ve görselleri yeni formatla (problem → çözüm, Almanca slaytlar) baştan üretilir. Yayındakiler yayında, taslaklar taslak kalır. Maliyet ~{(urunSayisi * 0.5).toFixed(1)} $.</p>
+        <p className="sm mu">Sadece YAYINDA olan {urunSayisi} ürünün sayfası ve görselleri yeni formatla baştan üretilir (taslaktakiler atlanır). Maliyet ~{(urunSayisi * 0.3).toFixed(1)} $.</p>
         {kuyruk
           ? <><p className="bilgi">⏳ Sürüyor: {kuyruk.toplam - kuyruk.liste.length}/{kuyruk.toplam}{kuyruk.su_an ? ` · şu an: ${kuyruk.su_an}` : ''}</p>
               <form action={yenilemeyiDurdur}><button className="ghost">Durdur</button></form></>
