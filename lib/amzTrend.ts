@@ -9,7 +9,8 @@ const AKTOR = 'santamaria-automations~amazon-bestsellers-scraper';
 const API = 'https://api.apify.com/v2';
 const GUN = 86_400_000;
 const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
-const LISTELER = ['home-garden', 'kitchen', 'pet-supplies', 'automotive', 'baby-products', 'hi', 'sporting-goods', 'lawn-garden', 'office-products', 'arts-crafts'];
+// Amazon.com browse-node kimlikleri (URL ile Movers listesi boş dönüyordu): Home & Kitchen, Kitchen & Dining, Pet, Automotive, Baby, Tools, Sports, Patio/Garden, Office, Arts & Crafts
+const LISTELER = ['1055398', '284507', '2619533011', '15684181', '165796011', '228013', '3375251', '2972638011', '1064954', '2617941011'];
 const KAT_BASINA = 50;
 
 export async function amzBaslat(elle = false): Promise<{ ok: boolean; mesaj: string }> {
@@ -32,7 +33,7 @@ export async function amzBaslat(elle = false): Promise<{ ok: boolean; mesaj: str
   try {
     const r = await fetch(`${API}/acts/${AKTOR}/runs?token=${encodeURIComponent(t)}&timeout=600&maxTotalChargeUsd=${(0.05 + LISTELER.length * KAT_BASINA * 0.0012).toFixed(2)}&webhooks=${encodeURIComponent(webhooks)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ startUrls: LISTELER.map(l => ({ url: `https://www.amazon.com/gp/movers-and-shakers/${l}/` })), maxResultsPerCategory: KAT_BASINA, language: 'en' }),
+      body: JSON.stringify({ browseNodeIds: LISTELER, country: 'US', movers: true, maxResultsPerCategory: KAT_BASINA, language: 'en' }),
     });
     if (!r.ok) throw new Error(`Apify ${r.status}: ${(await r.text()).slice(0, 300)}`);
     const j = await r.json();
