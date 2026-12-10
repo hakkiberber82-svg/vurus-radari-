@@ -53,7 +53,21 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   // Ürünün ayırt edici özelliği görselde kaybolmasın (ör. şemsiyenin yere kadar inen şeffaf perdesi)
   const tarif = [u.problem_analiz?.urun_adi_de, m.seo_baslik, u.problem ? `solves: ${u.problem}` : ''].filter(Boolean).join(' – ').slice(0, 300);
   const aiGorsel = await urunGorselleriUret(tedarikFoto[0] || ref.gorsel, tedarikFoto.length ? sahneler.slice(1, 3) : sahneler, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`, tarif);
-  const gorseller = tedarikFoto.length ? [tedarikFoto[0], ...aiGorsel, ...tedarikFoto.slice(1, 6)] : aiGorsel;
+  // Tedarikçi fotoğraflarındaki İngilizce/Çince yazılar Almanca mağazada olmaz: yazılıları temizle (en fazla 3), kalanları at
+  let temizFoto = tedarikFoto.slice(0, 6);
+  if (temizFoto.length) {
+    const { yaziliGorseller, gorselYaziTemizle } = await import('./ai');
+    const yazili = await yaziliGorseller(temizFoto);
+    const klasor = `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`;
+    let hak = 3;
+    const sonuc = await Promise.all(temizFoto.map(async (g, i) => {
+      if (!yazili[i]) return g;
+      if (hak-- <= 0) return null;
+      return gorselYaziTemizle(g, klasor);
+    }));
+    temizFoto = sonuc.filter((x): x is string => !!x);
+  }
+  const gorseller = temizFoto.length ? [temizFoto[0], ...aiGorsel, ...temizFoto.slice(1, 6)] : aiGorsel;
   m.aciklama_html = sayfaHtml(m, gorseller);
   const fiyat = Number(u.satis_fiyat) || (m.onerilen_fiyat ? dokuzDokuz(Number(m.onerilen_fiyat)) : 0) || (u.fiyat ? Number(u.fiyat) : 0) || (alis ? dokuzDokuz(alis * 3.5) : 0);
   await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });
