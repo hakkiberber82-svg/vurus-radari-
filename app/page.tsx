@@ -17,7 +17,7 @@ const HIZ: Record<string, string> = { hizlaniyor: '🚀 Satış hızlanıyor', s
 const gunOnce = (s?: string | null) => (s ? Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 86_400_000)) : null);
 const bg = (u?: string | null) => (u ? { backgroundImage: `url("${u.replace(/"/g, '%22')}")` } : undefined);
 
-const skorGun = (u: any) => (u.problem_puan ?? 0) + (u.puan_detay?.vay?.puan ?? 0) + (u.puan_detay?.trend?.yon === 'rising' ? 15 : 0) + (u.puan ?? 0) / 4;
+const skorGun = (u: any) => (u.puan_detay?.rakip?.satis7 ?? 0) * 8 + (u.problem_puan ?? 0) + (u.puan_detay?.vay?.puan ?? 0) + (u.puan_detay?.trend?.yon === 'rising' ? 15 : 0) + (u.puan ?? 0) / 4;
 
 export default async function Radar({ searchParams }: { searchParams: Promise<{ ulke?: string; asama?: string; kural?: string; mesaj?: string }> }) {
   const sp = await searchParams;
@@ -56,6 +56,8 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     const k = kanitAnaliz(u);
     const de = u.puan_detay?.abd?.de?.sonuc;
     const vay = u.puan_detay?.vay?.puan ?? 0;
+    const s7 = u.puan_detay?.rakip?.satis7 ?? 0;
+    if (s7 >= 3) return `🛒 ${u.puan_detay.rakip.domain} mağazasında son 7 günün ${s7} gününde satış hareketi`;
     if (k.kanitli) return k.sinyaller.slice(0, 2).join(' · ');
     if (u.asama === 'peron' || u.asama === 'isiniyor') return `Almanya'da ${u.magaza_sayisi || 'az'} mağaza yeni ölçekliyor, pazar doymamış`;
     if (abdIyi(u) && (de === 'bosluk' || de === 'erken')) return de === 'bosluk' ? "🇺🇸 ABD'de satıyor, Almanya'da henüz kimse satmıyor" : "🇺🇸 ABD'de satıyor, Almanya'da yeni başlıyor";
