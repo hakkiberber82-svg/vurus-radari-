@@ -3,7 +3,7 @@ import { aktifUlkeler, BUTCE } from '@/lib/config';
 import { buAyHarcama } from '@/lib/scan';
 import { tarih } from '@/components/Ufak';
 import { baglantiDurumu } from '@/lib/shopifyAdmin';
-import { izlenenKaydet, higgsfieldBaglantiTest, cjBaglantiTest, printfulBaglantiTest, tumUrunleriYenile, yenilemeyiDurdur, cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
+import { izlenenKaydet, onerilenMagazalariEkle, higgsfieldBaglantiTest, cjBaglantiTest, printfulBaglantiTest, tumUrunleriYenile, yenilemeyiDurdur, cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +26,8 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
   const [kuyruk, urunSayisi] = await Promise.all([kuyrukDurumu().catch(() => null), magazadakiUrunSayisi().catch(() => 0)]);
   const { izlenenMagazalar } = await import('@/lib/magazaTakip');
   const izlenen = await izlenenMagazalar().catch(() => [] as string[]);
+  const { magazaOnerileri } = await import('@/lib/magazaTakip');
+  const oneriler = await magazaOnerileri().catch(() => []);
   const aktifMagaza = (mg || []).filter((m: any) => m.aktif).length;
 
   return (
@@ -58,6 +60,19 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
           <textarea name="liste" rows={6} defaultValue={izlenen.join('\n')} style={{ width: '100%' }} />
           <button type="submit">Kaydet</button>
         </form>
+        <h3 style={{ marginBottom: 4 }}>Radardan öneriler</h3>
+        <p className="sm mu">Meta'da en az 30 gündür reklamı dönen, çöp mağaza filtresinden geçen Alman Shopify mağazaları (uzun süre reklam = büyük ihtimalle kârlı). İzlemek istediklerini işaretle.</p>
+        {oneriler.length ? (
+          <form action={onerilenMagazalariEkle}>
+            {oneriler.map(o => (
+              <label key={o.domain} className="sm" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '6px 0', borderBottom: '1px solid #eef1f6' }}>
+                <input type="checkbox" name="dom" value={o.domain} />
+                <span><b>{o.domain}</b> · {o.urunSayisi} ürün · en uzun reklam {o.enUzunGun} gün · {o.aktif} aktif reklam<br /><span className="mu">ör. {o.ornek}</span> · <a href={`https://${o.domain}`} target="_blank">aç</a></span>
+              </label>
+            ))}
+            <button type="submit" style={{ marginTop: 8 }}>Seçilenleri izlemeye ekle</button>
+          </form>
+        ) : <p className="sm mu">Şu an öneri yok (radarda 30+ gündür reklamı dönen uygun Alman mağazası bulunamadı).</p>}
       </div>
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>Higgsfield (görseller)</h2>

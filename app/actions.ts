@@ -620,3 +620,10 @@ export async function izlenenKaydet(form: FormData) {
   const l = await izlenenMagazalarKaydet(String(form.get('liste') || ''));
   redirect('/ayarlar?mesaj=' + encodeURIComponent(`🏪 ${l.length} mağaza izleniyor.`));
 }
+
+export async function onerilenMagazalariEkle(form: FormData) {
+  const sec = form.getAll('dom').map(String).filter(Boolean);
+  const { magazaEkle } = await import('@/lib/magazaTakip');
+  const l = await magazaEkle(sec);
+  redirect('/ayarlar?mesaj=' + encodeURIComponent(`🏪 ${sec.length} mağaza eklendi. Toplam ${l.length} mağaza izleniyor.`));
+}
