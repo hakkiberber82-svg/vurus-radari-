@@ -17,5 +17,6 @@ export async function POST(req: NextRequest) {
     m = mod === 'onizleme' ? (await taslakUret(anahtar)).mesaj : (await magazayaEkle(anahtar, mod === 'yayinla')).mesaj;
   } catch (e: any) { m = 'Otomatik ekleme hatası: ' + String(e?.message || e).slice(0, 300); }
   await d.from('urunler').update({ son_islem: m.slice(0, 500) }).eq('anahtar', anahtar);
+  if (p.get('kuyruk') === '1') { const { sonrakiniBaslat } = await import('@/lib/yenile'); await sonrakiniBaslat(); }
   return NextResponse.json({ ok: true, mesaj: m });
 }

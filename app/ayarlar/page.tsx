@@ -3,7 +3,7 @@ import { aktifUlkeler, BUTCE } from '@/lib/config';
 import { buAyHarcama } from '@/lib/scan';
 import { tarih } from '@/components/Ufak';
 import { baglantiDurumu } from '@/lib/shopifyAdmin';
-import { cjBaglantiTest, printfulBaglantiTest, cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
+import { cjBaglantiTest, printfulBaglantiTest, tumUrunleriYenile, yenilemeyiDurdur, cikisYap, kelimeEkle, kelimeSil, magazaDegistir, magazaEkle, simdiTara, tiktokTara } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +22,8 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
     d.from('taramalar').select('*').eq('ulke', ulke).order('basladi', { ascending: false }).limit(25),
     buAyHarcama(),
   ]);
+  const { kuyrukDurumu, magazadakiUrunSayisi } = await import('@/lib/yenile');
+  const [kuyruk, urunSayisi] = await Promise.all([kuyrukDurumu().catch(() => null), magazadakiUrunSayisi().catch(() => 0)]);
   const aktifMagaza = (mg || []).filter((m: any) => m.aktif).length;
 
   return (
@@ -38,6 +40,14 @@ export default async function Ayarlar({ searchParams }: { searchParams: Promise<
           : <p className="uyari">❌ Bağlı değil{sb.magaza ? ` (${sb.magaza})` : ''}. {sb.hata}</p>}
         <p className="sm mu">Ürünleri mağazana eklemek için bir kez bağlan. Shopify izin ekranı açılır, "Installieren / Zulassen" de; sonra buraya geri dönersin.</p>
         <a href="/api/shopify/baglan"><button type="button">{sb.bagli ? 'Yeniden bağla' : "Shopify'ı bağla"}</button></a>
+      </div>
+      <div className="pn">
+        <h2 style={{ marginTop: 0 }}>🔄 Tüm ürünleri yenile</h2>
+        <p className="sm mu">Mağazadaki {urunSayisi} ürünün sayfası ve görselleri yeni formatla (problem → çözüm, Almanca slaytlar) baştan üretilir. Yayındakiler yayında, taslaklar taslak kalır. Maliyet ~{(urunSayisi * 0.5).toFixed(1)} $.</p>
+        {kuyruk
+          ? <><p className="bilgi">⏳ Sürüyor: {kuyruk.toplam - kuyruk.liste.length}/{kuyruk.toplam}{kuyruk.su_an ? ` · şu an: ${kuyruk.su_an}` : ''}</p>
+              <form action={yenilemeyiDurdur}><button className="ghost">Durdur</button></form></>
+          : <form action={tumUrunleriYenile}><button type="submit" disabled={!urunSayisi}>Tüm ürünleri yenile</button></form>}
       </div>
       <div className="pn">
         <h2 style={{ marginTop: 0 }}>CJdropshipping</h2>

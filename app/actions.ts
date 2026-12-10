@@ -514,3 +514,16 @@ export async function cjBaglaAksiyon(form: FormData) {
   } catch (e: any) { mesaj = '❌ ' + String(e?.message || e).slice(0, 200); }
   redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(mesaj)}`);
 }
+
+// 🔄 Mağazadaki tüm ürünleri yeni formata geçir (sırayla, arka planda)
+export async function tumUrunleriYenile() {
+  const { yenilemeBaslat } = await import('@/lib/yenile');
+  const r = await yenilemeBaslat();
+  redirect('/ayarlar?mesaj=' + encodeURIComponent(r.mesaj));
+}
+
+export async function yenilemeyiDurdur() {
+  const { yenilemeDurdur } = await import('@/lib/yenile');
+  await yenilemeDurdur();
+  redirect('/ayarlar?mesaj=' + encodeURIComponent('⏹ Yenileme durduruldu (şu an işlenen ürün bitirilir).'));
+}
