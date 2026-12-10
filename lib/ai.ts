@@ -427,24 +427,47 @@ JSON: {"formatlar":[{"format":"formatın kısa Türkçe adı","kanit":"Türkçe:
   return Array.isArray(r?.formatlar) ? r.formatlar : [];
 }
 
-// Tedarikçi fotoğraflarında İngilizce/Çince yazı, ikon, infografik var mı? (Claude Haiku, görsel)
-export async function yaziliGorseller(urller: string[]): Promise<boolean[]> {
+// Tedarikçi fotoğraflarındaki yazılar: hangi görselde yazı var ve her yazının kısa, doğal Almanca karşılığı (Claude Haiku, görsel)
+export type GorselYazi = { yazi: boolean; ceviri: { orijinal: string; almanca: string }[] };
+export async function yaziliGorseller(urller: string[]): Promise<GorselYazi[]> {
+  const bos = urller.map(() => ({ yazi: false, ceviri: [] }));
   const k = process.env.ANTHROPIC_API_KEY;
-  if (!k || !urller.length) return urller.map(() => false);
+  if (!k || !urller.length) return bos;
   const content: any[] = [];
   urller.forEach((u, i) => { content.push({ type: 'text', text: `Bild ${i + 1}:` }, { type: 'image', source: { type: 'url', url: u } }); });
-  content.push({ type: 'text', text: 'Hangi görsellerde okunabilir yazı/başlık/etiket, ok-ikon, rozet veya infografik bindirmesi var (ürünün kendi üzerindeki küçük logo hariç)? Sadece JSON dizi döndür, her görsel için true/false. Örnek: [true,false]' });
+  content.push({ type: 'text', text: `Her görsel için: üzerinde okunabilir yazı/başlık/etiket bindirmesi var mı (ürünün kendi üzerindeki küçük logo hariç)? Varsa görseldeki HER yazı parçasını ve onun kısa, doğal, satış odaklı Almanca karşılığını ver (yaklaşık aynı uzunlukta; kanıtsız iddia ekleme; ölçüler/sayılar aynı kalsın).
+Sadece JSON dizi döndür, görsel sırasıyla: [{"yazi":true,"ceviri":[{"orijinal":"Clear Console View","almanca":"Freie Sicht aufs Bedienfeld"}]},{"yazi":false,"ceviri":[]}]` });
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5', max_tokens: 200, messages: [{ role: 'user', content }] }),
+      body: JSON.stringify({ model: process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5', max_tokens: 2000, messages: [{ role: 'user', content }] }),
       signal: AbortSignal.timeout(60_000),
     });
     const j = await r.json();
     const t = (j.content || []).map((c: any) => c.text || '').join('');
-    const dizi = JSON.parse(t.slice(t.indexOf('['), t.lastIndexOf(']') + 1));
-    return urller.map((_, i) => dizi[i] === true);
-  } catch { return urller.map(() => false); }
+    const d = JSON.parse(t.slice(t.indexOf('['), t.lastIndexOf(']') + 1));
+    return urller.map((_, i) => ({ yazi: d?.[i]?.yazi === true, ceviri: Array.isArray(d?.[i]?.ceviri) ? d[i].ceviri.filter((c: any) => c?.orijinal && c?.almanca).slice(0, 8) : [] }));
+  } catch { return bos; }
+}
+
+// Yazılı tedarikçi görselini ALMANCAYA çevir: düzen, ürün, fotoğraflar ve ikonlar aynı kalır, sadece yazılar Almanca olur
+export async function gorselAlmancaYap(url: string, ceviri: { orijinal: string; almanca: string }[], klasor: string): Promise<string | null> {
+  if (!ceviri.length) return gorselYaziTemizle(url, klasor);
+  const ref = await fetch(url, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  if (!ref?.ok) return null;
+  const bayt = new Uint8Array(await ref.arrayBuffer());
+  const tip = bayt[0] === 0x89 && bayt[1] === 0x50 ? 'image/png' : bayt[8] === 0x57 && bayt[9] === 0x45 ? 'image/webp' : 'image/jpeg';
+  const liste = ceviri.map(c => `"${c.orijinal}" → "${c.almanca}"`).join('; ');
+  const b64 = (await openaiGorsel('/images/edits', (model, sade) => {
+    const f = new FormData();
+    f.append('model', model);
+    f.append('image', new Blob([bayt as any], { type: tip }), tip.includes('png') ? 'ref.png' : tip.includes('webp') ? 'ref.webp' : 'ref.jpg');
+    f.append('prompt', `Keep this e-commerce image exactly as it is: same layout, same product, same photos, same icons, same colors and same font style. ONLY replace the written text with German, exactly as follows: ${liste}. Spell the German text exactly as given, with correct umlauts. No English words may remain. Do not add any other text, logos or watermarks.`);
+    f.append('size', '1024x1024');
+    if (!sade) f.append('quality', process.env.OPENAI_IMAGE_QUALITY || 'medium');
+    return f;
+  }).catch(() => []))[0];
+  return b64 ? yukle(b64Bayt(b64), `${klasor}/de-${Date.now()}.png`) : null;
 }
 
 // Yazılı tedarikçi fotoğrafını temizle: tüm yazı/ikon/infografik kaldırılır, ürün ve sahne aynen kalır
