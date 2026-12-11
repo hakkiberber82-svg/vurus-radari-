@@ -13,7 +13,7 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   const eksik = aiEksik() || shopifyEksik();
   if (eksik) return `Otomatik ekleme yapılamadı: ${eksik}`;
   const d = db();
-  const yayinla = process.env.OTOMATIK_YAYINLA !== '0';
+  const yayinla = process.env.OTOMATIK_YAYINLA === '1';
 
   // Daha önce mağazaya eklenmiş ya da son 30 günde denenmiş (tedarikçi aranmış) ürünleri atla
   const [{ data: eklenen }, { data: denenen }] = await Promise.all([

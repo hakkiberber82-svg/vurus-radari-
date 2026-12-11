@@ -127,9 +127,13 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   const temel = temizFoto.length ? [temizFoto[0], ...aiGorsel, ...temizFoto.slice(1, 6)] : aiGorsel;
   // Sıra: ana foto → problem görseli → infografik → özellik görselleri → yaşam sahneleri → diğer
   // Tedarikçinin Almancaya çevrilmiş infografikleri varsa onlar problem/özellik görsellerinin yerine geçer (gerçek ürün, daha güvenilir)
-  const destek = cevrilmis.length >= 2 ? cevrilmis : [...konuGorselleri.slice(0, 1), ...cevrilmis, ...konuGorselleri.slice(1)];
-  // Sayfa mantığı: ana foto → PROBLEM → ÇÖZÜM (fayda) → problem/özellik görseli → karşılaştırma → yaşam sahneleri → adımlar → diğer
-  const gorseller = [temel[0], ...(slayt.problem ? [slayt.problem] : []), ...(info ? [info] : []), ...destek.slice(0, 1), ...(slayt.kiyas ? [slayt.kiyas] : []), ...destek.slice(1), ...temel.slice(1, 3), ...(slayt.adimlar ? [slayt.adimlar] : []), ...temel.slice(3)].filter(Boolean).slice(0, 12);
+  // Galeri: ÖNCE tedarikçinin gerçek fotoğrafları (müşteri gerçek ürünü görür), yapay zekâ görselleri en fazla 3.
+  // Gerçek foto azsa (3'ten az) boş kalmasın diye yapay zekâ görselleri artar.
+  const gercek = [...temizFoto.slice(0, 5), ...cevrilmis.slice(0, 3)];
+  const aiListe = [slayt.problem, info, slayt.kiyas, aiGorsel[0], slayt.adimlar, aiGorsel[1], ...konuGorselleri].filter(Boolean) as string[];
+  const ai = aiListe.slice(0, gercek.length >= 3 ? 3 : 7);
+  const gorseller = (gercek.length ? [gercek[0], ai[0], ...gercek.slice(1, 3), ai[1], ...gercek.slice(3), ...ai.slice(2)] : [...temel, ...ai])
+    .filter((x, i, l): x is string => !!x && l.indexOf(x) === i).slice(0, 12);
   m.aciklama_html = sayfaHtml(m, gorseller);
   // Fiyat: elle girilen > piyasa. Amazon.de ortancası biliniyorsa onun ~%8 altı (pahalı görünmez, değer algısı korunur);
   // asla alışın 3 katından aşağı değil. Yapay zekânın önerisi sadece bunlardan yüksekse kullanılır.

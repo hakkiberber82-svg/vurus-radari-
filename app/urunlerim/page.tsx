@@ -29,6 +29,7 @@ export default async function Urunlerim({ searchParams }: { searchParams: Promis
       <h1>Ürünlerim</h1>
       {sp.mesaj && <p className="bilgi">{sp.mesaj}</p>}
       {hata && <p className="uyari">Shopify'a ulaşılamadı: {hata}</p>}
+      {urunler.length - yayinda > 0 && <p className="pn" style={{ padding: '10px 16px', borderLeft: '4px solid #f79009' }}>📝 <b>{urunler.length - yayinda} ürün onayını bekliyor.</b> Otomatik eklenen ürünler taslak gelir: fotoğraflara ve fiyata bak, beğendiysen <b>Yayınla</b>'ya bas. <a href="/urunlerim?f=taslak">Taslakları göster</a></p>}
       <p className="sm">
         Trendvo'da {urunler.length} ürün · {yayinda} yayında · {urunler.length - yayinda} taslak &nbsp;
         {[['hepsi', 'Hepsi'], ['yayinda', 'Yayında'], ['taslak', 'Taslak']].map(([k, ad]) =>

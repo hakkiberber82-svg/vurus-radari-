@@ -121,7 +121,7 @@ export async function pazarIsle(taramaId: number, runId: string): Promise<string
     if (tdv?.length) {
       const { data: u2 } = await d.from('urunler').select('ad').eq('anahtar', o.anahtar).maybeSingle();
       const { ELEKTRIK: EL } = await import('./abd');
-      const yay = process.env.OTOMATIK_YAYINLA !== '0' && !EL.test(String(u2?.ad || o.urun || ''));
+      const yay = process.env.OTOMATIK_YAYINLA === '1' && !EL.test(String(u2?.ad || o.urun || ''));
       await d.from('urunler').update({ son_islem: `✅ ${ozetMetin}. Sayfa üretilip mağazaya ekleniyor…` }).eq('anahtar', o.anahtar);
       try { await fetch(`${uygulamaUrl()}/api/ekle?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&anahtar=${encodeURIComponent(o.anahtar)}&mod=${yay ? 'yayinla' : 'taslak'}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda */ }
       return `${o.urun}: ${ozetMetin} – mağazaya ekleniyor`;
@@ -129,7 +129,7 @@ export async function pazarIsle(taramaId: number, runId: string): Promise<string
     const { tedarikciAra } = await import('./tedarik');
     const { data: uu } = await d.from('urunler').select('ad').eq('anahtar', o.anahtar).maybeSingle();
     const { ELEKTRIK } = await import('./abd');
-    await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: process.env.OTOMATIK_YAYINLA !== '0' && !ELEKTRIK.test(String(uu?.ad || o.urun || '')), son_islem: `✅ ${ozetMetin}. Tedarikçi aranıyor, ardından sayfa üretilip mağazaya eklenecek.` }).eq('anahtar', o.anahtar);
+    await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: process.env.OTOMATIK_YAYINLA === '1' && !ELEKTRIK.test(String(uu?.ad || o.urun || '')), son_islem: `✅ ${ozetMetin}. Tedarikçi aranıyor, ardından sayfa üretilip mağazaya eklenecek.` }).eq('anahtar', o.anahtar);
     const r = await tedarikciAra(o.anahtar);
     if (!r.ok) await d.from('urunler').update({ otomatik_ekle: false, son_islem: r.mesaj.slice(0, 300) }).eq('anahtar', o.anahtar);
     return `${o.urun}: ${ozetMetin} – ${r.ok ? 'mağazaya ekleniyor' : r.mesaj}`;
