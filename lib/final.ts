@@ -66,7 +66,7 @@ Her birini aynı ölçüyle 0-100 puanla ve EN İYİ en fazla 5 ürünü seç. �
 4) MARJ: Amazon.de fiyatı yüksek ya da yok; alış ucuz.
 5) RİSK: tıbbi/kozmetik/marka/sezonu geçmiş ürünler düşük puan. Elektrikli ürün elenmez ama küçük eksi.
 Zayıf adayları seçme; 5'ten az iyi ürün varsa az seç. "neden" alanı Türkçe, TEK kısa cümle, somut kanıt içersin (ör. "Almanya'da 40 gündür 6 mağaza reklam veriyor, Amazon'da 45 €").`,
-    secilen.map(satir).join('\n'), { type: 'object', properties: { secim: { type: 'array', items: { type: 'object', properties: { no: { type: 'integer' }, puan: { type: 'integer' }, neden: { type: 'string' } }, required: ['no', 'puan', 'neden'] } } }, required: ['secim'] }, 3000);
+    secilen.map(satir).join('\n'), { type: 'object', properties: { secim: { type: 'array', items: { type: 'object', properties: { no: { type: 'integer' }, puan: { type: 'integer' }, neden: { type: 'string' } }, required: ['no', 'puan', 'neden'] } } }, required: ['secim'] }, 3000, process.env.ANTHROPIC_ANALIZ_MODEL || 'claude-sonnet-5-5');
   const liste: Secim[] = (r.secim || []).filter(s => secilen[s.no]).sort((a, b) => b.puan - a.puan).slice(0, 5)
     .map(s => ({ anahtar: secilen[s.no].anahtar, puan: s.puan, neden: String(s.neden).slice(0, 220), kaynak: kaynakAdi(secilen[s.no]) }));
   await kaydet(liste);
