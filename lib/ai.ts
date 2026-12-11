@@ -31,11 +31,11 @@ async function claude(sistem: string, istek: string, maksToken = 2500): Promise<
 
 // Yapılandırılmış çıktı: Claude'u bir "araç" çağırmaya zorlar; API geçerli JSON nesnesi döndürür
 // (metindeki tırnak/ölçü işaretleri JSON'u bozamaz).
-export async function claudeJson<T>(sistem: string, istek: string, sema: object, maksToken = 4000, model = CLAUDE_MODEL()): Promise<T> {
+export async function claudeJson<T>(sistem: string, istek: string, sema: object, maksToken = 4000, model = CLAUDE_MODEL(), serbest = false): Promise<T> {
   const k = process.env.ANTHROPIC_API_KEY;
   if (!k) throw new Error('ANTHROPIC_API_KEY eksik.');
   // Bazı modeller (ör. Fable) aracı zorunlu kılmayı desteklemiyor: o zaman "auto" ile iste.
-  const zorla = !/fable|mythos/i.test(model);
+  const zorla = !serbest && !/fable|mythos/i.test(model);
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -50,7 +50,9 @@ export async function claudeJson<T>(sistem: string, istek: string, sema: object,
   if (!r.ok) {
     const t = await r.text();
     // Model bu parametreyi desteklemiyorsa güvenli modelle bir kez daha dene
-    if (r.status === 400 && model !== 'claude-sonnet-5-5') return claudeJson<T>(sistem, istek, sema, maksToken, 'claude-sonnet-5-5');
+    // Aracı zorunlu kılma desteklenmiyorsa aynı modelle "auto" dene
+    if (r.status === 400 && zorla && /tool_choice/i.test(t)) return claudeJson<T>(sistem, istek, sema, maksToken, model, true);
+    if (r.status === 400 && model !== 'claude-sonnet-5-5') return claudeJson<T>(sistem, istek, sema, maksToken, 'claude-sonnet-5-5', serbest);
     throw new Error(`Claude API ${r.status}: ${t.slice(0, 300)}`);
   }
   const j = await r.json();
@@ -58,7 +60,7 @@ export async function claudeJson<T>(sistem: string, istek: string, sema: object,
   if (arac?.input) return arac.input as T;
   try { return jsonAl<T>((j.content || []).map((c: any) => c.text || '').join('')); }
   catch {
-    if (model !== 'claude-sonnet-5-5') return claudeJson<T>(sistem, istek, sema, maksToken, 'claude-sonnet-5-5');
+    if (model !== 'claude-sonnet-5-5') return claudeJson<T>(sistem, istek, sema, maksToken, 'claude-sonnet-5-5', serbest);
     throw new Error('Yapay zekâ cevabı okunamadı; tekrar dene.');
   }
 }
