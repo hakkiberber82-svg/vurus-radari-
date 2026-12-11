@@ -210,7 +210,7 @@ body:has(input[form="toplu"]:checked) .toplu-bar{display:flex}
 
 /* Üst menü: az kullanılanlar "Daha fazla" altında */
 nav details.daha { position: relative; display: inline-block; }
-nav details.daha > summary { list-style: none; cursor: pointer; }
+nav details.daha > summary { list-style: none; cursor: pointer; color:#C9D6EC; font:600 17px/1 var(--display); padding:9px 12px; border-radius:8px; }
 nav details.daha > summary::-webkit-details-marker { display: none; }
 nav details.daha > summary::after { content: ' ▾'; }
 nav details.daha[open] > div { position: absolute; right: 0; top: 100%; margin-top: 8px; background: #1b2b55; border-radius: 10px; padding: 8px; display: grid; gap: 6px; z-index: 50; min-width: 140px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
