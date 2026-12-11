@@ -147,6 +147,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <a href={`/urun/${encodeURIComponent(u.anahtar)}`} style={{ fontWeight: 700, display: 'block' }}>{u.problem_analiz?.urun_adi_de || u.problem_analiz?.urun_adi || u.ad}</a>
                   <small style={{ display: 'block' }}>{neden}</small>
+                  {ELEKTRIK.test(metinAd(u)) && <small style={{ display: 'block', color: '#b54708' }}>⚡ Elektrikli: tedarikçiden CE belgesi iste, WEEE kaydını kontrol et</small>}
                   {(u.problem || u.problem_analiz?.problem) && <small className="mu" style={{ display: "block" }}>🧩 {String(u.problem || u.problem_analiz?.problem).slice(0, 90)}</small>}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

@@ -10,7 +10,7 @@ const sayi = (v: any): number | null => { const m = /[\d.]+/.exec(String(v ?? ''
 export async function cjAvla(): Promise<string> {
   if (!cjAktif()) return 'CJ bağlı değil (CJ_API_KEY yok).';
   const d = db();
-  const { ELE, ELEKTRIK, podMu } = await import('./abd');
+  const { ELE, podMu } = await import('./abd');
   const simdi = Date.now();
   const ortak = { size: 100, orderBy: 1, sort: 'desc', startSellPrice: 3, endSellPrice: 25, features: 'enable_category' } as Record<string, string | number>;
   const sorgular: Record<string, string | number>[] = [
@@ -43,7 +43,7 @@ export async function cjAvla(): Promise<string> {
     const yas = Math.max(7, Math.round((simdi - Number(p.createAt || simdi)) / GUN));
     const liste = Number(p.listedNum || 0);
     return { p, ad, yas, liste, hiz: liste / yas, usd: sayi(p.nowPrice ?? p.discountPrice ?? p.sellPrice) };
-  }).filter(x => x.ad && !eski.has(`cj:${x.p.id || x.p.pid}`) && !ELE.test(x.ad) && !ELEKTRIK.test(x.ad) && !podMu({ ad: x.ad })
+  }).filter(x => x.ad && !eski.has(`cj:${x.p.id || x.p.pid}`) && !ELE.test(x.ad) && !podMu({ ad: x.ad })
     && x.liste >= 30 && x.liste <= 1500 && x.yas <= 240 && x.hiz >= 0.5 && x.usd != null && x.usd >= 2)
     .sort((a, b) => b.hiz - a.hiz).slice(0, 60);
   if (!adaylar.length) {

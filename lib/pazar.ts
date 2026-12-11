@@ -111,7 +111,9 @@ export async function pazarIsle(taramaId: number, runId: string): Promise<string
       return `${o.urun}: ${ozetMetin} – atlandı`;
     }
     const { tedarikciAra } = await import('./tedarik');
-    await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: process.env.OTOMATIK_YAYINLA !== '0', son_islem: `✅ ${ozetMetin}. Tedarikçi aranıyor, ardından sayfa üretilip mağazaya eklenecek.` }).eq('anahtar', o.anahtar);
+    const { data: uu } = await d.from('urunler').select('ad').eq('anahtar', o.anahtar).maybeSingle();
+    const { ELEKTRIK } = await import('./abd');
+    await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: process.env.OTOMATIK_YAYINLA !== '0' && !ELEKTRIK.test(String(uu?.ad || o.urun || '')), son_islem: `✅ ${ozetMetin}. Tedarikçi aranıyor, ardından sayfa üretilip mağazaya eklenecek.` }).eq('anahtar', o.anahtar);
     const r = await tedarikciAra(o.anahtar);
     if (!r.ok) await d.from('urunler').update({ otomatik_ekle: false, son_islem: r.mesaj.slice(0, 300) }).eq('anahtar', o.anahtar);
     return `${o.urun}: ${ozetMetin} – ${r.ok ? 'mağazaya ekleniyor' : r.mesaj}`;

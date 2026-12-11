@@ -38,7 +38,7 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
     const pz = await pazarSonuclari((cjUrunler || []).map((u: any) => u.anahtar));
     const { ELE, ELEKTRIK } = await import('./abd');
     const secim = (cjUrunler || []).filter((u: any) => !atla.has(u.anahtar) && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true
-      && (u.puan_detay?.cj?.hiz ?? 0) >= 1 && u.puan_detay?.trend?.yon !== 'falling' && !ELE.test(String(u.ad)) && !ELEKTRIK.test(String(u.ad))
+      && (u.puan_detay?.cj?.hiz ?? 0) >= 1 && u.puan_detay?.trend?.yon !== 'falling' && !ELE.test(String(u.ad))
       && pz.get(u.anahtar)?.durum === 'bitti' && ['uygun', 'yok'].includes(String(pz.get(u.anahtar)?.karar)))
       .sort((a: any, b: any) => (b.problem_puan + (b.puan_detay?.vay?.puan ?? 0) + b.puan_detay.cj.hiz * 5) - (a.problem_puan + (a.puan_detay?.vay?.puan ?? 0) + a.puan_detay.cj.hiz * 5))
       .slice(0, adet);
@@ -46,7 +46,7 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
       const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
       for (const u of secim) {
         await d.from('urunler').update({ son_islem: `✅ CJ avcısı: ${u.puan_detay.cj.yas} günde ${u.puan_detay.cj.liste} mağaza listeledi, Amazon.de'de ucuzu yok. Sayfa üretilip mağazaya ekleniyor…` }).eq('anahtar', u.anahtar);
-        try { await fetch(`${base}/api/ekle?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&anahtar=${encodeURIComponent(u.anahtar)}&mod=${yayinla ? 'yayinla' : 'taslak'}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
+        try { await fetch(`${base}/api/ekle?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&anahtar=${encodeURIComponent(u.anahtar)}&mod=${yayinla && !ELEKTRIK.test(String(u.ad)) ? 'yayinla' : 'taslak'}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
       }
       return `Otomatik ekleme (📦 CJ): ${secim.map((u: any) => String(u.ad).slice(0, 40)).join(', ')} mağazaya ekleniyor.`;
     }
@@ -68,7 +68,7 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   const { pazarSonuclari, pazarBaslat, PAZAR_KARAR } = await import('./pazar');
   const pazar = await pazarSonuclari((abdUrunler || []).map((u: any) => u.anahtar));
   const { ELE, ELEKTRIK, podMu } = await import('./abd');
-  const abdAday = (abdUrunler || []).filter((u: any) => !atla.has(u.anahtar) && !podMu(u) && u.puan_detay?.trend?.yon !== 'falling' && !ELE.test(String(u.ad || '')) && !ELEKTRIK.test(String(u.ad || '')) && SIRA[u.puan_detay?.abd?.de?.sonuc] != null && u.problem_puan != null && u.problem_puan >= esikAbd - 10 && pazar.get(u.anahtar)?.karar !== 'ucuz')
+  const abdAday = (abdUrunler || []).filter((u: any) => !atla.has(u.anahtar) && !podMu(u) && u.puan_detay?.trend?.yon !== 'falling' && !ELE.test(String(u.ad || '')) && SIRA[u.puan_detay?.abd?.de?.sonuc] != null && u.problem_puan != null && u.problem_puan >= esikAbd - 10 && pazar.get(u.anahtar)?.karar !== 'ucuz')
     .sort((a: any, b: any) => SIRA[a.puan_detay.abd.de.sonuc] - SIRA[b.puan_detay.abd.de.sonuc] || (b.puan + (b.problem_puan ?? 50)) - (a.puan + (a.problem_puan ?? 50)))
     .slice(0, adet);
   if (abdAday.length) {
@@ -86,7 +86,7 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
         msj.push(`${String(u.ad).slice(0, 40)} (${etiket}): ${r.ok ? 'Amazon.de fiyatı kontrol ediliyor, uygunsa eklenecek' : r.mesaj}`);
         continue;
       }
-      await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: yayinla, son_islem: `✅ ABD'de tutuyor, Almanya: ${etiket}, ${PAZAR_KARAR[pz.karar][0]}. Tedarikçi aranıyor, ardından sayfa üretilip mağazaya eklenecek.` }).eq('anahtar', u.anahtar);
+      await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: yayinla && !ELEKTRIK.test(String(u.ad || '')), son_islem: `✅ ABD'de tutuyor, Almanya: ${etiket}, ${PAZAR_KARAR[pz.karar][0]}. Tedarikçi aranıyor, ardından sayfa üretilip mağazaya eklenecek.` }).eq('anahtar', u.anahtar);
       const r = await tedarikciAra(u.anahtar);
       if (!r.ok) await d.from('urunler').update({ otomatik_ekle: false, son_islem: r.mesaj.slice(0, 300) }).eq('anahtar', u.anahtar);
       msj.push(`${String(u.ad).slice(0, 40)} (${etiket}): ${r.ok ? 'mağazaya ekleniyor' : r.mesaj}`);
@@ -100,7 +100,7 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
     .eq('ulke', ulke).in('asama', ['peron', 'isiniyor', 'kalkti']).is('kural_disi', null).not('gorsel_url', 'is', null)
     .order('puan', { ascending: false }).limit(60);
   const esik = Number(process.env.PROBLEM_ESIK ?? 60);
-  const uygun = (adaylar || []).filter((u: any) => !atla.has(u.anahtar) && !String(u.anahtar).startsWith('analiz:') && !podMu(u) && !ELE.test(String(u.ad || '')) && !ELEKTRIK.test(String(u.ad || '')));
+  const uygun = (adaylar || []).filter((u: any) => !atla.has(u.anahtar) && !String(u.anahtar).startsWith('analiz:') && !podMu(u) && !ELE.test(String(u.ad || '')));
   // Önce kanıtlı kazananlar (para kazandığı belli olan), sprey reklamlı test ürünleri hiç alınmaz
   const { kanitAnaliz } = await import('./kanit');
   const problemli = uygun.filter((u: any) => (u.problem_puan ?? -1) >= esik && !kanitAnaliz(u).sprey && !kanitAnaliz(u).testMagaza && (u.asama !== 'kalkti' || kanitAnaliz(u).kanitli))
