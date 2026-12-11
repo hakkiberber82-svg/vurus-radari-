@@ -128,7 +128,15 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   // Sayfa mantığı: ana foto → PROBLEM → ÇÖZÜM (fayda) → problem/özellik görseli → karşılaştırma → yaşam sahneleri → adımlar → diğer
   const gorseller = [temel[0], ...(slayt.problem ? [slayt.problem] : []), ...(info ? [info] : []), ...destek.slice(0, 1), ...(slayt.kiyas ? [slayt.kiyas] : []), ...destek.slice(1), ...temel.slice(1, 3), ...(slayt.adimlar ? [slayt.adimlar] : []), ...temel.slice(3)].filter(Boolean).slice(0, 12);
   m.aciklama_html = sayfaHtml(m, gorseller);
-  const fiyat = Number(u.satis_fiyat) || (m.onerilen_fiyat ? dokuzDokuz(Number(m.onerilen_fiyat)) : 0) || (u.fiyat ? Number(u.fiyat) : 0) || (alis ? dokuzDokuz(alis * 3.5) : 0);
+  // Fiyat: elle girilen > piyasa. Amazon.de ortancası biliniyorsa onun ~%8 altı (pahalı görünmez, değer algısı korunur);
+  // asla alışın 3 katından aşağı değil. Yapay zekânın önerisi sadece bunlardan yüksekse kullanılır.
+  const pz = (await import('./pazar').then(x => x.pazarSonuclari([anahtar])).catch(() => new Map())).get(anahtar) as any;
+  const ortanca = pz?.durum === 'bitti' && pz?.ortanca ? Number(pz.ortanca) : null;
+  const taban = alis ? alis * 3 : 0;
+  const piyasa = ortanca && ortanca >= 18 ? Math.min(ortanca * 0.92, 89) : 0;
+  const ai = m.onerilen_fiyat ? Number(m.onerilen_fiyat) : 0;
+  const hesap = Math.max(taban, piyasa, ai, u.fiyat ? Number(u.fiyat) : 0, alis ? alis * 3.5 : 0);
+  const fiyat = Number(u.satis_fiyat) || (hesap ? dokuzDokuz(Math.round(hesap / 5) * 5) : 0);
   (m as any).ref_foto = temizFoto[0] || tedarikFoto[0] || ref.gorsel || null;
   (m as any).tarif = tarif;
   await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });
