@@ -215,7 +215,11 @@ export async function taramayiIsle(taramaId: number, ulke: string, runId: string
   if (ulke === 'DE') { try { await casusCalistir('DE'); } catch { /* opsiyonel */ } }
   // Her sabah en iyi yeni ürünleri Trendvo'ya otomatik ekle (OTOMATIK_EKLE_ADET, varsayılan 1)
   try { await problemAnalizi(ulke, 60); } catch { /* opsiyonel */ }
-  if (ulke === 'DE') { try { await otomatikEkle('DE'); } catch { /* opsiyonel */ } }
+  // Son analiz (tüm kaynaklar) + otomatik ekleme ayrı arka plan çağrısında (300 sn kendi süresi)
+  if (ulke === 'DE') {
+    try { await fetch(`${uygulamaUrl()}/api/is?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&gorev=final&ekle=1`, { method: 'POST', signal: AbortSignal.timeout(4000) }); }
+    catch { /* yanıt beklenmez; iş arka planda sürer */ }
+  }
   // Radarın en güçlü ürünleri için Amazon.de fiyat/satış kontrolü (günde PAZAR_GUNLUK, varsayılan 4)
   if (ulke === 'DE') { try { const { pazarToplu } = await import('./pazar'); await pazarToplu('DE'); } catch { /* opsiyonel */ } }
 

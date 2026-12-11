@@ -1,0 +1,74 @@
+// 🧠 Son analiz ("hepsini analiz et"): tüm kaynakların bulduğu ürünler (🇩🇪 Meta, 📦 CJ, 🇺🇸 ABD/Amazon/TikTok, 🏪 rakip mağazalar)
+// tek listede toplanır, kanıtlarıyla birlikte yapay zekâya verilir ve aynı ölçüyle puanlanır. En iyi 5 = "Günün 5 adayı".
+// Öncelik: Almanya'da satışı hızlanan (Meta kanıtlı) > dünyada viral + Almanya'da boşluk (CJ/ABD) > rakip yenileri.
+import { db } from './db';
+
+export type Secim = { anahtar: string; puan: number; neden: string; kaynak: string };
+const GUN = 86_400_000;
+
+export const kaynakAdi = (u: any) => u.asama === 'cj' ? '📦 CJ' : u.asama === 'abd' ? '🇺🇸 ABD' : u.asama === 'rakip' ? '🏪 Rakip' : '🇩🇪 Meta';
+
+export async function gununSecimi(): Promise<{ tarih: string; liste: Secim[] } | null> {
+  const { data } = await db().from('ayarlar').select('deger').eq('anahtar', 'gunun_secimi').maybeSingle();
+  try { return data?.deger ? JSON.parse(data.deger) : null; } catch { return null; }
+}
+
+export async function finalAnaliz(): Promise<string> {
+  const d = db();
+  const { ELE, ELEKTRIK, podMu } = await import('./abd');
+  const { kanitAnaliz } = await import('./kanit');
+  const { pazarSonuclari } = await import('./pazar');
+  const sinir = new Date(Date.now() - 45 * GUN).toISOString();
+  const { data: hepsi } = await d.from('urunler').select('*').eq('ulke', 'DE').is('kural_disi', null)
+    .in('asama', ['peron', 'isiniyor', 'kalkti', 'izleniyor', 'abd', 'rakip', 'cj']).gte('guncellendi', sinir).gte('problem_puan', 50).limit(500);
+  const { data: ekliler } = await d.from('ai_taslak').select('anahtar').not('shopify_id', 'is', null);
+  const ekli = new Set((ekliler || []).map((x: any) => x.anahtar));
+  const metin = (u: any) => `${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`;
+  const aday = (hepsi || []).filter((u: any) => !ekli.has(u.anahtar) && !u.puan_detay?.gec && !podMu(u) && !ELE.test(metin(u))
+    && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true && u.puan_detay?.trend?.yon !== 'falling'
+    && u.puan_detay?.abd?.durum !== 'elendi' && !kanitAnaliz(u).sprey && !kanitAnaliz(u).testMagaza);
+  if (!aday.length) { await kaydet([]); return 'Son analiz: değerlendirilecek ürün yok.'; }
+  const pz = await pazarSonuclari(aday.map((u: any) => u.anahtar)).catch(() => new Map());
+  // Ön eleme: Amazon'da ucuz olanlar çıkar; kaynak başına en iyi 12 (her kaynak temsil edilsin)
+  const on = (u: any) => (u.problem_puan ?? 0) + (u.puan_detay?.vay?.puan ?? 0) + (kanitAnaliz(u).kanitli ? 40 : 0) + (['peron', 'isiniyor'].includes(u.asama) ? 25 : 0)
+    + Math.min(25, (u.puan_detay?.cj?.hiz ?? 0) * 4) + (u.puan_detay?.rakip?.satis7 ?? 0) * 8 + (u.puan_detay?.trend?.yon === 'rising' ? 15 : 0);
+  const gruplar = new Map<string, any[]>();
+  for (const u of aday.filter((u: any) => (pz.get(u.anahtar) as any)?.karar !== 'ucuz')) { const k = kaynakAdi(u); (gruplar.get(k) || gruplar.set(k, []).get(k)!).push(u); }
+  const secilen = [...gruplar.values()].flatMap(l => l.sort((a, b) => on(b) - on(a)).slice(0, 12));
+  if (!secilen.length) { await kaydet([]); return 'Son analiz: Amazon.de\'de ucuz olmayan aday yok.'; }
+
+  const satir = (u: any, i: number) => {
+    const k = kanitAnaliz(u); const p: any = pz.get(u.anahtar); const t = u.puan_detay?.trend; const cj = u.puan_detay?.cj; const rk = u.puan_detay?.rakip; const abd = u.puan_detay?.abd;
+    return [`#${i} [${kaynakAdi(u)}] ${u.problem_analiz?.urun_adi_de || u.ad}`,
+      `problem: ${u.problem || u.problem_analiz?.problem || '-'} (puan ${u.problem_puan})`,
+      u.puan_detay?.vay?.puan != null ? `wow puanı ${u.puan_detay.vay.puan}` : '',
+      ['peron', 'isiniyor', 'kalkti', 'izleniyor'].includes(u.asama) ? `Almanya Meta: ${u.aktif_reklam} aktif reklam, ${u.magaza_sayisi} mağaza, ilk reklam ${u.ilk_reklam ? Math.round((Date.now() - Date.parse(u.ilk_reklam)) / GUN) + ' gün önce' : '?'}, bu hafta +${u.son7 || 0} yeni reklam, aşama ${u.asama}` : '',
+      k.sinyaller.length ? `kanıt: ${k.sinyaller.join('; ')}${k.kanitli ? ' (KANITLI)' : ''}` : '',
+      cj ? `CJ: ${cj.yas} günde ${cj.liste} mağaza listeledi (günde ${cj.hiz}), alış ~${cj.usd} $` : '',
+      rk?.satis7 ? `rakip mağaza ${rk.domain}: son 7 günün ${rk.satis7} gününde satış hareketi` : rk ? `rakip mağaza ${rk.domain} yeni ekledi` : '',
+      abd?.de?.sonuc ? `ABD'de tutuyor; Almanya durumu: ${abd.de.sonuc}` : '',
+      t ? `Google Trends DE: ${t.yon} (${t.degisim ?? '?'}%)` : '',
+      p?.durum === 'bitti' ? `Amazon.de: ${p.karar}, ortanca ${p.ortanca ?? '?'} €` : 'Amazon.de: kontrol edilmedi',
+      ELEKTRIK.test(metin(u)) ? 'elektrikli (CE/WEEE gerekir)' : '',
+    ].filter(Boolean).join(' | ');
+  };
+  const { claudeJson } = await import('./ai');
+  const r = await claudeJson<{ secim: { no: number; puan: number; neden: string }[] }>(
+    `Sen Almanya pazarında Shopify dropshipping için ürün seçen deneyimli bir medya alıcısısın. Aşağıdaki adaylar farklı kaynaklardan geldi.
+Her birini aynı ölçüyle 0-100 puanla ve EN İYİ en fazla 5 ürünü seç. Ölçüt ağırlıkları:
+1) SATIŞ KANITI (en önemli): Almanya'da satışı hızlanan, uzun süredir reklamı açık, çok mağazada satan (Meta kanıtlı) ya da rakip mağazada düzenli satış hareketi olan ürün. Test etmeye gerek kalmayacak kadar kanıtlı olan öne geçer.
+2) ALMANYA POTANSİYELİ: dünyada/ABD'de viral (CJ'de hızla listeleniyor, ABD'de tutuyor) ama Almanya'da henüz doymamış.
+3) WOW + PROBLEM: gerçek bir derdi çözüyor, videoda "vay be" dedirtiyor, Amazon'da her yerde ucuza yok.
+4) MARJ: Amazon.de fiyatı yüksek ya da yok; alış ucuz.
+5) RİSK: tıbbi/kozmetik/marka/sezonu geçmiş ürünler düşük puan. Elektrikli ürün elenmez ama küçük eksi.
+Zayıf adayları seçme; 5'ten az iyi ürün varsa az seç. "neden" alanı Türkçe, TEK kısa cümle, somut kanıt içersin (ör. "Almanya'da 40 gündür 6 mağaza reklam veriyor, Amazon'da 45 €").`,
+    secilen.map(satir).join('\n'), { type: 'object', properties: { secim: { type: 'array', items: { type: 'object', properties: { no: { type: 'integer' }, puan: { type: 'integer' }, neden: { type: 'string' } }, required: ['no', 'puan', 'neden'] } } }, required: ['secim'] }, 3000);
+  const liste: Secim[] = (r.secim || []).filter(s => secilen[s.no]).sort((a, b) => b.puan - a.puan).slice(0, 5)
+    .map(s => ({ anahtar: secilen[s.no].anahtar, puan: s.puan, neden: String(s.neden).slice(0, 220), kaynak: kaynakAdi(secilen[s.no]) }));
+  await kaydet(liste);
+  return `🧠 Son analiz: ${aday.length} aday, ${secilen.length} tanesi derin incelendi, en iyi ${liste.length} seçildi: ${liste.map(x => `${x.kaynak} ${x.puan}`).join(', ')}.`;
+}
+
+async function kaydet(liste: Secim[]) {
+  await db().from('ayarlar').upsert({ anahtar: 'gunun_secimi', deger: JSON.stringify({ tarih: new Date().toISOString(), liste }) }, { onConflict: 'anahtar' });
+}

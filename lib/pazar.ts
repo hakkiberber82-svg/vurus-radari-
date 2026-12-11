@@ -110,6 +110,16 @@ export async function pazarIsle(taramaId: number, runId: string): Promise<string
       }
       return `${o.urun}: ${ozetMetin} – atlandı`;
     }
+    // Tedarikçisi zaten kayıtlıysa (ör. CJ avcısı) aramaya gerek yok: doğrudan sayfa üret
+    const { data: tdv } = await d.from('tedarikci').select('id').eq('urun_anahtari', o.anahtar).not('gorsel', 'is', null).limit(1);
+    if (tdv?.length) {
+      const { data: u2 } = await d.from('urunler').select('ad').eq('anahtar', o.anahtar).maybeSingle();
+      const { ELEKTRIK: EL } = await import('./abd');
+      const yay = process.env.OTOMATIK_YAYINLA !== '0' && !EL.test(String(u2?.ad || o.urun || ''));
+      await d.from('urunler').update({ son_islem: `✅ ${ozetMetin}. Sayfa üretilip mağazaya ekleniyor…` }).eq('anahtar', o.anahtar);
+      try { await fetch(`${uygulamaUrl()}/api/ekle?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&anahtar=${encodeURIComponent(o.anahtar)}&mod=${yay ? 'yayinla' : 'taslak'}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda */ }
+      return `${o.urun}: ${ozetMetin} – mağazaya ekleniyor`;
+    }
     const { tedarikciAra } = await import('./tedarik');
     const { data: uu } = await d.from('urunler').select('ad').eq('anahtar', o.anahtar).maybeSingle();
     const { ELEKTRIK } = await import('./abd');

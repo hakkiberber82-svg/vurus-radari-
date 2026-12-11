@@ -616,6 +616,13 @@ export async function rakipSimdi(form: FormData) {
   redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m.slice(0, 600))}`);
 }
 
+export async function finalSimdi(form: FormData) {
+  const geri = String(form.get('geri') || '/');
+  let m: string;
+  try { const { finalAnaliz } = await import('@/lib/final'); m = await finalAnaliz(); } catch (e: any) { m = String(e?.message || e); }
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m.slice(0, 600))}`);
+}
+
 export async function cjSimdi(form: FormData) {
   const geri = String(form.get('geri') || '/?asama=cj');
   let m: string;

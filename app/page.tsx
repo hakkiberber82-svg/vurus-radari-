@@ -1,11 +1,12 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
+import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 import { ABD_SONUC, abdDurum, ELE, ELEKTRIK, podMu } from '@/lib/abd';
 import { trendEtiketi } from '@/lib/trend';
 import { kanitAnaliz } from '@/lib/kanit';
+import { gununSecimi } from '@/lib/final';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 
 export const dynamic = 'force-dynamic';
@@ -67,13 +68,19 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     if (u.asama === 'rakip' && (u.puan_detay?.rakip?.tukendi || vay >= 60)) return u.puan_detay?.rakip?.tukendi ? `🏪 Rakip mağazada tükendi: talep var` : `🏪 Başarılı rakip mağazaya yeni eklendi`;
     return null;
   };
-  const gunAdaylari = gunModu ? urunler
+  // 🧠 Son analizin seçimi (36 saatten yeni) varsa ana liste odur; yoksa kurallı yedek liste
+  const secim = gunModu ? await gununSecimi().catch(() => null) : null;
+  const secimTaze = secim && Date.now() - Date.parse(secim.tarih) < 36 * 3_600_000;
+  const secimListe = secimTaze ? secim!.liste.map((s: any) => ({ u: urunler.find((x: any) => x.anahtar === s.anahtar), neden: `${s.kaynak} · ${s.puan}/100 · ${s.neden}` }))
+    .filter((x: any) => x.u && !ekli.has(x.u.anahtar) && !x.u.puan_detay?.gec) : null;
+  const yedekAdaylar = gunModu ? urunler
     .filter((u: any) => !ekli.has(u.anahtar) && !u.puan_detay?.gec && !u.kural_disi && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true
       && !ELE.test(metinAd(u)) && u.puan_detay?.trend?.yon !== 'falling' && (u.problem_puan ?? 0) >= 50 && !kanitAnaliz(u).sprey && Number(u.magaza_sayisi || 0) <= 6)
     .map((u: any) => ({ u, neden: adayNeden(u) }))
     .filter((x: any) => x.neden)
     .sort((a: any, b: any) => skorGun(b.u) - skorGun(a.u))
     .slice(0, 5) : [];
+  const gunAdaylari = secimListe ?? yedekAdaylar;
   // Kalkışa hazır: yasaklı kategoriler (takviye, sağlık cihazı, kozmetik…) burada da gösterilmez
   const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama) && !ELE.test(`${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`) && u.problem_analiz?.riskli !== true)
     .sort((a: any, b: any) => SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan).slice(0, 6);
@@ -135,6 +142,11 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
         <section className="pn" aria-label="Günün 5 adayı" style={{ padding: '14px 16px' }}>
           <h2 style={{ margin: '0 0 4px' }}>⭐ Günün {gunAdaylari.length || 5} adayı</h2>
           <p className="mu sm" style={{ margin: '0 0 12px' }}>Sadece kanıtlı/aktif satan, Google'da düşmeyen, doymamış ürünler. Beğendiğini ekle, beğenmediğini geç.</p>
+          <p className="mu sm" style={{ margin: '0 0 8px' }}>{secimTaze ? `🧠 Son analiz: ${new Date(secim!.tarih).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (Meta + CJ + ABD + rakip mağazalar birlikte puanlandı)` : 'Son analiz henüz yapılmadı; kurallı liste gösteriliyor.'}</p>
+          <form action={finalSimdi} style={{ margin: '0 0 8px' }}>
+            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
+            <GonderButon bekleme="Analiz ediliyor…|Tüm kaynakların ürünleri tek tek puanlanıyor (~1 dk). Sayfadan çıkma.">🧠 Şimdi hepsini analiz et</GonderButon>
+          </form>
           <form action={cjSimdi} style={{ margin: '0 0 12px' }}>
             <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
             <GonderButon className="ghost" bekleme="CJ taranıyor…|CJ kataloğu okunuyor ve ürünler puanlanıyor (1–2 dk). Sayfadan çıkma.">📦 CJ avcısı: şimdi CJ'de ara</GonderButon>

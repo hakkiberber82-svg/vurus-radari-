@@ -30,25 +30,54 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   // Önce analiz edilmemiş adayları puanlat (ucuz model), sonra problem çözenleri tercih et
   try { await problemAnalizi(ulke, 40); } catch { /* opsiyonel */ }
   const esikAbd = Number(process.env.PROBLEM_ESIK ?? 60);
-  // 0. öncelik: CJ avcısının bulduğu, hızla yükselen, problem çözen ve Amazon.de'de ucuzu/orta fiyatlısı OLMAYAN ürünler (tedarikçi hazır)
+  // 0. öncelik: 🧠 son analizin seçtiği en iyi ürünler (tüm kaynaklar; Meta kanıtlı olanlar önde)
   {
-    const { data: cjUrunler } = await d.from('urunler').select('anahtar,ad,puan,problem_puan,problem_analiz,puan_detay')
-      .eq('ulke', ulke).eq('asama', 'cj').is('kural_disi', null).gte('problem_puan', 65).order('puan', { ascending: false }).limit(40);
-    const { pazarSonuclari } = await import('./pazar');
-    const pz = await pazarSonuclari((cjUrunler || []).map((u: any) => u.anahtar));
-    const { ELE, ELEKTRIK } = await import('./abd');
-    const secim = (cjUrunler || []).filter((u: any) => !atla.has(u.anahtar) && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true
-      && (u.puan_detay?.cj?.hiz ?? 0) >= 1 && u.puan_detay?.trend?.yon !== 'falling' && !ELE.test(String(u.ad))
-      && pz.get(u.anahtar)?.durum === 'bitti' && ['uygun', 'yok'].includes(String(pz.get(u.anahtar)?.karar)))
-      .sort((a: any, b: any) => (b.problem_puan + (b.puan_detay?.vay?.puan ?? 0) + b.puan_detay.cj.hiz * 5) - (a.problem_puan + (a.puan_detay?.vay?.puan ?? 0) + a.puan_detay.cj.hiz * 5))
-      .slice(0, adet);
-    if (secim.length) {
+    const { gununSecimi } = await import('./final');
+    const gs = await gununSecimi();
+    if (gs?.liste?.length && Date.now() - Date.parse(gs.tarih) < 36 * 3_600_000) {
+      const { pazarSonuclari: ps, pazarBaslat: pb } = await import('./pazar');
+      const { ELE: E, ELEKTRIK: EL, podMu: pm } = await import('./abd');
+      const pz = await ps(gs.liste.map(x => x.anahtar));
       const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
-      for (const u of secim) {
-        await d.from('urunler').update({ son_islem: `✅ CJ avcısı: ${u.puan_detay.cj.yas} günde ${u.puan_detay.cj.liste} mağaza listeledi, Amazon.de'de ucuzu yok. Sayfa üretilip mağazaya ekleniyor…` }).eq('anahtar', u.anahtar);
-        try { await fetch(`${base}/api/ekle?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&anahtar=${encodeURIComponent(u.anahtar)}&mod=${yayinla && !ELEKTRIK.test(String(u.ad)) ? 'yayinla' : 'taslak'}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
+      const msj: string[] = [];
+      let n = 0;
+      for (const s of gs.liste) {
+        if (n >= adet) break;
+        if (atla.has(s.anahtar)) continue;
+        const { data: u } = await d.from('urunler').select('anahtar,ad,asama,problem_analiz').eq('anahtar', s.anahtar).maybeSingle();
+        if (!u || E.test(String(u.ad || '')) || pm(u) || u.problem_analiz?.riskli === true) continue;
+        const p: any = pz.get(s.anahtar);
+        if (p?.durum === 'bitti' && p.karar === 'ucuz') continue;
+        const ad = String(u.ad || '').slice(0, 40);
+        const yay = yayinla && !EL.test(String(u.ad || ''));
+        n++;
+        if (['peron', 'isiniyor', 'kalkti', 'izleniyor'].includes(u.asama)) {
+          // Almanya Meta ürünü: hızlı reklam analizi + Amazon kapısı (mevcut akış)
+          await d.from('urunler').update({ son_islem: `🧠 Son analiz seçti (${s.puan}): ${s.neden} Reklam analizi yapılıyor…` }).eq('anahtar', s.anahtar);
+          const r = await analizBaslat(String(u.ad || s.anahtar), ulke, { otomatik: s.anahtar, kelimeBasina: 30, maksKelime: 2 }).catch((e: any) => ({ ok: false, mesaj: String(e?.message || e) }));
+          msj.push(`${s.kaynak} ${ad}: ${r.ok ? 'reklam analizi başladı' : r.mesaj}`);
+          continue;
+        }
+        if (p?.durum !== 'bitti') {
+          const { aramaKelimeleri } = await import('./aramaKelime');
+          const kel = await aramaKelimeleri(s.anahtar).then(x => x.de).catch(() => String(u.ad));
+          const r = await pb(s.anahtar, kel || String(u.ad), { otomatik: true });
+          msj.push(`${s.kaynak} ${ad}: ${r.ok ? 'Amazon.de kontrolü, uygunsa eklenecek' : r.mesaj}`);
+          continue;
+        }
+        const { data: td } = await d.from('tedarikci').select('id').eq('urun_anahtari', s.anahtar).not('gorsel', 'is', null).limit(1);
+        await d.from('urunler').update({ son_islem: `🧠 Son analiz seçti (${s.puan}): ${s.neden} Mağazaya ekleniyor…` }).eq('anahtar', s.anahtar);
+        if (td?.length) {
+          try { await fetch(`${base}/api/ekle?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&anahtar=${encodeURIComponent(s.anahtar)}&mod=${yay ? 'yayinla' : 'taslak'}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda */ }
+          msj.push(`${s.kaynak} ${ad}: mağazaya ekleniyor`);
+        } else {
+          const { tedarikciAra } = await import('./tedarik');
+          await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: yay }).eq('anahtar', s.anahtar);
+          const r = await tedarikciAra(s.anahtar);
+          msj.push(`${s.kaynak} ${ad}: ${r.ok ? 'tedarikçi aranıyor, sonra eklenecek' : r.mesaj}`);
+        }
       }
-      return `Otomatik ekleme (📦 CJ): ${secim.map((u: any) => String(u.ad).slice(0, 40)).join(', ')} mağazaya ekleniyor.`;
+      if (msj.length) return `Otomatik ekleme (🧠 son analiz): ${msj.join(' · ')}`;
     }
   }
   // 1. öncelik: ABD'de tutan, Almanya'da pazarı doymamış ürünler (Almanya analizi zaten yapıldı: 🟡 Erken / 🟢 Boşluk)
