@@ -215,3 +215,41 @@ nav details.daha > summary::-webkit-details-marker { display: none; }
 nav details.daha > summary::after { content: ' ▾'; }
 nav details.daha[open] > div { position: absolute; right: 0; top: 100%; margin-top: 8px; background: #1b2b55; border-radius: 10px; padding: 8px; display: grid; gap: 6px; z-index: 50; min-width: 140px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 nav details.daha[open] > div a { display: block; padding: 6px 10px; }
+
+/* 🛰 Ana ekran radar paneli */
+.radar-pano{display:grid;grid-template-columns:1fr 170px;gap:18px;align-items:center;background:linear-gradient(135deg,#0B1F42 0%,var(--tabela) 55%,#1C3D73 100%);color:#fff;border-radius:18px;padding:18px 20px;margin:0 0 14px;box-shadow:0 12px 30px rgba(11,31,66,.28);overflow:hidden}
+.rp-ust{font:600 14px/1 var(--display);color:#9FB6DA;letter-spacing:.02em;text-transform:capitalize}
+.rp-baslik{font:700 30px/1.05 var(--display);margin:8px 0 14px}
+.rp-baslik b{color:var(--plaka)}
+.rp-kpi{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.rp-kpi>*{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 8px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;color:#fff;text-decoration:none}
+.rp-kpi span{font-size:18px;line-height:1}
+.rp-kpi b{font:700 26px/1 var(--display);color:var(--plaka);font-variant-numeric:tabular-nums}
+.rp-kpi small{font-size:12px;color:#C9D6EC}
+.rp-kpi .dikkat{border-color:#F79009;background:rgba(247,144,9,.18)}
+.rp-kaynak{margin-top:12px}
+.rp-bar{display:flex;height:10px;border-radius:6px;overflow:hidden;background:rgba(255,255,255,.08);gap:2px}
+.rp-bar i{display:block;height:100%}
+.rp-lejant{display:flex;flex-wrap:wrap;gap:12px;margin-top:6px;font-size:12px;color:#C9D6EC}
+.rp-lejant i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.rp-lejant b{color:#fff}
+.rp-radar{width:170px;height:170px}
+.rp-tarama{transform-origin:60px 60px;animation:rpDon 4s linear infinite}
+.rp-nabiz{transform-box:fill-box;transform-origin:center;animation:rpNabiz 2s ease-out infinite}
+@keyframes rpDon{to{transform:rotate(360deg)}}
+@keyframes rpNabiz{0%{transform:scale(.6);opacity:.6}100%{transform:scale(2.2);opacity:0}}
+@media (prefers-reduced-motion:reduce){.rp-tarama,.rp-nabiz{animation:none}}
+@media (max-width:700px){
+  .radar-pano{grid-template-columns:1fr 96px;padding:16px;gap:10px}
+  .rp-sol{display:contents}
+  .rp-ust{grid-column:1/-1}
+  .rp-baslik{grid-column:1;font-size:26px;margin:2px 0 0;align-self:center}
+  .rp-radar{grid-column:2;grid-row:2;width:96px;height:96px}
+  .rp-kpi,.rp-kaynak{grid-column:1/-1}
+  .rp-kpi{grid-template-columns:repeat(2,1fr)}
+  .rp-kpi>a{grid-column:1/-1;flex-direction:row;align-items:center;gap:10px}
+}
+/* Günün adayı kartları */
+.aday-kart{display:flex;gap:12px;align-items:center;border-top:1px solid #eaecf0;padding-top:10px}
+.aday-g{position:relative;width:92px;height:92px;flex:0 0 92px;border-radius:14px;background-size:cover;background-position:center;box-shadow:0 4px 12px rgba(15,27,45,.15)}
+.aday-puan{position:absolute;left:-6px;top:-6px;background:var(--plaka);color:var(--tabela);font:700 16px/1 var(--display);padding:5px 7px;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.2)}

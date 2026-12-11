@@ -85,6 +85,22 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     .sort((a: any, b: any) => skorGun(b.u) - skorGun(a.u))
     .slice(0, 5) : [];
   const gunAdaylari = secimListe ?? yedekAdaylar;
+  // 🛰 Ana ekran paneli verileri
+  const { data: tsl } = gunModu ? await d.from('ai_taslak').select('durum').not('shopify_id', 'is', null) : { data: [] as any[] };
+  const yayindaSay = (tsl || []).filter((x: any) => x.durum === 'yayinda').length;
+  const onaySay = (tsl || []).filter((x: any) => x.durum !== 'yayinda').length;
+  const kaynakSay = [
+    { ad: 'Meta 🇩🇪', n: urunler.filter((u: any) => ['peron', 'isiniyor', 'kalkti', 'izleniyor'].includes(u.asama)).length, renk: '#1F5FBF' },
+    { ad: 'CJ 📦', n: urunler.filter((u: any) => u.asama === 'cj').length, renk: '#FFCC00' },
+    { ad: 'ABD 🇺🇸', n: urunler.filter((u: any) => u.asama === 'abd').length, renk: '#1A9A5C' },
+    { ad: 'Rakip 🏪', n: urunler.filter((u: any) => u.asama === 'rakip').length, renk: '#C98A0B' },
+  ];
+  const kaynakToplam = Math.max(1, kaynakSay.reduce((a, b) => a + b.n, 0));
+  const blipler = gunAdaylari.slice(0, 5).map((x: any, i: number) => {
+    const puan = Number(String(x.neden).match(/(\d+)\/100/)?.[1] || 70);
+    const aci = (i * 72 + 25) * Math.PI / 180; const r = 18 + (100 - Math.min(99, puan)) * 0.55;
+    return { x: 60 + r * Math.cos(aci), y: 60 + r * Math.sin(aci), puan };
+  });
   // Kalkışa hazır: yasaklı kategoriler (takviye, sağlık cihazı, kozmetik…) burada da gösterilmez
   const tablo = urunler.filter((u: any) => ['peron', 'isiniyor'].includes(u.asama) && !ELE.test(`${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`) && u.problem_analiz?.riskli !== true)
     .sort((a: any, b: any) => SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan).slice(0, 6);
@@ -142,6 +158,35 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
           <small className="mu">{abdIlerleme.kalanDk ? `Yaklaşık ${abdIlerleme.kalanDk} dk kaldı · ` : ''}Sayfa 15 saniyede bir kendiliğinden yenilenir.</small>
         </a>
       )}
+      {gunModu && (
+        <section className="radar-pano" aria-label="Günün özeti">
+          <div className="rp-sol">
+            <div className="rp-ust">🛰 Vuruş Radarı · {new Date().toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'long', day: '2-digit', month: '2-digit' })}</div>
+            <div className="rp-baslik">{gunAdaylari.length ? <>Bugün <b>{gunAdaylari.length}</b> güçlü aday yakalandı</> : <>Bugün radar sessiz</>}</div>
+            <div className="rp-kpi">
+              <div><span>🛰</span><b>{t?.ozet?.reklam ? sayiYaz(t.ozet.reklam) : '–'}</b><small>reklam okundu</small></div>
+              <div><span>🎯</span><b>{urunler.length}</b><small>radarda ürün</small></div>
+              <div><span>🚀</span><b>{gunAdaylari.length}</b><small>günün adayı</small></div>
+              <div><span>🛍</span><b>{yayindaSay}</b><small>mağazada</small></div>
+              <a href="/urunlerim?f=taslak" className={onaySay ? 'dikkat' : ''}><span>📝</span><b>{onaySay}</b><small>onay bekliyor</small></a>
+            </div>
+            <div className="rp-kaynak" aria-label="Kaynaklara göre ürünler">
+              <div className="rp-bar">{kaynakSay.map(k => k.n > 0 && <i key={k.ad} style={{ width: `${(k.n / kaynakToplam) * 100}%`, background: k.renk }} />)}</div>
+              <div className="rp-lejant">{kaynakSay.map(k => <span key={k.ad}><i style={{ background: k.renk }} />{k.ad} <b>{k.n}</b></span>)}</div>
+            </div>
+          </div>
+          <svg className="rp-radar" viewBox="0 0 120 120" aria-hidden="true">
+            <defs><radialGradient id="rpz" cx="50%" cy="50%" r="50%"><stop offset="0%" stopColor="#1C3D73" /><stop offset="100%" stopColor="#0B1F42" /></radialGradient>
+              <linearGradient id="rps" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor="#FFCC00" stopOpacity="0" /><stop offset="100%" stopColor="#FFCC00" stopOpacity=".55" /></linearGradient></defs>
+            <circle cx="60" cy="60" r="58" fill="url(#rpz)" stroke="#2C5291" />
+            {[44, 30, 16].map(r => <circle key={r} cx="60" cy="60" r={r} fill="none" stroke="#2C5291" strokeWidth=".6" />)}
+            <path d="M60 2V118M2 60H118" stroke="#2C5291" strokeWidth=".5" />
+            <g className="rp-tarama"><path d="M60 60 L60 2 A58 58 0 0 1 110 31 Z" fill="url(#rps)" /></g>
+            {blipler.map((b: any, i: number) => <g key={i}><circle cx={b.x} cy={b.y} r="5" fill="#FFCC00" opacity=".25" className="rp-nabiz" style={{ animationDelay: `${i * .4}s` }} /><circle cx={b.x} cy={b.y} r="2.4" fill="#FFCC00" /></g>)}
+            <circle cx="60" cy="60" r="2" fill="#fff" />
+          </svg>
+        </section>
+      )}
       {gunModu && <SistemDurumu geri={`/?ulke=${ulke}`} />}
       {gunModu && (
         <section className="pn" aria-label="Günün 5 adayı" style={{ padding: '14px 16px' }}>
@@ -159,8 +204,10 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
           {!gunAdaylari.length && <p className="mu">Bugün iyi ürün yok. Zorla ürün eklemek yerine yarınki taramayı bekle.</p>}
           <div style={{ display: 'grid', gap: 10 }}>
             {gunAdaylari.map(({ u, neden }: any) => (
-              <div key={u.anahtar} style={{ display: 'flex', gap: 12, alignItems: 'center', borderTop: '1px solid #eaecf0', paddingTop: 10 }}>
-                <a href={`/urun/${encodeURIComponent(u.anahtar)}`} className="kucuk-g" style={{ ...bg(u.gorsel_url), width: 64, height: 64, flex: '0 0 64px', borderRadius: 8 }} aria-label={u.ad} />
+              <div key={u.anahtar} className="aday-kart">
+                <a href={`/urun/${encodeURIComponent(u.anahtar)}`} className="aday-g" style={bg(u.gorsel_url)} aria-label={u.ad}>
+                  {String(neden).match(/(\d+)\/100/) && <span className="aday-puan">{String(neden).match(/(\d+)\/100/)![1]}</span>}
+                </a>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <a href={`/urun/${encodeURIComponent(u.anahtar)}`} style={{ fontWeight: 700, display: 'block' }}>{u.problem_analiz?.urun_adi_de || u.problem_analiz?.urun_adi || u.ad}</a>
                   <small style={{ display: 'block' }}>{neden}</small>
