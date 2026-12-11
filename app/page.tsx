@@ -135,6 +135,10 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
         <section className="pn" aria-label="Günün 5 adayı" style={{ padding: '14px 16px' }}>
           <h2 style={{ margin: '0 0 4px' }}>⭐ Günün {gunAdaylari.length || 5} adayı</h2>
           <p className="mu sm" style={{ margin: '0 0 12px' }}>Sadece kanıtlı/aktif satan, Google'da düşmeyen, doymamış ürünler. Beğendiğini ekle, beğenmediğini geç.</p>
+          <form action={cjSimdi} style={{ margin: '0 0 12px' }}>
+            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
+            <GonderButon className="ghost" bekleme="CJ taranıyor…|CJ kataloğu okunuyor ve ürünler puanlanıyor (1–2 dk). Sayfadan çıkma.">📦 CJ avcısı: şimdi CJ'de ara</GonderButon>
+          </form>
           {!gunAdaylari.length && <p className="mu">Bugün iyi ürün yok. Zorla ürün eklemek yerine yarınki taramayı bekle.</p>}
           <div style={{ display: 'grid', gap: 10 }}>
             {gunAdaylari.map(({ u, neden }: any) => (
