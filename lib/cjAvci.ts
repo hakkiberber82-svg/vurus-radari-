@@ -20,11 +20,22 @@ export async function cjAvla(): Promise<string> {
     { ...ortak, countryCode: 'DE', timeStart: simdi - 180 * GUN, page: 1 },
   ];
   const ham = new Map<string, any>();
+  const hatalar: string[] = [];
+  const ekle = (liste: any[], de: boolean) => { for (const p of liste) { const id = String(p.id || p.pid || ''); if (id && !ham.has(id)) ham.set(id, { ...p, _de: de }); } };
   for (const q of sorgular) {
-    const v = await cjGet('product/listV2', q).catch(() => null);
-    for (const p of urunleriBul(v)) { const id = String(p.id || p.pid || ''); if (id && !ham.has(id)) ham.set(id, { ...p, _de: q.countryCode === 'DE' }); }
+    let v = await cjGet('product/listV2', q).catch((e: any) => { hatalar.push(String(e?.message || e).slice(0, 120)); return null; });
+    // İsteğe bağlı filtreler reddedilirse sade sorguyla tekrar dene
+    if (!v) { const { features, productFlag, timeStart, ...sade } = q; void features; void productFlag; void timeStart; v = await cjGet('product/listV2', sade).catch(() => null); }
+    ekle(urunleriBul(v), q.countryCode === 'DE');
   }
-  if (!ham.size) return 'CJ avcısı: CJ sonuç döndürmedi.';
+  // Eski uç nokta listelenme sayısına göre FİLTRE de destekliyor: son 150 günde eklenmiş, 30–1500 mağazanın listelediği ürünler
+  const tarih = (t: number) => new Date(t).toISOString().slice(0, 19).replace('T', ' ');
+  for (const sayfa of [1, 2]) {
+    const v = await cjGet('product/list', { pageNum: sayfa, pageSize: 200, orderBy: 'listedNum', sort: 'desc', minListedNum: 30, maxListedNum: 1500, minPrice: 3, maxPrice: 25, createTimeFrom: tarih(simdi - 150 * GUN), createTimeTo: tarih(simdi) })
+      .catch((e: any) => { hatalar.push(String(e?.message || e).slice(0, 120)); return null; });
+    ekle(urunleriBul(v).map((p: any) => ({ ...p, createAt: p.createAt ?? (p.createTime ? Date.parse(String(p.createTime).replace(' ', 'T')) : undefined) })), false);
+  }
+  if (!ham.size) return `CJ avcısı: CJ sonuç döndürmedi.${hatalar.length ? ' Hata: ' + hatalar[0] : ''}`;
   const { data: bilinen } = await d.from('urunler').select('anahtar').like('anahtar', 'cj:%');
   const eski = new Set((bilinen || []).map((x: any) => x.anahtar));
   const adaylar = [...ham.values()].map(p => {
@@ -35,9 +46,13 @@ export async function cjAvla(): Promise<string> {
   }).filter(x => x.ad && !eski.has(`cj:${x.p.id || x.p.pid}`) && !ELE.test(x.ad) && !ELEKTRIK.test(x.ad) && !podMu({ ad: x.ad })
     && x.liste >= 30 && x.liste <= 1500 && x.yas <= 240 && x.hiz >= 0.5 && x.usd != null && x.usd >= 2)
     .sort((a, b) => b.hiz - a.hiz).slice(0, 60);
-  if (!adaylar.length) return `CJ avcısı: ${ham.size} ürün okundu, kriterlere uyan yeni ürün yok.`;
+  if (!adaylar.length) {
+    const ornek = [...ham.values()].slice(0, 3).map((p: any) => `listelenme ${p.listedNum ?? '?'}, ${p.createAt ? Math.round((simdi - Number(p.createAt)) / GUN) + ' gün' : 'tarih ?'}`).join(' | ');
+    return `CJ avcısı: ${ham.size} ürün okundu, kriterlere uyan yeni ürün yok (zaten radarda olan: ${[...ham.keys()].filter(id => eski.has('cj:' + id)).length}). Örnek: ${ornek}`;
+  }
   const { problemSuz, problemAlanlari } = await import('./problem');
   const suzulen = await problemSuz(adaylar, a => a.ad, a => [String(a.p.threeCategoryName || a.p.twoCategoryName || '')]);
+  if (!suzulen.length) return `CJ avcısı: ${ham.size} ürün okundu, ${adaylar.length} hızla yükselen var ama hiçbiri problem çözen çıkmadı. İlk 5: ${adaylar.slice(0, 5).map(a => a.ad.slice(0, 40)).join(' · ')}`;
   let n = 0;
   for (const { aday: a, p: pr } of suzulen) {
     const id = String(a.p.id || a.p.pid);
