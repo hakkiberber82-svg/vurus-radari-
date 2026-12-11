@@ -6,18 +6,20 @@ export type KaliteSonuc = { durum: 'hazir' | 'uyari' | 'kritik'; sorunlar: strin
 
 type GorselNot = { i: number; ok: boolean; sorun?: string };
 
-async function gorselleriDenetle(urller: string[], baslik: string, pod: boolean): Promise<GorselNot[]> {
+async function gorselleriDenetle(urller: string[], baslik: string, pod: boolean, ref?: string | null): Promise<GorselNot[]> {
   const k = process.env.ANTHROPIC_API_KEY;
   if (!k || !urller.length) return [];
   const notlar: GorselNot[] = [];
   for (let bas = 0; bas < urller.length; bas += 6) {
     const parca = urller.slice(bas, bas + 6);
     const content: any[] = [];
+    if (ref) { content.push({ type: 'text', text: 'REFERANS (tedarikçinin GERÇEK ürün fotoğrafı, denetlenmez, sadece karşılaştırma için):' }); content.push({ type: 'image', source: { type: 'url', url: ref } }); }
     parca.forEach((u, j) => { content.push({ type: 'text', text: `Görsel ${bas + j}:` }); content.push({ type: 'image', source: { type: 'url', url: u.split('?')[0] + '?width=900' } }); });
     content.push({ type: 'text', text: `Ürün: "${baslik}". Bunlar bir Alman online mağazasının ürün galerisi. Her görseli SIKI denetle. Görsel HATALI sayılır eğer:
 - üzerinde İngilizce ya da Çince metin varsa (Almanca olmayan her yazı),
 - Almanca metinde yazım hatası, anlamsız/bozuk harfler, yarım kelimeler varsa,
 - ürün belirgin şekilde bozuk, deforme ya da başlıktaki üründen farklı görünüyorsa,
+${ref ? '- ürün REFERANS fotoğraftaki modelden FARKLI ise (başka gövde şekli, başka renk, başka parçalar, kesit/iç mekanizma gösterimi): müşteri başka ürün alacağını sanır, bu HATALIDIR,\n' : ''}- Almanca yazı anlamsız, yarım cümle (virgülle bitiyor) ya da dil bilgisi bozuksa,
 - fiyat, sahte indirim, yıldız/puan, başka marka logosu, filigran varsa,
 ${pod ? '- giyim baskısı: iki farklı motif tek baskıda birleşmişse, baskı yazısı bozuk/yanlışsa, aynı ürünün farklı görsellerinde baskı birbirini tutmuyorsa,\n' : ''}- çok bulanık, kesik ya da amatör duruyorsa.
 Sadece JSON dizi döndür: [{"i":numara,"ok":true|false,"sorun":"ok=false ise Türkçe kısa sebep"}]` });
@@ -45,7 +47,10 @@ export async function kaliteKontrol(urunId: string, opts: { duzelt?: boolean; ki
   let kritik = false;
 
   // 1) Görseller
-  const notlar = await gorselleriDenetle(u.medya.map(m => m.url), u.baslik, pod);
+  // Tedarikçinin gerçek ürün fotoğrafı: üretilen görsellerdeki ürün bununla aynı model olmalı
+  const { data: tsl } = await db().from('ai_taslak').select('metin').eq('shopify_id', urunId).maybeSingle();
+  const ref: string | null = (tsl as any)?.metin?.ref_foto || null;
+  const notlar = await gorselleriDenetle(u.medya.map(m => m.url), u.baslik, pod, ref);
   const kotu = new Set(notlar.filter(n => n.ok === false).map(n => n.i));
   if (kotu.size) {
     const kalan = u.medya.filter((_, i) => !kotu.has(i));
@@ -65,6 +70,16 @@ export async function kaliteKontrol(urunId: string, opts: { duzelt?: boolean; ki
     if (!s.problem || !s.cozum) eksik.push('problem/çözüm');
     if (eksik.length) { sorunlar.push(`Sayfada eksik bölüm: ${eksik.join(', ')}`); kritik = true; }
     if (s.ozellikler?.length && !s.ozellikler.some((o: any) => o.gorsel)) sorunlar.push('Özellik fotoğrafları yok');
+    // Sayfa içi özellik fotoğrafları da denetlenir; referanstan farklı/bozuk olan sayfadan çıkarılır (bölüm yazı kartı olarak kalır)
+    const oz = (s.ozellikler || []).map((o: any, i: number) => ({ i, url: o.gorsel })).filter((x: any) => x.url);
+    if (oz.length) {
+      const on = await gorselleriDenetle(oz.map((x: any) => x.url), u.baslik, false, ref);
+      const kotuOz = on.filter(n => n.ok === false).map(n => oz[n.i]?.i).filter((x: any) => x != null);
+      if (kotuOz.length && opts.duzelt) {
+        const yeni = s.ozellikler.map((o: any, i: number) => kotuOz.includes(i) ? { ...o, gorsel: undefined } : o);
+        try { await sa.sayfaVerisiGuncelle(urunId, yeni); duzeltilen.push(`🗑 ${kotuOz.length} hatalı özellik fotoğrafı sayfadan kaldırıldı`); } catch { sorunlar.push('Hatalı özellik fotoğrafları kaldırılamadı'); }
+      }
+    }
   }
 
   // 3) Mağaza ayarları

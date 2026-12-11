@@ -7,7 +7,7 @@ import { hfGorsel, hfVar } from './higgsfield';
 type Sonuc = { problem?: string; fayda?: string; kiyas?: string; adimlar?: string };
 
 const TEMEL = (tarif: string) =>
-  `The product is exactly the one in the reference image (same shape, color, material and details)${tarif ? `: ${tarif}` : ''}. ` +
+  `The product is exactly the one in the reference image (same shape, color, material and details)${tarif ? `: ${tarif}` : ''}. Do NOT redesign, restyle or recolor the product, do NOT show cutaways or internal parts; if unsure, show it smaller but identical. ` +
   'Premium German e-commerce ad graphic, square, light warm-grey rounded card background, bold modern geometric sans-serif typography (like Poppins), dark near-black text with ONE warm accent color, generous spacing, clean layout, photorealistic photos with natural light in a real German home. ' +
   'All visible text must be in German and spelled EXACTLY as given in quotes, with correct umlauts; no other words, no English, no prices, no numbers that are not given, no ratings, no stars, no logos, no brand names, no watermarks.';
 
@@ -45,7 +45,7 @@ export async function hfOzellikFotolari(ozellikler: { baslik?: string; metin?: s
   if (!hfVar() || !fotoUrl || !ozellikler?.length) return [];
   return Promise.all(ozellikler.slice(0, 3).map(async (o, i) => {
     try {
-      const prompt = `Photorealistic premium lifestyle product photo, exactly the product from the reference image (same shape, color, material and details)${tarif ? `: ${tarif}` : ''}. ` +
+      const prompt = `Photorealistic premium lifestyle product photo, exactly the product from the reference image (same shape, color, material and details)${tarif ? `: ${tarif}` : ''}. Do NOT redesign, restyle or recolor it, no cutaways or internal parts. ` +
         `The photo visually demonstrates this benefit: "${String(o.baslik || '')}" – ${String(o.metin || '').slice(0, 220)}. ` +
         'Authentic scene in a modern German home, natural window light, shallow depth of field, close enough that the relevant detail of the product is clearly visible, real people only as hands or from behind, pets allowed. ' +
         'Absolutely no text, no letters, no numbers, no labels, no icons, no logos, no watermarks.';

@@ -90,12 +90,13 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   try {
     const { urunSlaytlari } = await import('./slaytlar');
     const { yukle } = await import('./ai');
-    const kisaAd = String(u.problem_analiz?.urun_adi_de || m.baslik).split(/[–-]/)[0].trim().slice(0, 28);
+    // Kısa ürün adı: başlığın ilk kısmı ("Hundefön 2000W"), kelime ortasından KESİLMEZ
+    const kisaAd = (() => { const b = String(m.baslik || u.problem_analiz?.urun_adi_de || '').split(/\s[–-]\s|\s(mit|für|und|&)\s/i)[0].trim(); if (b.length <= 28) return b; return b.slice(0, 28).replace(/\s+\S*$/, ''); })();
     const ilkCumle = (x: string) => String(x || '').split(/(?<=[.?!])\s/)[0];
     const slaytMetin = {
       problemKisa: kisaltt(m.problem_kisa || ilkCumle(m.problem), 70),
       dertler: (m.dertler?.length ? m.dertler : (m.karsilastirma || []).map((r: any) => r.klasik)).map((x: string) => kisaltt(String(x).replace(/^[✘✔\s]+/, ''), 40)).slice(0, 3),
-      baslik: kisaltt(m.cozum ? ilkCumle(m.cozum) : m.baslik, 70), maddeler: (m.maddeler || []).map((x: string) => kisaltt(x, 48)),
+      baslik: (() => { const c = m.cozum ? ilkCumle(m.cozum).replace(/[.!]+$/, '') : ''; return c && c.length <= 70 ? c : kisaltt(m.maddeler?.[0] || m.baslik, 60); })(), maddeler: (m.maddeler || []).map((x: string) => kisaltt(x, 48)),
       karsilastirma: (m.karsilastirma || []).map((r: any) => ({ ozellik: r.ozellik, biz: kisaltt(r.biz, 48), klasik: kisaltt(r.klasik, 48) })),
       adimlar: (m.adimlar || []).map((x: string) => kisaltt(x, 90)), kisaAd,
     };
