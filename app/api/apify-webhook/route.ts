@@ -31,8 +31,12 @@ export async function POST(req: NextRequest) {
   try {
     const tur = p.get('tur');
     const ozet = tur === 'tiktok' ? await tiktokIsle(tarama, ulke, runId) : tur === 'pod' ? await podIsle(tarama, ulke, runId) : tur === 'ttop' ? await topIsle(tarama, ulke, runId) : tur === 'analiz' ? await analizIsle(tarama, ulke, runId) : tur === 'abd' ? await abdIsle(tarama, runId) : tur === 'pazar' ? await pazarIsle(tarama, runId) : tur === 'tts' ? await ttsIsle(tarama, runId) : tur === 'amz' ? await amzIsle(tarama, runId) : tur === 'podabd' ? await podAbdIsle(tarama, runId) : tur === 'tedarik' ? await tedarikIsle(tarama, String(p.get('anahtar') || ''), runId) : await taramayiIsle(tarama, ulke, runId);
+    const kayitAdi = !tur ? 'meta' : ['abd', 'amz', 'tts', 'ttop'].includes(tur) ? 'abd' : null;
+    if (kayitAdi) { const { isKaydet } = await import('@/lib/durum'); await isKaydet(kayitAdi, typeof ozet === 'string' ? ozet : `${ulke}: tarama bitti${(ozet as any)?.reklam ? ` (${(ozet as any).reklam} reklam)` : ''}`, true); }
     return NextResponse.json({ ok: true, ozet });
   } catch (e: any) {
+    const tur2 = p.get('tur'); const kayitAdi2 = !tur2 ? 'meta' : ['abd', 'amz', 'tts', 'ttop'].includes(tur2) ? 'abd' : null;
+    if (kayitAdi2) { try { const { isKaydet } = await import('@/lib/durum'); await isKaydet(kayitAdi2, 'Hata: ' + String(e?.message || e), false); } catch { /* */ } }
     await db().from('taramalar').update({ durum: 'hata', hata: String(e?.message || e).slice(0, 500), bitti: new Date().toISOString() }).eq('id', tarama);
     return NextResponse.json({ hata: String(e?.message || e) }, { status: 500 });
   }

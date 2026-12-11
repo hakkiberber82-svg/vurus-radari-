@@ -7,6 +7,7 @@ import { ABD_SONUC, abdDurum, ELE, ELEKTRIK, podMu } from '@/lib/abd';
 import { trendEtiketi } from '@/lib/trend';
 import { kanitAnaliz } from '@/lib/kanit';
 import { gununSecimi } from '@/lib/final';
+import { SistemDurumu } from './SistemDurumu';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 
 export const dynamic = 'force-dynamic';
@@ -141,6 +142,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
           <small className="mu">{abdIlerleme.kalanDk ? `Yaklaşık ${abdIlerleme.kalanDk} dk kaldı · ` : ''}Sayfa 15 saniyede bir kendiliğinden yenilenir.</small>
         </a>
       )}
+      {gunModu && <SistemDurumu geri={`/?ulke=${ulke}`} />}
       {gunModu && (
         <section className="pn" aria-label="Günün 5 adayı" style={{ padding: '14px 16px' }}>
           <h2 style={{ margin: '0 0 4px' }}>⭐ Günün {gunAdaylari.length || 5} adayı</h2>

@@ -616,6 +616,14 @@ export async function rakipSimdi(form: FormData) {
   redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m.slice(0, 600))}`);
 }
 
+export async function saglikSimdi(form: FormData) {
+  const geri = String(form.get('geri') || '/');
+  let m: string;
+  try { const { saglikTesti } = await import('@/lib/durum'); const r = await saglikTesti(); const kotu = Object.entries(r).filter(([, v]) => !v.ok); m = kotu.length ? `🩺 ${kotu.length} bağlantıda sorun: ${kotu.map(([k, v]) => `${k}: ${v.mesaj}`).join(' · ')}` : '🩺 Tüm bağlantılar çalışıyor.'; }
+  catch (e: any) { m = String(e?.message || e); }
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m.slice(0, 600))}`);
+}
+
 export async function finalSimdi(form: FormData) {
   const geri = String(form.get('geri') || '/');
   let m: string;

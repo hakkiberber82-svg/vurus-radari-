@@ -50,6 +50,7 @@ export async function claudeJson<T>(sistem: string, istek: string, sema: object,
   if (!r.ok) {
     const t = await r.text();
     // Model bu parametreyi desteklemiyorsa güvenli modelle bir kez daha dene
+    if (/credit balance|insufficient|billing/i.test(t)) { try { const { isKaydet } = await import('./durum'); await isKaydet('claude_kredi', 'Claude kredisi bitti: ' + t.slice(0, 150), false); } catch { /* */ } throw new Error('Claude kredisi bitti. Claude Console\'dan kredi yükle.'); }
     // Aracı zorunlu kılma desteklenmiyorsa aynı modelle "auto" dene
     if (r.status === 400 && zorla && /tool_choice/i.test(t)) return claudeJson<T>(sistem, istek, sema, maksToken, model, true);
     if (r.status === 400 && model !== 'claude-sonnet-5-5') return claudeJson<T>(sistem, istek, sema, maksToken, 'claude-sonnet-5-5', serbest);

@@ -41,7 +41,7 @@ async function token(): Promise<string> {
   return j.access_token;
 }
 
-async function gql<T = any>(sorgu: string, degiskenler: object): Promise<T> {
+export async function gql<T = any>(sorgu: string, degiskenler: object): Promise<T> {
   const r = await fetch(`https://${magazaAdresi()}/admin/api/${SURUM}/graphql.json`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'X-Shopify-Access-Token': await token() },
     body: JSON.stringify({ query: sorgu, variables: degiskenler }),

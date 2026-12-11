@@ -13,12 +13,20 @@ export async function POST(req: NextRequest) {
     if (gorev === 'rakip') mesaj = await (await import('@/lib/magazaTakip')).magazalariTara();
     else if (gorev === 'cj') mesaj = await (await import('@/lib/cjAvci')).cjAvla();
     else if (gorev === 'final') {
-      mesaj = await (await import('@/lib/final')).finalAnaliz();
-      if (p.get('ekle') === '1') mesaj += ' · ' + await (await import('@/lib/otomatik')).otomatikEkle('DE');
+      const { isKaydet } = await import('@/lib/durum');
+      try { mesaj = await (await import('@/lib/final')).finalAnaliz(); } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }
+      await isKaydet('final', mesaj);
+      if (p.get('ekle') === '1') {
+        let o: string; try { o = await (await import('@/lib/otomatik')).otomatikEkle('DE'); } catch (e: any) { o = 'Hata: ' + String(e?.message || e).slice(0, 300); }
+        await isKaydet('otomatik', o); mesaj += ' · ' + o;
+      }
+      return NextResponse.json({ gorev, mesaj });
     }
+    else if (gorev === 'saglik') { const { saglikTesti } = await import('@/lib/durum'); const r = await saglikTesti(); mesaj = Object.entries(r).map(([k, v]) => `${k}:${v.ok ? 'ok' : 'HATA'}`).join(' '); }
     else if (gorev === 'trend') mesaj = await (await import('@/lib/trend')).trendGuncelle(25);
     else if (gorev === 'vay') mesaj = await (await import('@/lib/vay')).vayGuncelle(60);
     else mesaj = 'bilinmeyen görev';
   } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }
+  if (gorev && ['rakip', 'cj', 'trend', 'vay'].includes(gorev)) { const { isKaydet } = await import('@/lib/durum'); await isKaydet(gorev, mesaj); }
   return NextResponse.json({ gorev, mesaj });
 }
