@@ -214,7 +214,17 @@ export async function ozellikFotolariEkle(anahtar: string): Promise<{ ok: boolea
   const klasor = `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`;
   const foto = await hfOzellikFotolari(m.ozellikler, m.ref_foto, String(m.tarif || ''), yukle, klasor);
   let n = 0;
-  foto.forEach((g, i) => { if (g && m.ozellikler[i]) { m.ozellikler[i].gorsel = g; n++; } });
+  // Sadece gerçekten açılan (resim olan, boş olmayan) fotoğrafları kullan; bozuk link sayfada "?" gösterir
+  const saglam = await Promise.all(foto.map(async g => {
+    if (!g) return false;
+    try {
+      const r = await fetch(g, { method: 'GET', headers: { Range: 'bytes=0-2047' }, signal: AbortSignal.timeout(15_000) });
+      const tip = r.headers.get('content-type') || '';
+      const boy = Number(r.headers.get('content-range')?.split('/')[1] || r.headers.get('content-length') || 0);
+      return r.ok && tip.startsWith('image/') && boy > 8_000;
+    } catch { return false; }
+  }));
+  foto.forEach((g, i) => { if (g && saglam[i] && m.ozellikler[i]) { m.ozellikler[i].gorsel = g; n++; } });
   if (!n) return { ok: false, mesaj: 'Özellik fotoğrafı üretilemedi.' };
   await d.from('ai_taslak').update({ metin: m }).eq('anahtar', anahtar);
   if (t.shopify_id) {
