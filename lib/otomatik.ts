@@ -51,10 +51,13 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
         const ad = String(u.ad || '').slice(0, 40);
         const yay = yayinla && !EL.test(String(u.ad || ''));
         n++;
-        if (['peron', 'isiniyor', 'kalkti', 'izleniyor'].includes(u.asama)) {
-          // Almanya Meta ürünü: hızlı reklam analizi + Amazon kapısı (mevcut akış)
+        const { data: ud } = await d.from('urunler').select('puan_detay').eq('anahtar', s.anahtar).maybeSingle();
+        const satanRakip = (ud?.puan_detay?.rakip?.satis7 ?? 0) >= 3;
+        if (!satanRakip) {
+          // KANIT ŞARTI: rakip mağazada satış hareketi yoksa, Almanya'da reklam analizi bu ürün tipine "Tutuyor/Yükselişte" demeli.
+          // (Meta, CJ, ABD fark etmez; analiz geçerse Amazon kapısı → mağaza; geçmezse sadece öneri olarak kalır)
           await d.from('urunler').update({ son_islem: `🧠 Son analiz seçti (${s.puan}): ${s.neden} Reklam analizi yapılıyor…` }).eq('anahtar', s.anahtar);
-          const r = await analizBaslat(String(u.ad || s.anahtar), ulke, { otomatik: s.anahtar, kelimeBasina: 30, maksKelime: 2 }).catch((e: any) => ({ ok: false, mesaj: String(e?.message || e) }));
+          const r = await analizBaslat(String(u.problem_analiz?.urun_adi_de || u.ad || s.anahtar), ulke, { otomatik: s.anahtar, kelimeBasina: 30, maksKelime: 2 }).catch((e: any) => ({ ok: false, mesaj: String(e?.message || e) }));
           msj.push(`${s.kaynak} ${ad}: ${r.ok ? 'reklam analizi başladı' : r.mesaj}`);
           continue;
         }
@@ -100,7 +103,8 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   const abdAday = (abdUrunler || []).filter((u: any) => !atla.has(u.anahtar) && !podMu(u) && u.puan_detay?.trend?.yon !== 'falling' && !ELE.test(String(u.ad || '')) && SIRA[u.puan_detay?.abd?.de?.sonuc] != null && u.problem_puan != null && u.problem_puan >= esikAbd - 10 && pazar.get(u.anahtar)?.karar !== 'ucuz')
     .sort((a: any, b: any) => SIRA[a.puan_detay.abd.de.sonuc] - SIRA[b.puan_detay.abd.de.sonuc] || (b.puan + (b.problem_puan ?? 50)) - (a.puan + (a.problem_puan ?? 50)))
     .slice(0, adet);
-  if (abdAday.length) {
+  // ABD ürünleri Almanya kanıtı olmadan otomatik eklenmez (sadece öneri); eski davranış için ABD_OTOMATIK=1
+  if (abdAday.length && process.env.ABD_OTOMATIK === '1') {
     const { tedarikciAra } = await import('./tedarik');
     const { ABD_SONUC } = await import('./abd');
     const msj: string[] = [];

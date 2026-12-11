@@ -146,7 +146,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
       {gunModu && (
         <section className="pn" aria-label="Günün 5 adayı" style={{ padding: '14px 16px' }}>
           <h2 style={{ margin: '0 0 4px' }}>⭐ Günün {gunAdaylari.length || 5} adayı</h2>
-          <p className="mu sm" style={{ margin: '0 0 12px' }}>Sadece kanıtlı/aktif satan, Google'da düşmeyen, doymamış ürünler. Beğendiğini ekle, beğenmediğini geç.</p>
+          <p className="mu sm" style={{ margin: '0 0 12px' }}>Tüm kaynaklardan en iyiler. Otomatik ekleme sadece Almanya'da kanıtlı olanları ekler; diğerleri öneridir, karar senin: beğendiğini ekle, beğenmediğini geç.</p>
           <p className="mu sm" style={{ margin: '0 0 8px' }}>{secimTaze ? `🧠 Son analiz: ${new Date(secim!.tarih).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (Meta + CJ + ABD + rakip mağazalar birlikte puanlandı)` : secimHata || 'Son analiz henüz yapılmadı; kurallı liste gösteriliyor.'}</p>
           <form action={finalSimdi} style={{ margin: '0 0 8px' }}>
             <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
@@ -271,7 +271,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
       </details>
       <form action={otomatikSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
         <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=${asama}`} />
-        <span className="sm">🤖 <b>Otomatik ekleme açık:</b> her sabah 1 ürün eklenir. Önce <b>🇺🇸 ABD'de tutan, Almanya'da doymamış</b> ürünler seçilir; yoksa Almanya radarından reklam analizinde <b>Yükselişte/Tutuyor</b> çıkan ürün. Doymuş ve zayıf sinyaller atlanır.</span>
+        <span className="sm">🤖 <b>Otomatik ekleme açık:</b> her sabah son analizin en iyisi denenir ama <b>sadece Almanya'da kanıtlıysa</b> eklenir: reklam analizi <b>Tutuyor/Yükselişte</b> demeli ya da rakip mağazada düzenli satış olmalı. Ayrıca Amazon.de'de ucuzu olmamalı ve Almanya'da denenip tutmamış ürün tipi olmamalı. CJ ve ABD ürünleri kanıt yoksa sadece öneri olarak kalır.</span>
         <GonderButon className="ghost" bekleme="Başlatılıyor…|Adaylar reklam analizine gönderiliyor; güçlü çıkan ürün 5–10 dakikada mağazaya eklenir.">Şimdi 1 ürün ekle</GonderButon>
       </form>
       <form action={problemSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
