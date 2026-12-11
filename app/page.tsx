@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
+import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, igSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 import { ABD_SONUC, abdDurum, ELE, ELEKTRIK, podMu } from '@/lib/abd';
 import { trendEtiketi } from '@/lib/trend';
@@ -196,6 +196,10 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
           <form action={finalSimdi} style={{ margin: '0 0 8px' }}>
             <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
             <GonderButon bekleme="Analiz ediliyor…|Tüm kaynakların ürünleri tek tek puanlanıyor (~1 dk). Sayfadan çıkma.">🧠 Şimdi hepsini analiz et</GonderButon>
+          </form>
+          <form action={igSimdi} style={{ margin: '0 0 8px' }}>
+            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
+            <GonderButon className="ghost" bekleme="Başlatılıyor…">📸 Instagram'da organik viral mağazaları ara</GonderButon>
           </form>
           <form action={cjSimdi} style={{ margin: '0 0 12px' }}>
             <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />

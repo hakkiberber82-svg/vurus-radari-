@@ -3,7 +3,7 @@ import { db } from './db';
 
 export type IsDurum = { tarih: string; ok: boolean; mesaj: string };
 export const ISLER: [string, string][] = [
-  ['meta', '🇩🇪 Meta taraması'], ['cj', '📦 CJ avcısı'], ['rakip', '🏪 Rakip mağazalar'], ['abd', '🇺🇸 ABD / Amazon / TikTok'],
+  ['meta', '🇩🇪 Meta taraması'], ['cj', '📦 CJ avcısı'], ['rakip', '🏪 Rakip mağazalar'], ['abd', '🇺🇸 ABD / Amazon / TikTok'], ['instagram', '📸 Instagram organik'],
   ['trend', '📈 Google Trends'], ['vay', '🔥 Vay puanı'], ['final', '🧠 Son analiz'], ['otomatik', '🤖 Otomatik ekleme'],
 ];
 export const SAGLIK: [string, string][] = [

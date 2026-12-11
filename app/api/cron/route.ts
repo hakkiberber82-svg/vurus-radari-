@@ -6,6 +6,7 @@ import { aktifUlkeler } from '@/lib/config';
 import { abdBaslat } from '@/lib/abd';
 import { ttsBaslat } from '@/lib/tts';
 import { amzBaslat } from '@/lib/amzTrend';
+import { igBaslat } from '@/lib/instagram';
 import { podAbdBaslat } from '@/lib/podAbd';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,7 @@ export async function GET(req: NextRequest) {
   if (!tur && new Date().getUTCDay() === 5) { try { sonuc.push({ ulke: 'US-POD', ...(await podAbdBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US-POD', ok: false, mesaj: String(e?.message || e) }); } }
   // TikTok Shop ABD → Almanya: haftada bir, çarşamba
   // Amazon ABD Movers & Shakers: salı ve cuma
+  if (!tur && [1, 4].includes(new Date().getUTCDay())) { try { sonuc.push({ ulke: 'DE-IG', ...(await igBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'DE-IG', ok: false, mesaj: String(e?.message || e) }); } }
   if (!tur && [2, 5].includes(new Date().getUTCDay())) { try { sonuc.push({ ulke: 'US-AMZ', ...(await amzBaslat()) }); } catch (e: any) { sonuc.push({ ulke: 'US-AMZ', ok: false, mesaj: String(e?.message || e) }); } }
   // Her gün: rakip mağaza yenileri, Google Trends doğrulaması ve "vay be" puanı — ayrı arka plan çağrılarında (cron 60 sn sınırı)
   if (!tur) {
