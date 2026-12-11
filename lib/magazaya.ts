@@ -132,11 +132,13 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   // asla alışın 3 katından aşağı değil. Yapay zekânın önerisi sadece bunlardan yüksekse kullanılır.
   const pz = (await import('./pazar').then(x => x.pazarSonuclari([anahtar])).catch(() => new Map())).get(anahtar) as any;
   const ortanca = pz?.durum === 'bitti' && pz?.ortanca ? Number(pz.ortanca) : null;
-  const taban = alis ? alis * 3 : 0;
-  const piyasa = ortanca && ortanca >= 18 ? Math.min(ortanca * 0.92, 89) : 0;
-  const ai = m.onerilen_fiyat ? Number(m.onerilen_fiyat) : 0;
-  const hesap = Math.max(taban, piyasa, ai, u.fiyat ? Number(u.fiyat) : 0, alis ? alis * 3.5 : 0);
-  const fiyat = Number(u.satis_fiyat) || (hesap ? dokuzDokuz(Math.round(hesap / 5) * 5) : 0);
+  // Kademeli kâr çarpanı: ucuz üründe yüksek, pahalı üründe düşük (63 € alışlı ürün 300 € olmasın)
+  const carpan = !alis ? 0 : alis < 15 ? 3.5 : alis < 40 ? 2.5 : 1.8;
+  const maliyetFiyat = alis ? alis * carpan : 0;
+  // Amazon.de ortancası varsa onun ~%8 altı (ama alışın en az 1,6 katı); yoksa maliyet çarpanı; o da yoksa yapay zekâ önerisi
+  const hesap = ortanca && ortanca >= 12 ? Math.max(ortanca * 0.92, alis ? alis * 1.6 : 0)
+    : maliyetFiyat || (m.onerilen_fiyat ? Number(m.onerilen_fiyat) : 0) || (u.fiyat ? Number(u.fiyat) : 0);
+  const fiyat = Number(u.satis_fiyat) || (hesap ? dokuzDokuz(hesap >= 30 ? Math.round(hesap / 5) * 5 : Math.round(hesap)) : 0);
   (m as any).ref_foto = temizFoto[0] || tedarikFoto[0] || ref.gorsel || null;
   (m as any).tarif = tarif;
   await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });
