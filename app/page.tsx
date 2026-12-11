@@ -69,9 +69,12 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     return null;
   };
   // 🧠 Son analizin seçimi (36 saatten yeni) varsa ana liste odur; yoksa kurallı yedek liste
-  const secim = gunModu ? await gununSecimi().catch(() => null) : null;
+  let secimHata = '';
+  const secim = gunModu ? await gununSecimi().catch((e: any) => { secimHata = String(e?.message || e); return null; }) : null;
+  const secimUrun = new Map<string, any>();
+  if (secim?.liste?.length) { const { data: su } = await d.from('urunler').select('*').in('anahtar', secim.liste.map((x: any) => x.anahtar)); for (const x of su || []) secimUrun.set(x.anahtar, x); }
   const secimTaze = secim && Date.now() - Date.parse(secim.tarih) < 36 * 3_600_000;
-  const secimListe = secimTaze ? secim!.liste.map((s: any) => ({ u: urunler.find((x: any) => x.anahtar === s.anahtar), neden: `${s.kaynak} · ${s.puan}/100 · ${s.neden}` }))
+  const secimListe = secimTaze ? secim!.liste.map((s: any) => ({ u: secimUrun.get(s.anahtar), neden: `${s.kaynak} · ${s.puan}/100 · ${s.neden}` }))
     .filter((x: any) => x.u && !ekli.has(x.u.anahtar) && !x.u.puan_detay?.gec) : null;
   const yedekAdaylar = gunModu ? urunler
     .filter((u: any) => !ekli.has(u.anahtar) && !u.puan_detay?.gec && !u.kural_disi && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true
@@ -142,7 +145,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
         <section className="pn" aria-label="Günün 5 adayı" style={{ padding: '14px 16px' }}>
           <h2 style={{ margin: '0 0 4px' }}>⭐ Günün {gunAdaylari.length || 5} adayı</h2>
           <p className="mu sm" style={{ margin: '0 0 12px' }}>Sadece kanıtlı/aktif satan, Google'da düşmeyen, doymamış ürünler. Beğendiğini ekle, beğenmediğini geç.</p>
-          <p className="mu sm" style={{ margin: '0 0 8px' }}>{secimTaze ? `🧠 Son analiz: ${new Date(secim!.tarih).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (Meta + CJ + ABD + rakip mağazalar birlikte puanlandı)` : 'Son analiz henüz yapılmadı; kurallı liste gösteriliyor.'}</p>
+          <p className="mu sm" style={{ margin: '0 0 8px' }}>{secimTaze ? `🧠 Son analiz: ${new Date(secim!.tarih).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (Meta + CJ + ABD + rakip mağazalar birlikte puanlandı)` : secimHata || 'Son analiz henüz yapılmadı; kurallı liste gösteriliyor.'}</p>
           <form action={finalSimdi} style={{ margin: '0 0 8px' }}>
             <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
             <GonderButon bekleme="Analiz ediliyor…|Tüm kaynakların ürünleri tek tek puanlanıyor (~1 dk). Sayfadan çıkma.">🧠 Şimdi hepsini analiz et</GonderButon>

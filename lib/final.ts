@@ -9,8 +9,11 @@ const GUN = 86_400_000;
 export const kaynakAdi = (u: any) => u.asama === 'cj' ? '📦 CJ' : u.asama === 'abd' ? '🇺🇸 ABD' : u.asama === 'rakip' ? '🏪 Rakip' : '🇩🇪 Meta';
 
 export async function gununSecimi(): Promise<{ tarih: string; liste: Secim[] } | null> {
-  const { data } = await db().from('ayarlar').select('deger').eq('anahtar', 'gunun_secimi').maybeSingle();
-  try { return data?.deger ? JSON.parse(data.deger) : null; } catch { return null; }
+  const { data, error } = await db().from('ayarlar').select('deger').eq('anahtar', 'gunun_secimi').maybeSingle();
+  if (error) throw new Error('Son analiz okunamadı: ' + error.message);
+  const v = data?.deger;
+  if (!v) return null;
+  return typeof v === 'string' ? JSON.parse(v) : v;
 }
 
 export async function finalAnaliz(): Promise<string> {
@@ -18,9 +21,10 @@ export async function finalAnaliz(): Promise<string> {
   const { ELE, ELEKTRIK, podMu } = await import('./abd');
   const { kanitAnaliz } = await import('./kanit');
   const { pazarSonuclari } = await import('./pazar');
-  const sinir = new Date(Date.now() - 45 * GUN).toISOString();
+  // Henüz problem analizi yapılmamış ürünleri önce puanlat (ucuz model)
+  try { const { problemAnalizi } = await import('./problem'); await problemAnalizi('DE', 60); } catch { /* opsiyonel */ }
   const { data: hepsi } = await d.from('urunler').select('*').eq('ulke', 'DE').is('kural_disi', null)
-    .in('asama', ['peron', 'isiniyor', 'kalkti', 'izleniyor', 'abd', 'rakip', 'cj']).gte('guncellendi', sinir).gte('problem_puan', 50).limit(500);
+    .in('asama', ['peron', 'isiniyor', 'kalkti', 'izleniyor', 'abd', 'rakip', 'cj']).gte('problem_puan', 45).order('puan', { ascending: false }).limit(800);
   const { data: ekliler } = await d.from('ai_taslak').select('anahtar').not('shopify_id', 'is', null);
   const ekli = new Set((ekliler || []).map((x: any) => x.anahtar));
   const metin = (u: any) => `${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`;
@@ -70,5 +74,6 @@ Zayıf adayları seçme; 5'ten az iyi ürün varsa az seç. "neden" alanı Türk
 }
 
 async function kaydet(liste: Secim[]) {
-  await db().from('ayarlar').upsert({ anahtar: 'gunun_secimi', deger: JSON.stringify({ tarih: new Date().toISOString(), liste }) }, { onConflict: 'anahtar' });
+  const { error } = await db().from('ayarlar').upsert({ anahtar: 'gunun_secimi', deger: JSON.stringify({ tarih: new Date().toISOString(), liste }) }, { onConflict: 'anahtar' });
+  if (error) throw new Error('Son analiz kaydedilemedi: ' + error.message);
 }
