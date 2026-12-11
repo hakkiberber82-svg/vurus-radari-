@@ -100,7 +100,9 @@ export async function pazarIsle(taramaId: number, runId: string): Promise<string
   const ozetMetin = `${etiket}${sonuc.ortanca != null ? ` · ${sonuc.ilan} ilan, ortanca ${sonuc.ortanca.toFixed(2).replace('.', ',')} €` : ''}${sonuc.satisMetni ? ` · ${sonuc.satisMetni}` : ''}`;
   if (o.otomatik) {
     // Otomatik eklemede son kapı: Amazon'da ucuzsa ürün eklenmez
-    if (sonuc.karar === 'ucuz') {
+    // Yapay zekâ "aynı ürün yok" dediyse ama Amazon'da sonuç varsa: ilk sonuçlar ucuzsa yine de risk say (otomatikte temkinli ol)
+    const hamSonuc = ham.length >= 3 ? pazarHesapla(ham.slice(0, 6)) : null;
+    if (sonuc.karar === 'ucuz' || (sonuc.karar === 'yok' && hamSonuc?.karar === 'ucuz')) {
       await d.from('urunler').update({ otomatik_ekle: false, son_islem: `⏭️ Otomatik ekleme atlandı: ${ozetMetin}` }).eq('anahtar', o.anahtar);
       if (o.analizId) {
         const { data: a } = await d.from('taramalar').select('ozet').eq('id', o.analizId).single();

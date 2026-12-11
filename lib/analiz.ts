@@ -253,10 +253,10 @@ async function otomatikKapi(anahtar: string, s: AnalizSonuc, taramaId: number, k
   const { pazarBaslat } = await import('./pazar');
   const r = await pazarBaslat(anahtar, kelime, { otomatik: true, analizId: taramaId });
   if (!r.ok) {
-    const { tedarikciAra } = await import('./tedarik');
-    await d.from('urunler').update({ otomatik_ekle: true, otomatik_yayinla: process.env.OTOMATIK_YAYINLA !== '0' }).eq('anahtar', anahtar);
-    const t2 = await tedarikciAra(anahtar);
-    return t2.ok ? 'mağazaya ekleniyor (Amazon kontrolü yapılamadı)' : t2.mesaj;
+    // Amazon kontrolü yapılamadıysa otomatik EKLEME YOK (eskiden kontrolsüz ekliyordu); yarın tekrar denenir
+    await isaretle('pazar_hata');
+    await d.from('urunler').update({ son_islem: `⏭️ Amazon.de kontrolü yapılamadı, otomatik eklenmedi: ${r.mesaj.slice(0, 200)}` }).eq('anahtar', anahtar);
+    return 'eklenmedi (Amazon kontrolü yapılamadı)';
   }
   return 'Amazon.de fiyat kontrolüne gönderildi';
 }
