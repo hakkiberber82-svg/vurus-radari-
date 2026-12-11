@@ -472,15 +472,15 @@ JSON: {"formatlar":[{"format":"formatın kısa Türkçe adı","kanit":"Türkçe:
 }
 
 // Tedarikçi fotoğraflarındaki yazılar: hangi görselde yazı var ve her yazının kısa, doğal Almanca karşılığı (Claude Haiku, görsel)
-export type GorselYazi = { yazi: boolean; ceviri: { orijinal: string; almanca: string }[] };
+export type GorselYazi = { yazi: boolean; kesit?: boolean; ceviri: { orijinal: string; almanca: string }[] };
 export async function yaziliGorseller(urller: string[]): Promise<GorselYazi[]> {
-  const bos = urller.map(() => ({ yazi: false, ceviri: [] }));
+  const bos = urller.map(() => ({ yazi: false, kesit: false, ceviri: [] }));
   const k = process.env.ANTHROPIC_API_KEY;
   if (!k || !urller.length) return bos;
   const content: any[] = [];
   urller.forEach((u, i) => { content.push({ type: 'text', text: `Bild ${i + 1}:` }, { type: 'image', source: { type: 'url', url: u } }); });
-  content.push({ type: 'text', text: `Her görsel için: üzerinde okunabilir yazı/başlık/etiket bindirmesi var mı (ürünün kendi üzerindeki küçük logo hariç)? Varsa görseldeki HER yazı parçasını ve onun kısa, doğal, satış odaklı Almanca karşılığını ver (yaklaşık aynı uzunlukta; kanıtsız iddia ekleme; ölçüler/sayılar aynı kalsın).
-Sadece JSON dizi döndür, görsel sırasıyla: [{"yazi":true,"ceviri":[{"orijinal":"Clear Console View","almanca":"Freie Sicht aufs Bedienfeld"}]},{"yazi":false,"ceviri":[]}]` });
+  content.push({ type: 'text', text: `Her görsel için: (1) "kesit": ürünün içi/motoru/mekanizması kesit, şeffaf gövde, patlatılmış çizim ya da 3D teknik render olarak mı gösteriliyor (gerçek fotoğraf değil)? (2) üzerinde okunabilir yazı/başlık/etiket bindirmesi var mı (ürünün kendi üzerindeki küçük logo hariç)? Varsa görseldeki HER yazı parçasını ve onun kısa, doğal, satış odaklı Almanca karşılığını ver (yaklaşık aynı uzunlukta; kanıtsız iddia ekleme; ölçüler/sayılar aynı kalsın).
+Sadece JSON dizi döndür, görsel sırasıyla: [{"kesit":false,"yazi":true,"ceviri":[{"orijinal":"Clear Console View","almanca":"Freie Sicht aufs Bedienfeld"}]},{"kesit":true,"yazi":false,"ceviri":[]}]` });
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -490,7 +490,7 @@ Sadece JSON dizi döndür, görsel sırasıyla: [{"yazi":true,"ceviri":[{"orijin
     const j = await r.json();
     const t = (j.content || []).map((c: any) => c.text || '').join('');
     const d = JSON.parse(t.slice(t.indexOf('['), t.lastIndexOf(']') + 1));
-    return urller.map((_, i) => ({ yazi: d?.[i]?.yazi === true, ceviri: Array.isArray(d?.[i]?.ceviri) ? d[i].ceviri.filter((c: any) => c?.orijinal && c?.almanca).slice(0, 8) : [] }));
+    return urller.map((_, i) => ({ yazi: d?.[i]?.yazi === true, kesit: d?.[i]?.kesit === true, ceviri: Array.isArray(d?.[i]?.ceviri) ? d[i].ceviri.filter((c: any) => c?.orijinal && c?.almanca).slice(0, 8) : [] }));
   } catch { return bos; }
 }
 

@@ -62,7 +62,6 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   const tedarikFoto = sec !== 0 ? (secDet?.gorseller || []) : [];
   // Ürünün ayırt edici özelliği görselde kaybolmasın (ör. şemsiyenin yere kadar inen şeffaf perdesi)
   const tarif = [u.problem_analiz?.urun_adi_de, m.seo_baslik, u.problem ? `solves: ${u.problem}` : ''].filter(Boolean).join(' – ').slice(0, 300);
-  const aiGorsel = await urunGorselleriUret(tedarikFoto[0] || ref.gorsel, tedarikFoto.length ? sahneler.slice(1, 3) : sahneler, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`, tarif);
   // Tedarikçi fotoğraflarındaki İngilizce/Çince yazılar → Almanca (düzen ve ürün aynı kalır). Tedarikçinin problem/özellik
   // infografikleri genelde en iyi satış görselleridir; çevrilerek korunur. En fazla 4 görsel çevrilir, kalan yazılılar atılır.
   let temizFoto = tedarikFoto.slice(0, 8);
@@ -73,14 +72,15 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
     const klasor = `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`;
     let hak = 4;
     const sonuc = await Promise.all(temizFoto.map(async (g, i) => {
+      if (yazili[i]?.kesit) return null; // kesit/iç mekanizma/3D render: hem galeriden hem referanstan çıkar
       if (!yazili[i]?.yazi) return g;
       if (hak-- <= 0) return null;
       return gorselAlmancaYap(g, yazili[i].ceviri, klasor).catch(() => null);
     }));
     // Yazısız (sade ürün) fotoğraflar önde ve AI'ya referans; çevrilmiş infografikler ayrı tutulur
     cevrilmis = sonuc.filter((x, i): x is string => !!x && !!yazili[i]?.yazi);
-    temizFoto = temizFoto.filter((_, i) => !yazili[i]?.yazi);
-    if (!temizFoto.length && cevrilmis.length) temizFoto = [tedarikFoto[0]].filter(Boolean);
+    temizFoto = temizFoto.filter((_, i) => !yazili[i]?.yazi && !yazili[i]?.kesit);
+    if (!temizFoto.length && cevrilmis.length) temizFoto = tedarikFoto.filter((_, i) => !yazili[i]?.kesit).slice(0, 1);
   }
   // Almanca infografik (2. sıradaki görsel): kısa başlık + 3 fayda etiketi, metin sayfa metninden birebir
   const kisaltt = (x: string, n: number) => { const t = String(x || '').replace(/[.!]+$/, '').trim(); return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, ''); };
@@ -122,6 +122,8 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
     const klasor = `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`;
     konuGorselleri = (await Promise.all(konular.slice(0, 3).map(k => konuGorseli(k, temizFoto[0] || tedarikFoto[0] || ref.gorsel, klasor, tarif).catch(() => null)))).filter((x): x is string => !!x);
   } catch { /* opsiyonel */ }
+  // Yaşam sahneleri TEMİZ (yazısız, kesitsiz, gerçek) tedarikçi fotoğrafından üretilir → ürün her görselde aynı model kalır
+  const aiGorsel = await urunGorselleriUret(temizFoto[0] || tedarikFoto[0] || ref.gorsel, tedarikFoto.length ? sahneler.slice(1, 3) : sahneler, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`, tarif);
   const temel = temizFoto.length ? [temizFoto[0], ...aiGorsel, ...temizFoto.slice(1, 6)] : aiGorsel;
   // Sıra: ana foto → problem görseli → infografik → özellik görselleri → yaşam sahneleri → diğer
   // Tedarikçinin Almancaya çevrilmiş infografikleri varsa onlar problem/özellik görsellerinin yerine geçer (gerçek ürün, daha güvenilir)
