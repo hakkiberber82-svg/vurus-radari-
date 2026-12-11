@@ -30,6 +30,27 @@ export async function otomatikEkle(ulke = 'DE'): Promise<string> {
   // Önce analiz edilmemiş adayları puanlat (ucuz model), sonra problem çözenleri tercih et
   try { await problemAnalizi(ulke, 40); } catch { /* opsiyonel */ }
   const esikAbd = Number(process.env.PROBLEM_ESIK ?? 60);
+  // 0. öncelik: CJ avcısının bulduğu, hızla yükselen, problem çözen ve Amazon.de'de ucuzu/orta fiyatlısı OLMAYAN ürünler (tedarikçi hazır)
+  {
+    const { data: cjUrunler } = await d.from('urunler').select('anahtar,ad,puan,problem_puan,problem_analiz,puan_detay')
+      .eq('ulke', ulke).eq('asama', 'cj').is('kural_disi', null).gte('problem_puan', 65).order('puan', { ascending: false }).limit(40);
+    const { pazarSonuclari } = await import('./pazar');
+    const pz = await pazarSonuclari((cjUrunler || []).map((u: any) => u.anahtar));
+    const { ELE, ELEKTRIK } = await import('./abd');
+    const secim = (cjUrunler || []).filter((u: any) => !atla.has(u.anahtar) && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true
+      && (u.puan_detay?.cj?.hiz ?? 0) >= 1 && u.puan_detay?.trend?.yon !== 'falling' && !ELE.test(String(u.ad)) && !ELEKTRIK.test(String(u.ad))
+      && pz.get(u.anahtar)?.durum === 'bitti' && ['uygun', 'yok'].includes(String(pz.get(u.anahtar)?.karar)))
+      .sort((a: any, b: any) => (b.problem_puan + (b.puan_detay?.vay?.puan ?? 0) + b.puan_detay.cj.hiz * 5) - (a.problem_puan + (a.puan_detay?.vay?.puan ?? 0) + a.puan_detay.cj.hiz * 5))
+      .slice(0, adet);
+    if (secim.length) {
+      const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
+      for (const u of secim) {
+        await d.from('urunler').update({ son_islem: `✅ CJ avcısı: ${u.puan_detay.cj.yas} günde ${u.puan_detay.cj.liste} mağaza listeledi, Amazon.de'de ucuzu yok. Sayfa üretilip mağazaya ekleniyor…` }).eq('anahtar', u.anahtar);
+        try { await fetch(`${base}/api/ekle?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&anahtar=${encodeURIComponent(u.anahtar)}&mod=${yayinla ? 'yayinla' : 'taslak'}`, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
+      }
+      return `Otomatik ekleme (📦 CJ): ${secim.map((u: any) => String(u.ad).slice(0, 40)).join(', ')} mağazaya ekleniyor.`;
+    }
+  }
   // 1. öncelik: ABD'de tutan, Almanya'da pazarı doymamış ürünler (Almanya analizi zaten yapıldı: 🟡 Erken / 🟢 Boşluk)
   const { data: abdUrunler } = await d.from('urunler').select('anahtar,ad,puan,gorsel_url,problem_puan,puan_detay')
     .eq('ulke', ulke).eq('asama', 'abd').is('kural_disi', null).not('gorsel_url', 'is', null).order('puan', { ascending: false }).limit(60);

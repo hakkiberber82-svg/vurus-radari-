@@ -3,7 +3,7 @@
 import { db } from './db';
 
 const API = 'https://developers.cjdropshipping.com/api2.0/v1';
-const USD_EUR = Number(process.env.USD_EUR || 0.92);
+export const USD_EUR = Number(process.env.USD_EUR || 0.92);
 
 export const cjAktif = () => !!process.env.CJ_API_KEY;
 
@@ -42,7 +42,7 @@ async function cjPost(yol: string, govde: any): Promise<any> {
   throw new Error('CJ API: yetki hatası');
 }
 
-async function cjGet(yol: string, q: Record<string, string | number>): Promise<any> {
+export async function cjGet(yol: string, q: Record<string, string | number>): Promise<any> {
   const url = `${API}/${yol}?${new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)]))}`;
   for (const yenile of [false, true]) {
     const tk = await token(yenile); await sira();
@@ -57,7 +57,7 @@ async function cjGet(yol: string, q: Record<string, string | number>): Promise<a
 
 const sayi = (v: any): number | null => { const m = /[\d.]+/.exec(String(v ?? '')); return m ? Number(m[0]) : null; };
 // listV2 cevabının içindeki ürün dizisini bul (sürüm farklarına dayanıklı)
-function urunleriBul(x: any): any[] {
+export function urunleriBul(x: any): any[] {
   if (Array.isArray(x)) return x.some(o => o && (o.id || o.pid) && (o.nameEn || o.productNameEn)) ? x : x.flatMap(urunleriBul);
   if (x && typeof x === 'object') return Object.values(x).flatMap(urunleriBul);
   return [];

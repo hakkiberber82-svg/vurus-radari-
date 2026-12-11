@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
+import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 import { ABD_SONUC, abdDurum, ELE, ELEKTRIK, podMu } from '@/lib/abd';
 import { trendEtiketi } from '@/lib/trend';
@@ -12,12 +12,12 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 const SIRA = ['peron', 'isiniyor', 'izleniyor', 'kalkti', 'bitti'];
-const ASAMA_AD: Record<string, string> = { peron: 'Peronda', isiniyor: 'Isınıyor', izleniyor: 'İzleniyor', abd: '🇺🇸 ABD', kalkti: 'Kalktı', bitti: 'Test bitti' };
+const ASAMA_AD: Record<string, string> = { peron: 'Peronda', isiniyor: 'Isınıyor', izleniyor: 'İzleniyor', abd: '🇺🇸 ABD', kalkti: 'Kalktı', bitti: 'Test bitti', rakip: '🏪 Rakip', cj: '📦 CJ' };
 const HIZ: Record<string, string> = { hizlaniyor: '🚀 Satış hızlanıyor', sabit: 'Satış sabit', yavasliyor: '📉 Yavaşlıyor' };
 const gunOnce = (s?: string | null) => (s ? Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 86_400_000)) : null);
 const bg = (u?: string | null) => (u ? { backgroundImage: `url("${u.replace(/"/g, '%22')}")` } : undefined);
 
-const skorGun = (u: any) => (u.puan_detay?.rakip?.satis7 ?? 0) * 8 + (u.problem_puan ?? 0) + (u.puan_detay?.vay?.puan ?? 0) + (u.puan_detay?.trend?.yon === 'rising' ? 15 : 0) + (u.puan ?? 0) / 4;
+const skorGun = (u: any) => (u.puan_detay?.rakip?.satis7 ?? 0) * 8 + Math.min(20, (u.puan_detay?.cj?.hiz ?? 0) * 4) + (u.problem_puan ?? 0) + (u.puan_detay?.vay?.puan ?? 0) + (u.puan_detay?.trend?.yon === 'rising' ? 15 : 0) + (u.puan ?? 0) / 4;
 
 export default async function Radar({ searchParams }: { searchParams: Promise<{ ulke?: string; asama?: string; kural?: string; mesaj?: string }> }) {
   const sp = await searchParams;
@@ -46,16 +46,19 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const abdIyi = (u: any) => u.asama === 'abd' && (u.problem_puan ?? 0) >= 65 && u.problem_analiz?.siradan !== true && !ELE.test(String(u.ad || ''));
   const goster = (asama === 'pod' ? podListe : urunler)
     .filter((u: any) => asama === 'kanit' ? kanitAnaliz(u).kanitli && !ELE.test(String(u.ad || '')) && u.problem_analiz?.riskli !== true : asama === 'aktif' ? ['peron', 'isiniyor'].includes(u.asama) : asama === 'favori' ? u.favori : asama === 'pod' ? true : asama === 'vurus' ? (u.puan_detay?.vay?.puan ?? 0) >= 50 && u.puan_detay?.trend?.yon !== 'falling' : asama === 'abd' ? abdIyi(u) : asama === 'problem' ? (u.problem_puan ?? 0) >= 50 : u.asama === asama)
-    .sort((a: any, b: any) => asama === 'vurus' ? (b.puan_detay?.vay?.puan ?? 0) + (b.puan_detay?.trend?.yon === 'rising' ? 10 : 0) - (a.puan_detay?.vay?.puan ?? 0) - (a.puan_detay?.trend?.yon === 'rising' ? 10 : 0) : asama === 'rakip' ? (b.puan_detay?.vay?.puan ?? b.problem_puan ?? 0) - (a.puan_detay?.vay?.puan ?? a.problem_puan ?? 0) : asama === 'kanit' ? kanitAnaliz(b).skor - kanitAnaliz(a).skor || (b.problem_puan ?? 0) - (a.problem_puan ?? 0) || b.puan - a.puan : asama === 'abd' ? abdRank(a) - abdRank(b) || (b.puan + (b.problem_puan ?? 0)) - (a.puan + (a.problem_puan ?? 0)) : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
+    .sort((a: any, b: any) => asama === 'vurus' ? (b.puan_detay?.vay?.puan ?? 0) + (b.puan_detay?.trend?.yon === 'rising' ? 10 : 0) - (a.puan_detay?.vay?.puan ?? 0) - (a.puan_detay?.trend?.yon === 'rising' ? 10 : 0) : asama === 'rakip' || asama === 'cj' ? (b.puan_detay?.vay?.puan ?? b.problem_puan ?? 0) + (b.puan_detay?.cj?.hiz ?? 0) * 5 - (a.puan_detay?.vay?.puan ?? a.problem_puan ?? 0) - (a.puan_detay?.cj?.hiz ?? 0) * 5 : asama === 'kanit' ? kanitAnaliz(b).skor - kanitAnaliz(a).skor || (b.problem_puan ?? 0) - (a.problem_puan ?? 0) || b.puan - a.puan : asama === 'abd' ? abdRank(a) - abdRank(b) || (b.puan + (b.problem_puan ?? 0)) - (a.puan + (a.problem_puan ?? 0)) : asama === 'problem' ? (b.problem_puan + b.puan) - (a.problem_puan + a.puan) : SIRA.indexOf(a.asama) - SIRA.indexOf(b.asama) || b.puan - a.puan)
     .slice(0, asama === 'vurus' ? 10 : 120);
   // ⭐ Günün 5 adayı: tüm kaynaklardan (Meta, Amazon trend, TikTok Shop, rakip) sadece kanıtlı/aktif, Google'da düşmeyen, doymamış ürünler
   const { data: ekliler } = await d.from('ai_taslak').select('anahtar').not('shopify_id', 'is', null);
   const ekli = new Set((ekliler || []).map((x: any) => x.anahtar));
   const metinAd = (u: any) => `${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`;
+  const gunPazar: Map<string, any> = gunModu ? await pazarSonuclari(urunler.filter((u: any) => u.asama === 'cj').map((u: any) => u.anahtar)).catch(() => new Map()) : new Map();
   const adayNeden = (u: any): string | null => {
     const k = kanitAnaliz(u);
     const de = u.puan_detay?.abd?.de?.sonuc;
     const vay = u.puan_detay?.vay?.puan ?? 0;
+    const cj = u.puan_detay?.cj;
+    if (u.asama === 'cj' && cj && cj.hiz >= 1 && !['ucuz', 'dikkat'].includes(gunPazar.get(u.anahtar)?.karar)) return `📦 CJ'de ${cj.yas} günde ${cj.liste} mağaza listeledi (hızla yükseliyor)${gunPazar.get(u.anahtar)?.durum === 'bitti' ? " · Amazon.de'de ucuzu yok" : ''}`;
     const s7 = u.puan_detay?.rakip?.satis7 ?? 0;
     if (s7 >= 3) return `🛒 ${u.puan_detay.rakip.domain} mağazasında son 7 günün ${s7} gününde satış hareketi`;
     if (k.kanitli) return k.sinyaller.slice(0, 2).join(' · ');
@@ -101,6 +104,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     ['favori', '★ Favoriler', urunler.filter((u: any) => u.favori).length],
     ['vurus', '🔥 Haftanın vuruşları', Math.min(10, urunler.filter((u: any) => (u.puan_detay?.vay?.puan ?? 0) >= 50 && u.puan_detay?.trend?.yon !== 'falling').length)],
     ['rakip', '🏪 Rakip yenileri', urunler.filter((u: any) => u.asama === 'rakip').length],
+    ['cj', '📦 CJ yükselenler', urunler.filter((u: any) => u.asama === 'cj').length],
     ['pod', "🎨 POD'a uygun", podListe.length],
   ];
 
@@ -204,6 +208,13 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
           <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=abd`} />
           <span className="sm">📈 <b>Amazon ABD Movers &amp; Shakers:</b> salı ve cuma, ABD Amazon'da son 24 saatte satışı en çok fırlayan ürünler (ev, mutfak, evcil hayvan, bahçe, oto, bebek, alet, spor). Az yorumlu (yeni) ve problem çözenler Almanya analizine gider.</span>
           <GonderButon className="ghost" bekleme="Başlatılıyor…|Amazon trend listeleri okunuyor; adaylar 10–20 dakikada Almanya analizine girer.">Şimdi Amazon trend tara</GonderButon>
+        </form>
+      )}
+      {(
+        <form action={cjSimdi} className="pn" style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '12px 16px' }}>
+          <input type="hidden" name="geri" value={`/?ulke=${ulke}&asama=cj`} />
+          <span className="sm">📦 <b>CJ avcısı:</b> her gün CJdropshipping'te son aylarda eklenip hızla çok mağazanın listelediği (yükselen, doymamış), 3–25 $ alışlı, problem çözen ürünler. Tedarikçisi hazır gelir.</span>
+          <GonderButon className="ghost" bekleme="Taranıyor…|CJ kataloğu okunuyor ve ürünler puanlanıyor (1–2 dk).">Şimdi CJ'de ara</GonderButon>
         </form>
       )}
       {(

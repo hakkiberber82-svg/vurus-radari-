@@ -11,6 +11,7 @@ export async function POST(req: NextRequest) {
   let mesaj = '';
   try {
     if (gorev === 'rakip') mesaj = await (await import('@/lib/magazaTakip')).magazalariTara();
+    else if (gorev === 'cj') mesaj = await (await import('@/lib/cjAvci')).cjAvla();
     else if (gorev === 'trend') mesaj = await (await import('@/lib/trend')).trendGuncelle(25);
     else if (gorev === 'vay') mesaj = await (await import('@/lib/vay')).vayGuncelle(60);
     else mesaj = 'bilinmeyen görev';
