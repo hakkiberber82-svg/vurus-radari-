@@ -102,6 +102,12 @@ export async function pazarIsle(taramaId: number, runId: string): Promise<string
     // Otomatik eklemede son kapı: Amazon'da ucuzsa ürün eklenmez
     // Yapay zekâ "aynı ürün yok" dediyse ama Amazon'da sonuç varsa: ilk sonuçlar ucuzsa yine de risk say (otomatikte temkinli ol)
     const hamSonuc = ham.length >= 3 ? pazarHesapla(ham.slice(0, 6)) : null;
+    const { tutmayanEslestir } = await import('./denenmis');
+    const tutmadi = await tutmayanEslestir([String(o.urun || o.kelime || '')]);
+    if (tutmadi.size) {
+      await d.from('urunler').update({ son_islem: `⏭️ Otomatik ekleme atlandı: Almanya'da denenip tutmamış ürün tipi (${tutmadi.get(0)}).` }).eq('anahtar', o.anahtar);
+      return `${o.urun}: denenip tutmamış ürün tipi – eklenmedi`;
+    }
     if (sonuc.karar === 'ucuz' || (sonuc.karar === 'yok' && hamSonuc?.karar === 'ucuz')) {
       await d.from('urunler').update({ otomatik_ekle: false, son_islem: `⏭️ Otomatik ekleme atlandı: ${ozetMetin}` }).eq('anahtar', o.anahtar);
       if (o.analizId) {

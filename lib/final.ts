@@ -40,6 +40,14 @@ export async function finalAnaliz(): Promise<string> {
   for (const u of aday.filter((u: any) => (pz.get(u.anahtar) as any)?.karar !== 'ucuz')) { const k = kaynakAdi(u); (gruplar.get(k) || gruplar.set(k, []).get(k)!).push(u); }
   const secilen = [...gruplar.values()].flatMap(l => l.sort((a, b) => on(b) - on(a)).slice(0, 12));
   if (!secilen.length) { await kaydet([]); return 'Son analiz: Amazon.de\'de ucuz olmayan aday yok.'; }
+  // Almanya'da denenip tutmamış ürün tipleri elenir
+  const { tutmayanEslestir } = await import('./denenmis');
+  const tutmayan = await tutmayanEslestir(secilen.map((u: any) => String(u.problem_analiz?.urun_adi_de || u.ad)));
+  for (const i of [...tutmayan.keys()].sort((a, b) => b - a)) {
+    await d.from('urunler').update({ son_islem: `🔴 Almanya'da denenip tutmamış ürün tipi (${tutmayan.get(i)}); otomatik seçilmez.` }).eq('anahtar', secilen[i].anahtar);
+    secilen.splice(i, 1);
+  }
+  if (!secilen.length) { await kaydet([]); return `Son analiz: adayların hepsi Almanya'da denenip tutmamış ürün tipleri.`; }
 
   const satir = (u: any, i: number) => {
     const k = kanitAnaliz(u); const p: any = pz.get(u.anahtar); const t = u.puan_detay?.trend; const cj = u.puan_detay?.cj; const rk = u.puan_detay?.rakip; const abd = u.puan_detay?.abd;

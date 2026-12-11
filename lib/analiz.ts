@@ -242,6 +242,16 @@ async function otomatikKapi(anahtar: string, s: AnalizSonuc, taramaId: number, k
     await d.from('urunler').update({ son_islem: `⏭️ Otomatik ekleme atlandı: reklam analizi "${KARAR[s.karar][0]}" dedi.` }).eq('anahtar', anahtar);
     return 'atlandı (zayıf sinyal)';
   }
+  {
+    const { data: uu } = await d.from('urunler').select('ad,problem_analiz').eq('anahtar', anahtar).maybeSingle();
+    const { tutmayanEslestir } = await import('./denenmis');
+    const t = await tutmayanEslestir([String(uu?.problem_analiz?.urun_adi_de || uu?.ad || kelime)]);
+    if (t.size) {
+      await isaretle('tutmamis_tip');
+      await d.from('urunler').update({ son_islem: `⏭️ Otomatik ekleme atlandı: Almanya'da denenip tutmamış ürün tipi (${t.get(0)}).` }).eq('anahtar', anahtar);
+      return 'atlandı (denenip tutmamış ürün tipi)';
+    }
+  }
   const bugun = new Date(); bugun.setUTCHours(0, 0, 0, 0);
   const { data: bugunku } = await d.from('taramalar').select('ozet').eq('platform', 'analiz').gte('basladi', bugun.toISOString());
   const eklenen = (bugunku || []).filter((x: any) => x.ozet?.otomatik_sonuc === 'eklendi').length;
