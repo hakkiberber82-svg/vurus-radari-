@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, igSimdi, linkIncele, alibabaSimdi, pipiSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
+import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, igSimdi, linkIncele, alibabaSimdi, pipiSimdi, igYorumSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 import { ABD_SONUC, abdDurum, ELE, ELEKTRIK, podMu } from '@/lib/abd';
 import { trendEtiketi } from '@/lib/trend';
@@ -102,6 +102,10 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     && !ELE.test(isimMetni(u)) && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true && (k === '🎨 POD' || (u.problem_puan ?? 0) >= 50)
     && !['ucuz', 'dikkat'].includes(String(yeniPazar.get(u.anahtar)?.karar)))
     .sort((a: any, b: any) => (b.problem_puan ?? 0) - (a.problem_puan ?? 0)) })).filter(g => g.l.length);
+  // 💬 Instagram ürünleri: en çok "almak istiyorum" yorumu alanlar
+  const { data: igUr } = gunModu ? await d.from('urunler').select('anahtar,ad,gorsel_url,puan_detay,problem_puan').eq('asama', 'ig').gte('guncellendi', new Date(Date.now() - 7 * 86_400_000).toISOString()).limit(150) : { data: [] as any[] };
+  const igSirali = (igUr || []).filter((u: any) => !ELE.test(String(u.ad || ''))).sort((a: any, b: any) => (b.puan_detay?.ig?.yorum?.tahmin ?? -1) - (a.puan_detay?.ig?.yorum?.tahmin ?? -1) || (b.puan_detay?.ig?.izlenme ?? 0) - (a.puan_detay?.ig?.izlenme ?? 0)).slice(0, 8);
+  const igSayildi = (igUr || []).some((u: any) => u.puan_detay?.ig?.yorum);
   // 📸 Instagram'ın bulduğu mağazalar ve onlardan gelen ürünler
   const { data: igT } = gunModu ? await d.from('taramalar').select('ozet,bitti').eq('platform', 'ig').eq('durum', 'bitti').order('basladi', { ascending: false }).limit(3) : { data: [] as any[] };
   const igMagazalar: string[] = Array.from(new Set<string>((igT || []).flatMap((x: any) => x.ozet?.magazalar || [])));
@@ -238,6 +242,28 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
               </div>
             </div>
           ))}
+        </section>
+      )}
+      {gunModu && igSirali.length > 0 && (
+        <section className="pn" style={{ padding: '14px 16px' }} aria-label="Instagram ürünleri">
+          <h2 style={{ margin: '0 0 4px' }}>💬 Instagram ürünleri: kaç kişi almak istiyor?</h2>
+          <p className="mu sm" style={{ margin: '0 0 8px' }}>Son 7 günde organik reels'lerden bulunan ürünler. Sadece "link / nereden alırım / istiyorum" yorumları sayılır; beğeni ve 😍 talep sayılmaz. En çok istenen solda.</p>
+          <div className="yatay-liste">
+            {igSirali.map((u: any) => (
+              <a key={u.anahtar} href={`/urun/${encodeURIComponent(u.anahtar)}`} className="yatay-kart">
+                <span style={bg(u.gorsel_url)} />
+                <small>{String(u.ad).slice(0, 44)}</small>
+                {u.puan_detay?.ig?.yorum ? <em style={{ color: 'var(--ok)' }}>💬 ~{u.puan_detay.ig.yorum.tahmin} kişi</em> : <em>💬 sayılmadı</em>}
+                <small className="mu">{Math.round(Number(u.puan_detay?.ig?.izlenme || 0) / 1000)}B izlenme{u.problem_puan != null ? ` · 🧩 ${u.problem_puan}` : ''}</small>
+              </a>
+            ))}
+          </div>
+          {!igSayildi && (
+            <form action={igYorumSimdi} style={{ marginTop: 8 }}>
+              <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
+              <GonderButon className="ghost" bekleme="Yorumlar sayılıyor…|Bugünkü tarama verisi okunuyor, ek ücret yok (~30 sn).">💬 Bu ürünlerin satın alma yorumlarını say</GonderButon>
+            </form>
+          )}
         </section>
       )}
       {gunModu && igMagazalar.length > 0 && (

@@ -134,3 +134,23 @@ export async function igKelimeIsle(tarama: number, runId: string): Promise<strin
   await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number((bilgi.usd ?? ham.length * 0.0023).toFixed(3)), ozet: { kelimeler: IG_KELIMELER, mesaj } }).eq('id', tarama);
   return mesaj;
 }
+
+// 💬 Radardaki Instagram ürünlerinin satın alma yorumlarını son taramaların verisinden (yeniden ücret ödemeden) hesapla
+export async function igYorumGuncelle(): Promise<string> {
+  const d = db();
+  const { data: tr } = await d.from('taramalar').select('apify_run_id').eq('platform', 'igk').not('apify_run_id', 'is', null).order('id', { ascending: false }).limit(4);
+  const kayit = new Map<string, any>();
+  for (const t of tr || []) {
+    try { const b = await calistirmaBilgisi(t.apify_run_id); for (const p of await veriCek(b.datasetId)) { const k = String(p.shortCode || ''); if (k && !kayit.has(k)) kayit.set(k, p); } } catch { /* eski veri silinmiş olabilir */ }
+  }
+  const { data: urunler } = await d.from('urunler').select('anahtar,puan_detay').like('anahtar', 'ig:%').limit(500);
+  let n = 0; const enIyi: { ad: string; t: number }[] = [];
+  for (const u of urunler || []) {
+    const p = kayit.get(String(u.anahtar).slice(3)); if (!p) continue;
+    const y = yorumSinyali(p, String(p.caption || ''));
+    await d.from('urunler').update({ puan_detay: { ...(u.puan_detay || {}), ig: { ...(u.puan_detay?.ig || {}), yorum: y } } }).eq('anahtar', u.anahtar);
+    n++; enIyi.push({ ad: String(u.puan_detay?.ig?.ad_en || u.anahtar), t: y.tahmin });
+  }
+  enIyi.sort((a, b) => b.t - a.t);
+  return n ? `💬 ${n} Instagram ürününün yorumları sayıldı. En çok almak istenen: ${enIyi.slice(0, 3).map(x => `${x.ad} (~${x.t})`).join(' · ')}` : '💬 Sayılacak Instagram ürünü bulunamadı (tarama verisi silinmiş olabilir).';
+}

@@ -726,6 +726,14 @@ export async function pipiSimdi(form: FormData) {
   redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m.slice(0, 600))}`);
 }
 
+export async function igYorumSimdi(form: FormData) {
+  const geri = String(form.get('geri') || '/');
+  let m: string;
+  try { const { igYorumGuncelle } = await import('@/lib/igUrun'); m = await igYorumGuncelle(); } catch (e: any) { m = 'Hata: ' + String(e?.message || e); }
+  revalidatePath('/');
+  redirect(`${geri}${geri.includes('?') ? '&' : '?'}mesaj=${encodeURIComponent(m.slice(0, 600))}`);
+}
+
 export async function alibabaSimdi(form: FormData) {
   const geri = String(form.get('geri') || '/');
   let m: string;
