@@ -26,7 +26,7 @@ Sadece JSON dizi döndür: [{"i":numara,"ok":true|false,"sorun":"ok=false ise T�
     try {
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST', headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({ model: process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5', max_tokens: 1200, messages: [{ role: 'user', content }] }),
+        body: JSON.stringify({ model: process.env.ANTHROPIC_ANALIZ_MODEL || 'claude-sonnet-5-5', max_tokens: 1200, messages: [{ role: 'user', content }] }),
         signal: AbortSignal.timeout(90_000),
       });
       const j = await r.json();
