@@ -19,7 +19,7 @@ async function gorselleriDenetle(urller: string[], baslik: string, pod: boolean,
 - üzerinde İngilizce ya da Çince metin varsa (Almanca olmayan her yazı),
 - Almanca metinde yazım hatası, anlamsız/bozuk harfler, yarım kelimeler varsa,
 - ürün belirgin şekilde bozuk, deforme ya da başlıktaki üründen farklı görünüyorsa,
-${ref ? '- ürün REFERANS fotoğraftaki modelden FARKLI ise (başka gövde şekli, başka renk, başka parçalar, kesit/iç mekanizma gösterimi): müşteri başka ürün alacağını sanır, bu HATALIDIR,\n' : ''}- Almanca yazı anlamsız, yarım cümle (virgülle bitiyor) ya da dil bilgisi bozuksa,
+${ref ? '- ürün REFERANS fotoğraftaki modelden FARKLI ise (başka gövde şekli, başka renk, başka parçalar, kesit/iç mekanizma gösterimi): müşteri başka ürün alacağını sanır, bu HATALIDIR,\n- referansta görünen AYIRT EDİCİ özellik (ör. tablaya gömülü priz paneli, cep, ekran, tuş, özel çerçeve şekli) görselde YOKSA ya da başka biçimdeyse (ör. gömülü priz yerine duvardan kablo): HATALIDIR,\n- ürün yanlış yerde/yanlış kullanımda gösteriliyorsa (ör. "Sofa arkası" ürünü sofanın yanında): HATALIDIR,\n' : ''}- Almanca yazı anlamsız, yarım cümle (virgülle bitiyor) ya da dil bilgisi bozuksa,
 - fiyat, sahte indirim, yıldız/puan, başka marka logosu, filigran varsa,
 ${pod ? '- giyim baskısı: iki farklı motif tek baskıda birleşmişse, baskı yazısı bozuk/yanlışsa, aynı ürünün farklı görsellerinde baskı birbirini tutmuyorsa,\n' : ''}- çok bulanık, kesik ya da amatör duruyorsa.
 Sadece JSON dizi döndür: [{"i":numara,"ok":true|false,"sorun":"ok=false ise Türkçe kısa sebep"}]` });
