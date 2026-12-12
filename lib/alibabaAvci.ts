@@ -14,7 +14,7 @@ export async function alibabaAvla(elle = false): Promise<string> {
   const { ELE, podMu } = await import('./abd');
   const r = await fetch(`${API}/acts/${AKTOR}/run-sync-get-dataset-items?token=${encodeURIComponent(t)}&timeout=220&maxTotalChargeUsd=0.4`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ keywords: ALIBABA_KELIMELER, maxResultsPerInput: 30, maxPrice: 10, excludeAds: true, maxItems: 400 }),
+    body: JSON.stringify({ keywords: ALIBABA_KELIMELER, maxResultsPerInput: 40, maxPrice: 10, excludeAds: true, maxItems: 500, monitoringStoreName: 'vurus-radari-yeni' }),
     signal: AbortSignal.timeout(240_000),
   }).catch(() => null);
   if (!r?.ok) return `Hata: Alibaba taraması başarısız${r ? ` (${r.status})` : ''}.`;
@@ -22,10 +22,17 @@ export async function alibabaAvla(elle = false): Promise<string> {
   const { data: bilinen } = await d.from('urunler').select('anahtar').like('anahtar', 'ab:%');
   const eski = new Set((bilinen || []).map((x: any) => x.anahtar));
   const gor = new Set<string>();
+  // YENİ ilanlar: (1) izleme modu sadece önceki taramalarda hiç görülmemiş ilanları döndürür,
+  // (2) Alibaba ürün numaraları zamanla artar → numarası en büyük %40 = en yeni eklenenler. Yeni ilanın satışı henüz olmaz;
+  // bu yüzden satış şartı yok, video ya da yenilik yeterli. Çok satan eski ilanlar ancak videoluysa ve doymuş değilse kalır.
+  const idSayi = (x: any) => Number(String(x.productId).slice(0, 15)) || 0;
+  const sirali = [...ham].map(idSayi).sort((a, b) => b - a);
+  const yeniEsik = sirali[Math.floor(sirali.length * 0.4)] ?? 0;
   const adaylar = ham.filter(x => {
     const k = `ab:${x.productId}`; if (eski.has(k) || gor.has(k)) return false; gor.add(k);
-    return !ELE.test(String(x.title)) && !podMu({ ad: x.title }) && (Number(x.soldCount || 0) >= 30 || x.hasVideo) && Number(x.priceMax ?? x.priceMin ?? 99) <= 10;
-  }).sort((a, b) => Number(b.soldCount || 0) - Number(a.soldCount || 0)).slice(0, 60);
+    const yeni = idSayi(x) >= yeniEsik;
+    return !ELE.test(String(x.title)) && !podMu({ ad: x.title }) && (yeni || x.hasVideo || Number(x.soldCount || 0) >= 30) && Number(x.priceMax ?? x.priceMin ?? 99) <= 10;
+  }).sort((a, b) => (idSayi(b) - idSayi(a)) + (b.hasVideo ? 1e9 : 0) - (a.hasVideo ? 1e9 : 0)).slice(0, 60);
   if (!adaylar.length) return `Alibaba: ${ham.length} ürün okundu, kriterlere uyan yeni ürün yok.`;
   // Doymuş klasikleri puanlamadan ele (tüy rulosu, su pınarı…)
   const { doymuslariBul } = await import('./yenilik');
@@ -45,8 +52,8 @@ export async function alibabaAvla(elle = false): Promise<string> {
       anahtar, ulke: 'DE', ad: String(a.title).slice(0, 140), ornek_link: a.url, gorsel_url: a.image || a.images?.[0] || null,
       magazalar: [], magaza_sayisi: 0, aktif_reklam: 0, son7: 0, asama: 'alibaba',
       puan: Math.min(95, 45 + Math.round(Math.log10(Math.max(10, Number(a.soldCount || 10))) * 10) + (a.hasVideo ? 5 : 0)),
-      puan_detay: { alibaba: { satis: a.soldCount ?? null, usd, moq: a.minOrder ?? null, video: !!a.hasVideo, kategori: a.category || null } },
-      not_metni: `🏭 Alibaba: ${a.soldText || (a.soldCount ? `${a.soldCount} satış` : 'satış ?')} · ${a.priceText || (usd ? `${usd} $` : '')}${a.minOrderText ? ` · MOQ ${a.minOrderText}` : ''}${a.hasVideo ? ' · 🎬 videolu' : ''}. Siparişi acente verir.`,
+      puan_detay: { alibaba: { satis: a.soldCount ?? null, usd, moq: a.minOrder ?? null, video: !!a.hasVideo, kategori: a.category || null, yeni: idSayi(a) >= yeniEsik } },
+      not_metni: `🏭 Alibaba${idSayi(a) >= yeniEsik ? ' 🆕 yeni ilan' : ''}: ${a.soldText || (a.soldCount ? `${a.soldCount} satış` : 'satış ?')} · ${a.priceText || (usd ? `${usd} $` : '')}${a.minOrderText ? ` · MOQ ${a.minOrderText}` : ''}${a.hasVideo ? ' · 🎬 videolu' : ''}. Siparişi acente verir.`,
       son_islem: '🏭 Alibaba avcısı buldu.', guncellendi: new Date().toISOString(), ...problemAlanlari(pr),
     }, { onConflict: 'anahtar' });
     const { data: td } = await d.from('tedarikci').select('id').eq('urun_anahtari', anahtar).limit(1);
