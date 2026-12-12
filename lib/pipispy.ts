@@ -101,6 +101,7 @@ export async function pipiAvla(): Promise<string> {
     const kel = await aramaKelimeleri(a.id).then(k => k.de).catch(() => '');
     await Promise.all([pazarBaslat(a.id, kel || a.ad).catch(() => null), tedarikciAra(a.id).catch(() => null)]);
   }
+  if (suzulen.length) { try { const { finaliTazele } = await import('./final'); await finaliTazele(); } catch { /* */ } }
   const { data: kr } = await d.from('ayarlar').select('deger').eq('anahtar', 'pipi:kredi').maybeSingle();
   return `🎯 Pipispy: ${ham.length} kayıt (${notlar.join(', ')}), ${doymus.size} doymuş elendi, ${suzulen.length} problem çözen radara eklendi; en iyi ${enIyi.length} için Amazon.de + tedarikçi araması başladı. Kalan kredi: ${kr?.deger ?? '?'}.`;
 }

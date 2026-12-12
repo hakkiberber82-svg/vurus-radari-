@@ -134,6 +134,7 @@ export async function igKelimeIsle(tarama: number, runId: string): Promise<strin
     const { pazarBaslat } = await import('./pazar');
     for (const e of enIyi.sort((a, b) => b.puan - a.puan).slice(0, 5)) await pazarBaslat(e.anahtar, e.arama).catch(() => null);
   }
+  if (n) { try { const { finaliTazele } = await import('./final'); await finaliTazele(); } catch { /* */ } }
   const mesaj = `🎬 Ürün reels: ${ham.length} reel okundu, ${reeller.length} viral, ${n} ürün radara eklendi${adlar.length ? ': ' + adlar.slice(0, 6).join(' · ') : ''}.`;
   await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number((bilgi.usd ?? ham.length * 0.0023).toFixed(3)), ozet: { kelimeler: IG_KELIMELER, mesaj } }).eq('id', tarama);
   return mesaj;
