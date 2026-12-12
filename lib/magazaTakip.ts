@@ -100,7 +100,13 @@ export async function magazalariTara(): Promise<string> {
   const vmap = new Map<string, any>((varolan || []).map((r: any) => [r.anahtar, r]));
   // Problem süzgeci sadece daha önce analiz edilmemiş ürünler için
   const { problemSuz, problemAlanlari } = await import('./problem');
-  const analizsiz = adaylar.filter(y => vmap.get(anahtarOf(y))?.problem_puan == null);
+  let analizsiz = adaylar.filter(y => vmap.get(anahtarOf(y))?.problem_puan == null);
+  // Doymuş klasikler (WLAN repeater, tüy rulosu…) puanlanmadan elenir
+  try {
+    const { doymuslariBul } = await import('./yenilik');
+    const doy = await doymuslariBul(analizsiz.map(y => String(y.p.title)));
+    analizsiz = analizsiz.filter((_, i) => !doy.has(i));
+  } catch { /* süzgeç opsiyonel */ }
   const suzulen = await problemSuz(analizsiz.slice(0, 60), y => String(y.p.title), y => [String(y.p.product_type || ''), String(y.p.body_html || '').replace(/<[^>]+>/g, ' ').slice(0, 300)]);
   const pmap = new Map(suzulen.map(x => [x.aday, x.p]));
   let satanSay = 0;

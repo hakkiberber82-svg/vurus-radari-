@@ -92,7 +92,13 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   // Sadece işe yarayanlar: problem puanı ≥ 50, yasaklı kategori (takviye, kozmetik, tıbbi…) değil, riskli/sıradan değil
   const isimMetni = (u: any) => `${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`;
   const yeniPazar: Map<string, any> = (yeniler || []).length ? await pazarSonuclari((yeniler || []).map((u: any) => u.anahtar)).catch(() => new Map()) : new Map();
-  const yeniGruplar = ['🎯 Pipispy', '🇩🇪 Meta', '📸 Instagram', '🏭 Alibaba', '📦 CJ', '🇺🇸 ABD', '🏪 Rakip', '🎨 POD'].map(k => ({ k, l: (yeniler || []).filter((u: any) => !u.kural_disi && yeniKaynak(u) === k
+  // Mağazada zaten benzeri olan ürünler (ör. ikinci bir GPS tracker) tekrar önerilmez
+  const { data: magTs } = gunModu ? await d.from('ai_taslak').select('anahtar').not('shopify_id', 'is', null) : { data: [] as any[] };
+  const { data: magUr } = (magTs || []).length ? await d.from('urunler').select('anahtar,ad,problem_analiz').in('anahtar', (magTs || []).map((x: any) => x.anahtar)) : { data: [] as any[] };
+  const kelimeler = (t: string) => new Set(t.toLowerCase().replace(/[^a-z0-9äöüß ]+/g, ' ').split(/\s+/).filter(w => w.length >= 4 && !/^(mini|set|für|with|neu|premium|pro|tragbar|portable|smart)$/.test(w)));
+  const magazaKelime: Set<string>[] = (magUr || []).map((u: any) => kelimeler(`${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''}`));
+  const magazadaVar = (u: any) => { if ((magTs || []).some((x: any) => x.anahtar === u.anahtar)) return true; const k = kelimeler(isimMetni(u)); return magazaKelime.some((m: Set<string>) => [...k].filter(w => m.has(w)).length >= 2); };
+  const yeniGruplar = ['🎯 Pipispy', '🇩🇪 Meta', '📸 Instagram', '🏭 Alibaba', '📦 CJ', '🇺🇸 ABD', '🏪 Rakip', '🎨 POD'].map(k => ({ k, l: (yeniler || []).filter((u: any) => !u.kural_disi && yeniKaynak(u) === k && !magazadaVar(u)
     && !ELE.test(isimMetni(u)) && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true && (k === '🎨 POD' || (u.problem_puan ?? 0) >= 50)
     && !['ucuz', 'dikkat'].includes(String(yeniPazar.get(u.anahtar)?.karar)))
     .sort((a: any, b: any) => (b.problem_puan ?? 0) - (a.problem_puan ?? 0)) })).filter(g => g.l.length);
