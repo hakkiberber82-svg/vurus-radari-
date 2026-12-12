@@ -1,5 +1,7 @@
 // ✨ Dışarıdan gelen ürünü (ör. Inkedjoy kişiye özel hediye) güzelleştir: Almanca satış sayfası (Fable) + Higgsfield görselleri.
 // DOKUNULMAYANLAR: başlık, fiyat, varyantlar/seçenekler, mevcut fotoğraflar, açıklama (kişiselleştirme uygulaması bunlara bağlı).
+// İSTİSNA: DSers/AliExpress'ten İngilizce gelen normal ürün → başlık, açıklama, SEO ve seçenek ADLARI Almancaya çevrilir.
+// Varyantlar silinmez/eklenmez (DSers eşleştirmesi varyant kimliğine bağlı, isim değişince bozulmaz); fiyata dokunulmaz.
 import { gql, koleksiyonaEkle } from './shopifyAdmin';
 import { urunMetniUret, yukle } from './ai';
 
@@ -9,13 +11,16 @@ const ilkCumle = (x: string) => String(x || '').split(/(?<=[.?!])\s/)[0];
 export async function urunuGuzellestir(urunId: string): Promise<string> {
   const d: any = await gql(`query($id: ID!) { product(id: $id) { title descriptionHtml productType vendor tags
     media(first: 10) { nodes { ... on MediaImage { image { url } } } } priceRangeV2 { minVariantPrice { amount } }
-    options { name values } } }`, { id: urunId });
+    options { id name values optionValues { id name } } } }`, { id: urunId });
   const p = d.product; if (!p) throw new Error('Ürün bulunamadı.');
   const fotolar: string[] = (p.media?.nodes || []).map((n: any) => n?.image?.url).filter(Boolean);
   if (!fotolar.length) throw new Error('Üründe fotoğraf yok; önce tedarikçi fotoğrafları gelmeli.');
   const aciklama = String(p.descriptionHtml || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 3000);
   const secenek = (p.options || []).map((o: any) => `${o.name}: ${(o.values || []).join(', ')}`).join(' | ');
   const kisiye = /personali|custom|individuell|personalisiert|name|foto/i.test(`${p.title} ${aciklama} ${secenek}`);
+  // DSers/AliExpress importu: kişiye özel değil ve başlık Almanca değil (İngilizce kelimeler ya da çok uzun Ali başlığı)
+  const almancaDegil = !/[äöüß]/i.test(p.title) && /\b(for|with|and|the|new|women|men|kids|portable|table|holder|storage|home|style|set of|pcs)\b/i.test(p.title) || String(p.title).length > 90;
+  const tamYenile = !kisiye && almancaDegil;
   const uret = () => urunMetniUret({
     ad: p.title, tedarikBaslik: p.title, fiyat: Number(p.priceRangeV2?.minVariantPrice?.amount || 0) || null,
     tedarikDetay: `Açıklama: ${aciklama}${secenek ? `\nSeçenekler: ${secenek}` : ''}`,
@@ -56,12 +61,41 @@ export async function urunuGuzellestir(urunId: string): Promise<string> {
   };
   const yeniFoto = [sl.problem, sl.fayda, sl.kiyas].filter(Boolean) as string[];
   const etiketler = Array.from(new Set([...(p.tags || []), ...(kisiye ? ['geschenk', 'personalisiert'] : [])]));
+  const { sayfaHtml } = await import('./ai');
+  const yeniAd = tamYenile && m.baslik ? String(m.baslik).slice(0, 120) : null;
   const r: any = await gql(`mutation($p: ProductUpdateInput!, $m: [CreateMediaInput!]) { productUpdate(product: $p, media: $m) { userErrors { message } } }`, {
-    p: { id: urunId, templateSuffix: 'trend', tags: etiketler, metafields: [{ namespace: 'vurus', key: 'sayfa', type: 'json', value: JSON.stringify(sayfa) }],
+    p: { id: urunId, templateSuffix: 'trend', tags: etiketler,
+      ...(yeniAd ? { title: yeniAd, descriptionHtml: sayfaHtml(m, fotolar.slice(0, 3)), productType: m.urun_tipi || p.productType || undefined } : {}), metafields: [{ namespace: 'vurus', key: 'sayfa', type: 'json', value: JSON.stringify(sayfa) }],
       seo: { title: m.seo_baslik || undefined, description: m.seo_aciklama || undefined } },
     m: yeniFoto.map(src => ({ originalSource: src, mediaContentType: 'IMAGE', alt: p.title })),
   });
   const e = r.productUpdate.userErrors; if (e?.length) throw new Error(e.map((x: any) => x.message).join('; '));
   if (kisiye) await koleksiyonaEkle(urunId, 'Geschenke').catch(() => null);
+  // Seçenek adları ve değerleri Almancaya (Color→Farbe, Brown→Braun); varyant kimlikleri aynı kalır
+  let secenekCeviri = 0;
+  if (tamYenile && (p.options || []).some((o: any) => o.name !== 'Title')) {
+    try {
+      const { claudeJson } = await import('./ai');
+      const kelimeler: string[] = (p.options || []).filter((o: any) => o.name !== 'Title').flatMap((o: any) => [o.name, ...(o.optionValues || []).map((v: any) => v.name)]);
+      const c = await claudeJson<{ ceviri: { orijinal: string; almanca: string }[] }>(
+        'Online-Shop ürün seçeneklerini (seçenek adı ve değerleri) doğal, kısa Almancaya çevir. Ölçü/sayı/model kodlarını aynen bırak (ör. "100cm", "2 Pcs" → "2 Stück"). Zaten Almanca olanı aynen döndür.',
+        kelimeler.map((k: string) => `- ${k}`).join('\n'),
+        { type: 'object', properties: { ceviri: { type: 'array', items: { type: 'object', properties: { orijinal: { type: 'string' }, almanca: { type: 'string' } }, required: ['orijinal', 'almanca'] } } }, required: ['ceviri'] },
+        1500, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
+      const tr = new Map((c.ceviri || []).map(x => [x.orijinal, String(x.almanca || '').trim().slice(0, 60)]));
+      for (const o of (p.options || []).filter((o: any) => o.name !== 'Title')) {
+        const ad = tr.get(o.name) || o.name;
+        const degerler = (o.optionValues || []).map((v: any) => ({ id: v.id, name: tr.get(v.name) || v.name })).filter((v: any, i: number) => v.name && v.name !== o.optionValues[i].name);
+        // Aynı ada çevrilen iki değer çakışmasın
+        const adlar = (o.optionValues || []).map((v: any) => tr.get(v.name) || v.name);
+        if (new Set(adlar).size !== adlar.length) continue;
+        const rr: any = await gql(`mutation($pid: ID!, $o: OptionUpdateInput!, $v: [OptionValueUpdateInput!]) { productOptionUpdate(productId: $pid, option: $o, optionValuesToUpdate: $v) { userErrors { message } } }`,
+          { pid: urunId, o: { id: o.id, name: ad }, v: degerler });
+        if (!rr.productOptionUpdate.userErrors?.length) secenekCeviri++;
+      }
+    } catch { /* seçenek çevirisi opsiyonel */ }
+  }
+  if (tamYenile && m.koleksiyon) await koleksiyonaEkle(urunId, m.koleksiyon).catch(() => null);
+  if (tamYenile) return `✨ DSers ürünü Almancaya çevrildi ve güzelleştirildi: yeni başlık "${yeniAd}", Almanca açıklama + satış sayfası, ${yeniFoto.length} reklam görseli, ${oz.filter(Boolean).length} özellik fotoğrafı${secenekCeviri ? `, ${secenekCeviri} seçenek Almancaya çevrildi` : ''}. Fiyata ve varyantlara dokunulmadı (DSers eşleştirmesi bozulmaz); fiyatı kontrol et.`;
   return `✨ Sayfa güzelleştirildi: Almanca satış sayfası, ${yeniFoto.length} reklam görseli ve ${oz.filter(Boolean).length} özellik fotoğrafı eklendi${kisiye ? ', "Geschenke" kategorisine kondu' : ''}. Başlık, fiyat, seçenekler ve kişiselleştirme ayarlarına dokunulmadı.`;
 }
