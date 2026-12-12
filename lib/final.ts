@@ -61,7 +61,7 @@ export async function finalAnaliz(): Promise<string> {
       cj ? `CJ: ${cj.yas} günde ${cj.liste} mağaza listeledi (günde ${cj.hiz}), alış ~${cj.usd} $` : '',
       rk?.satis7 ? `rakip mağaza ${rk.domain}: son 7 günün ${rk.satis7} gününde satış hareketi` : rk ? `rakip mağaza ${rk.domain} yeni ekledi` : '',
       abd?.de?.sonuc ? `ABD'de tutuyor; Almanya durumu: ${abd.de.sonuc}` : '',
-      u.puan_detay?.ig ? `Instagram organik reel: ${u.puan_detay.ig.izlenme} izlenme, ${u.puan_detay.ig.yas ?? '?'} gün önce (@${u.puan_detay.ig.sahip})` : '',
+      u.puan_detay?.ig ? `Instagram organik reel: ${u.puan_detay.ig.izlenme} izlenme, ${u.puan_detay.ig.yas ?? '?'} gün önce (@${u.puan_detay.ig.sahip})${u.puan_detay.ig.yorum?.toplam ? `, ${u.puan_detay.ig.yorum.toplam} yorum, tahmini ${u.puan_detay.ig.yorum.tahmin} SATIN ALMA NİYETLİ yorum (gerçek talep sinyali; beğeni talep değildir)` : ''}` : '',
       t ? `Google Trends DE: ${t.yon} (${t.degisim ?? '?'}%)` : '',
       p?.durum === 'bitti' ? `Amazon.de: ${p.karar}, ortanca ${p.ortanca ?? '?'} €` : 'Amazon.de: kontrol edilmedi',
       ELEKTRIK.test(metin(u)) ? 'elektrikli (CE/WEEE gerekir)' : '',

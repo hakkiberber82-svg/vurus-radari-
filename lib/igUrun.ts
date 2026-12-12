@@ -10,11 +10,25 @@ const GUN = 86_400_000;
 const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
 export const IG_KELIMELER = ['kommentiere link', 'schreib link', 'link in bio produkt', 'amazon fundstück', 'haushalt gadget', 'genialer helfer', 'gadget küche', 'must have produkt'];
 
-type Reel = { kod: string; url: string; yazi: string; kapak: string | null; izlenme: number; begeni: number; sahip: string; tarih: string | null };
+type Reel = { kod: string; url: string; yazi: string; kapak: string | null; izlenme: number; begeni: number; sahip: string; tarih: string | null; yorum: YorumSinyal };
+type YorumSinyal = { toplam: number; ornek: number; niyet: number; tahmin: number; kelime: string | null };
+
+// 🛒 Satın alma niyeti: "nereden alırım / link / preis" yorumları ve "Kommentiere WARM" çağrısına gelen kelime yorumları.
+// "Çok güzel 😍" talep DEĞİLDİR; sadece almak isteyenlerin yorumları sayılır.
+const NIYET = /(\blink+\w*|wo (kann|gibt|bekomm|kauf)|woher|where (can|do|to|is)|how much|preis|price|kosten|kaufen|bestell|haben will|will (ich|das|haben)|ich will|i want|i need|need (this|it|one|that)|brauch|want (this|one|it)|\binfo\b|\bdm\b|\bshop\b|\bsend\b|kommentiert)/i;
+function yorumSinyali(p: any, yazi: string): YorumSinyal {
+  const kelime = /(?:kommentiere|kommentier|schreib|comment|type)\s*[„"“'»]?\s*([A-Za-zÄÖÜäöüß]{2,15})/i.exec(yazi)?.[1]?.toLowerCase() || null;
+  const yorumlar: string[] = (p.latestComments || p.comments || []).map((c: any) => String(c?.text || c || '')).filter(Boolean);
+  const toplam = Number(p.commentsCount ?? yorumlar.length ?? 0);
+  const niyet = yorumlar.filter(t => (kelime && t.trim().toLowerCase().replace(/[^a-zäöüß]/g, '') === kelime) || NIYET.test(t)).length;
+  const tahmin = yorumlar.length ? Math.round((niyet / yorumlar.length) * toplam) : 0;
+  return { toplam, ornek: yorumlar.length, niyet, tahmin, kelime };
+}
 const reelYap = (p: any): Reel => ({
   kod: String(p.shortCode || p.id || ''), url: String(p.url || (p.shortCode ? `https://www.instagram.com/reel/${p.shortCode}/` : '')),
   yazi: String(p.caption || '').slice(0, 1200), kapak: p.displayUrl || p.thumbnailUrl || p.images?.[0] || null,
   izlenme: Number(p.videoPlayCount ?? p.videoViewCount ?? 0), begeni: Number(p.likesCount ?? 0), sahip: String(p.ownerUsername || ''), tarih: p.timestamp || null,
+  yorum: yorumSinyali(p, String(p.caption || '')),
 });
 
 // Reel yazılarından satılabilir fiziksel ürünü çıkar (tek ucuz model çağrısı)
@@ -42,9 +56,9 @@ async function radaraKoy(x: Reel, u: { ad_de: string; ad_en: string; arama_de: s
   const yas = x.tarih ? Math.round((Date.now() - Date.parse(x.tarih)) / GUN) : null;
   await d.from('urunler').upsert({
     anahtar, ulke: 'DE', ad: u.ad_de.slice(0, 140), ornek_link: x.url, gorsel_url: gorsel, magazalar: [], magaza_sayisi: 0, aktif_reklam: 0, son7: 0,
-    asama: 'ig', puan: Math.min(95, 40 + Math.round(Math.log10(Math.max(10, x.izlenme)) * 9)),
-    puan_detay: { ig: { url: x.url, izlenme: x.izlenme, begeni: x.begeni, sahip: x.sahip, yas, ad_en: u.ad_en, arama_de: u.arama_de, elle } },
-    not_metni: `📸 Instagram @${x.sahip}: ${x.izlenme ? `${Math.round(x.izlenme / 1000)}B izlenme` : ''}${x.begeni ? ` · ${x.begeni} beğeni` : ''}${yas != null ? ` · ${yas} gün önce` : ''}.`,
+    asama: 'ig', puan: Math.min(95, 40 + Math.round(Math.log10(Math.max(10, x.izlenme)) * 9) + Math.min(15, Math.round(Math.log10(Math.max(1, x.yorum.tahmin)) * 6))),
+    puan_detay: { ig: { url: x.url, izlenme: x.izlenme, begeni: x.begeni, sahip: x.sahip, yas, ad_en: u.ad_en, arama_de: u.arama_de, elle, yorum: x.yorum } },
+    not_metni: `📸 Instagram @${x.sahip}: ${x.izlenme ? `${Math.round(x.izlenme / 1000)}B izlenme` : ''}${x.begeni ? ` · ${x.begeni} beğeni` : ''}${x.yorum.toplam ? ` · ${x.yorum.toplam} yorum${x.yorum.ornek ? `, ~${x.yorum.tahmin} satın alma niyetli 🛒` : ''}${x.yorum.kelime ? ` ("${x.yorum.kelime.toUpperCase()}" çağrısı)` : ''}` : ''}${yas != null ? ` · ${yas} gün önce` : ''}.`,
     son_islem: elle ? '📸 Linkten eklendi: Amazon.de kontrolü ve tedarikçi araması başladı.' : '📸 Instagram organik reel.',
     guncellendi: new Date().toISOString(), ...(pr ? problemAlanlari(pr) : {}),
   }, { onConflict: 'anahtar' });
@@ -99,7 +113,7 @@ export async function igKelimeIsle(tarama: number, runId: string): Promise<strin
   const var_ = new Set((eski || []).map((x: any) => x.anahtar));
   const reeller = ham.map(reelYap).filter(x => x.kod && !var_.has(`ig:${x.kod}`) && (x.izlenme >= 40_000 || x.begeni >= 1_000)
     && (!x.tarih || Date.now() - Date.parse(x.tarih) < 60 * GUN))
-    .sort((a, b) => b.izlenme - a.izlenme).slice(0, 40);
+    .sort((a, b) => (b.yorum.tahmin * 200 + b.izlenme) - (a.yorum.tahmin * 200 + a.izlenme)).slice(0, 40);
   let n = 0; const adlar: string[] = []; const enIyi: { anahtar: string; arama: string; puan: number }[] = [];
   if (reeller.length) {
     const urunler = await urunleriCikar(reeller).catch(() => new Map());
