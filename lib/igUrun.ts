@@ -89,6 +89,35 @@ export async function igLinkIncele(link: string): Promise<{ ok: boolean; mesaj: 
   return { ok: true, anahtar, mesaj: `📸 "${urun.ad_de}" radara eklendi. Amazon.de kontrolü ve tedarikçi araması başladı (2–4 dk); sonuçlar bu sayfada görünür.` };
 }
 
+// 🎵 TikTok linki (vm.tiktok.com/… kısa linkleri dahil): video + ilk yorumlar → ürün → radar (Instagram ile aynı akış)
+export async function ttLinkIncele(link: string): Promise<{ ok: boolean; mesaj: string; anahtar?: string }> {
+  const t = process.env.APIFY_TOKEN; if (!t) return { ok: false, mesaj: 'APIFY_TOKEN eksik.' };
+  let tam = link;
+  try { const r0 = await fetch(link, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' }, signal: AbortSignal.timeout(10_000) }); if (/tiktok\.com\/@[^/]+\/(video|photo)\//.test(r0.url)) tam = r0.url.split('?')[0]; } catch { /* kısa link de çalışabilir */ }
+  const r = await fetch(`${API}/acts/clockworks~tiktok-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(t)}&timeout=150&maxTotalChargeUsd=0.08`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ postURLs: [tam], resultsPerPage: 1, commentsPerPost: 30, shouldDownloadVideos: false, shouldDownloadCovers: true }), signal: AbortSignal.timeout(180_000),
+  }).catch(() => null);
+  if (!r?.ok) return { ok: false, mesaj: `TikTok okunamadı${r ? ` (${r.status})` : ''}. Link herkese açık bir video mu?` };
+  const items = await r.json().catch(() => []);
+  const p = (items || []).find((x: any) => x && (x.text || x.videoMeta));
+  if (!p) return { ok: false, mesaj: 'Bu linkte video bilgisi bulunamadı (gizli ya da silinmiş olabilir).' };
+  let yorumlar: any[] = [];
+  if (p.commentsDatasetUrl) { try { const c = await fetch(String(p.commentsDatasetUrl).replace(/\?.*$/, '') + `?token=${encodeURIComponent(t)}&clean=1&limit=60`, { signal: AbortSignal.timeout(20_000) }); if (c.ok) yorumlar = await c.json(); } catch { /* */ } }
+  const yazi = String(p.text || '');
+  const x: Reel = {
+    kod: `tt${p.id || Date.now()}`, url: String(p.webVideoUrl || tam), yazi: yazi.slice(0, 1200),
+    kapak: p.videoMeta?.coverUrl || p.videoMeta?.originalCoverUrl || p.covers?.[0] || null,
+    izlenme: Number(p.playCount || 0), begeni: Number(p.diggCount || 0), sahip: String(p.authorMeta?.name || p.authorMeta?.nickName || ''), tarih: p.createTimeISO || null,
+    yorum: yorumSinyali({ latestComments: (yorumlar || []).map((c: any) => ({ text: c.text })), commentsCount: Number(p.commentCount || yorumlar.length || 0) }, yazi),
+  };
+  const urun = (await urunleriCikar([x])).get(0);
+  if (!urun) return { ok: false, mesaj: `Bu videoda satılabilir bir fiziksel ürün bulunamadı (ya da kozmetik/takviye/marka ürünü). Açıklama: "${yazi.slice(0, 120)}"` };
+  const anahtar = await radaraKoy(x, urun, true);
+  await kontrolleriBaslat(anahtar, urun.arama_de || urun.ad_de);
+  return { ok: true, anahtar, mesaj: `🎵 TikTok: "${urun.ad_de}" radara eklendi (${x.izlenme.toLocaleString('de-DE')} izlenme${x.yorum.ornek ? `, ~${x.yorum.tahmin} kişi almak istiyor` : ''}). Amazon.de kontrolü ve tedarikçi araması başladı (2–4 dk).` };
+}
+
 // 2) Otomatik anahtar kelime taraması (igBaslat içinden ikinci çalıştırma olarak başlatılır)
 export async function igKelimeBaslat(): Promise<string> {
   const t = process.env.APIFY_TOKEN; const url = uygulamaUrl(); if (!t || !url) return '';

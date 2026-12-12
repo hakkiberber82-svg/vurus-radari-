@@ -388,7 +388,12 @@ export async function linkIncele(form: FormData) {
     redirect(`/urun/${encodeURIComponent(r.anahtar!)}?mesaj=${encodeURIComponent(r.mesaj)}`);
   }
   if (/(alibaba|aliexpress|cjdropshipping)\.com$/.test(host) || /aliexpress\./.test(host)) { const f = new FormData(); f.set('url', link); return cjUrunAnaliz(f); }
-  if (/tiktok\.com$/.test(host)) geri('TikTok linkleri henüz desteklenmiyor; videodaki ürünün mağaza linkini ya da Instagram reel linkini yapıştır.');
+  if (/tiktok\.com$/.test(host)) {
+    const { ttLinkIncele } = await import('@/lib/igUrun');
+    const r = await ttLinkIncele(link);
+    if (!r.ok || !r.anahtar) geri(r.mesaj);
+    redirect(`/urun/${encodeURIComponent(r.anahtar!)}?mesaj=${encodeURIComponent(r.mesaj)}`);
+  }
   const handle = /\/products\/([^/?#]+)/.exec(u!.pathname)?.[1];
   if (!handle) geri('Bu link bir ürün sayfası değil. Instagram reel/post linki ya da …/products/… içeren mağaza linki yapıştır.');
   const { urunDetayi } = await import('@/lib/shopify');
