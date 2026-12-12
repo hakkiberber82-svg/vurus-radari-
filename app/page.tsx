@@ -254,7 +254,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                 <span style={bg(u.gorsel_url)} />
                 <small>{String(u.ad).slice(0, 44)}</small>
                 {u.puan_detay?.ig?.yorum ? <em style={{ color: 'var(--ok)' }}>💬 ~{u.puan_detay.ig.yorum.tahmin} kişi</em> : <em>💬 sayılmadı</em>}
-                <small className="mu">{Math.round(Number(u.puan_detay?.ig?.izlenme || 0) / 1000)}B izlenme{u.problem_puan != null ? ` · 🧩 ${u.problem_puan}` : ''}</small>
+                <small className="mu">{(() => { const v = Number(u.puan_detay?.ig?.izlenme || 0); return v >= 1e6 ? `${(v / 1e6).toFixed(1).replace('.', ',')} Mio` : `${Math.round(v / 1000)} bin`; })()} izlenme{u.problem_puan != null ? ` · 🧩 ${u.problem_puan}` : ''}</small>
               </a>
             ))}
           </div>
