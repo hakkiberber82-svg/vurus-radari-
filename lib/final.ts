@@ -51,7 +51,7 @@ export async function finalAnaliz(): Promise<string> {
 
   const satir = (u: any, i: number) => {
     const k = kanitAnaliz(u); const p: any = pz.get(u.anahtar); const t = u.puan_detay?.trend; const cj = u.puan_detay?.cj; const rk = u.puan_detay?.rakip; const abd = u.puan_detay?.abd;
-    return [`#${i} [${kaynakAdi(u)}] ${u.problem_analiz?.urun_adi_de || u.ad}`,
+    return [`#${i} [${kaynakAdi(u)}] ${u.problem_analiz?.urun_adi_de || u.ad}${u.problem_analiz?.urun_adi_de && u.ad && u.ad !== u.problem_analiz.urun_adi_de ? ` (orijinal ad: ${String(u.ad).slice(0, 100)})` : ''}`,
       `problem: ${u.problem || u.problem_analiz?.problem || '-'} (puan ${u.problem_puan})`,
       u.puan_detay?.vay?.puan != null ? `wow puanı ${u.puan_detay.vay.puan}` : '',
       ['peron', 'isiniyor', 'kalkti', 'izleniyor'].includes(u.asama) ? `Almanya Meta: ${u.aktif_reklam} aktif reklam, ${u.magaza_sayisi} mağaza, ilk reklam ${u.ilk_reklam ? Math.round((Date.now() - Date.parse(u.ilk_reklam)) / GUN) + ' gün önce' : '?'}, bu hafta +${u.son7 || 0} yeni reklam, aşama ${u.asama}` : '',
@@ -75,7 +75,7 @@ Her birini aynı ölçüyle 0-100 puanla ve EN İYİ en fazla 5 ürünü seç. �
 2) ALMANYA POTANSİYELİ: dünyada/ABD'de viral (CJ'de hızla listeleniyor, ABD'de tutuyor) ama Almanya'da henüz doymamış.
 3) WOW + PROBLEM: gerçek bir derdi çözüyor, videoda "vay be" dedirtiyor, Amazon'da her yerde ucuza yok.
 4) MARJ: Amazon.de fiyatı yüksek ya da yok; alış ucuz.
-5) RİSK: tıbbi/kozmetik/marka/sezonu geçmiş ürünler düşük puan. Elektrikli ürün elenmez ama küçük eksi.
+5) RİSK: tıbbi/kozmetik/sezonu geçmiş ürünler düşük puan. Orijinal adında bir MARKA geçen ürün (ör. Snow Joe, Philips, Dyson, OXO) markalı üründür, biz satamayız: puan en fazla 20, seçme. Elektrikli ürün elenmez ama küçük eksi.
 Zayıf adayları seçme; 5'ten az iyi ürün varsa az seç. "neden" alanı Türkçe, TEK kısa cümle, somut kanıt içersin (ör. "Almanya'da 40 gündür 6 mağaza reklam veriyor, Amazon'da 45 €").`,
     secilen.map(satir).join('\n'), { type: 'object', properties: { secim: { type: 'array', items: { type: 'object', properties: { no: { type: 'integer' }, puan: { type: 'integer' }, neden: { type: 'string' } }, required: ['no', 'puan', 'neden'] } } }, required: ['secim'] }, 3000, process.env.ANTHROPIC_ANALIZ_MODEL || 'claude-sonnet-5-5');
   const liste: Secim[] = (r.secim || []).filter(s => secilen[s.no]).sort((a, b) => b.puan - a.puan).slice(0, 5)

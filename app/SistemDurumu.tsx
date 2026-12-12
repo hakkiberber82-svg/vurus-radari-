@@ -13,7 +13,9 @@ export async function SistemDurumu({ geri = '/' }: { geri?: string }) {
   const satirlar = ISLER.map(([k, ad]) => {
     const v = d.isler[k];
     const eski = v && Date.now() - Date.parse(v.tarih) > 30 * SAAT;
-    const ikon = !v ? '⚪' : !v.ok ? '❌' : eski ? '⚠️' : '✅';
+    // Sadece mesajın kendisi hata diyorsa ❌ (eski kayıtlarda yanlış ok=false kalmış olabilir)
+    const hata = v && !v.ok && /^(hata|error|❌)|kredisi bitti|credit balance|yetki|401|500/i.test(String(v.mesaj));
+    const ikon = !v ? '⚪' : hata ? '❌' : eski ? '⚠️' : '✅';
     return { k, ad, v, ikon, sorun: ikon === '❌' || ikon === '⚠️' };
   });
   const saglik = SAGLIK.map(([k, ad]) => ({ k, ad, v: d.saglik?.[k] }));
