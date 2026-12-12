@@ -145,7 +145,7 @@ export async function taslakOlustur(o: {
   return { id, adminUrl: `https://${magazaAdresi()}/admin/products/${sayi}`, handle: pc.product.handle, uyari };
 }
 
-async function koleksiyonaEkle(urunId: string, baslik: string) {
+export async function koleksiyonaEkle(urunId: string, baslik: string) {
   const ara = await gql(`query($q: String!) { collections(first: 5, query: $q) { nodes { id title } } }`, { q: `title:"${baslik.replace(/"/g, '')}"` });
   let kid: string | undefined = ara.collections.nodes.find((c: any) => c.title.toLowerCase() === baslik.toLowerCase())?.id;
   if (!kid) {
