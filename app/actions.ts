@@ -372,6 +372,41 @@ export async function abdSimdi(form: FormData) {
 }
 
 // Rakip Shopify ürün linkinden doğrudan Trendvo'ya ekle (seçenekleri/varyantlarıyla)
+// 📎 Herhangi bir link → radara (OTOMATİK EKLEME YOK): Instagram reel/post ya da Shopify ürün sayfası.
+// Problem puanı, Amazon.de kontrolü ve tedarikçi araması başlar; karar kullanıcının.
+export async function linkIncele(form: FormData) {
+  const link = String(form.get('link') || '').trim();
+  const geri = (m: string) => redirect('/?mesaj=' + encodeURIComponent(m));
+  let u: URL | null = null; try { u = new URL(link); } catch { /* */ }
+  if (!u) geri('Geçerli bir link yapıştır (Instagram reel/post ya da bir mağazanın ürün sayfası).');
+  const host = u!.hostname.replace(/^www\./, '');
+  if (/instagram\.com$/.test(host)) {
+    const { igLinkIncele } = await import('@/lib/igUrun');
+    const r = await igLinkIncele(link);
+    if (!r.ok || !r.anahtar) geri(r.mesaj);
+    redirect(`/urun/${encodeURIComponent(r.anahtar!)}?mesaj=${encodeURIComponent(r.mesaj)}`);
+  }
+  if (/tiktok\.com$/.test(host)) geri('TikTok linkleri henüz desteklenmiyor; videodaki ürünün mağaza linkini ya da Instagram reel linkini yapıştır.');
+  const handle = /\/products\/([^/?#]+)/.exec(u!.pathname)?.[1];
+  if (!handle) geri('Bu link bir ürün sayfası değil. Instagram reel/post linki ya da …/products/… içeren mağaza linki yapıştır.');
+  const { urunDetayi } = await import('@/lib/shopify');
+  const det = await urunDetayi(host, decodeURIComponent(handle!)).catch(() => null);
+  if (!det?.baslik || !det.gorsel) geri('Bu linkten ürün bilgisi okunamadı (Shopify mağazası değil ya da erişim engelli).');
+  const anahtar = `link:${host}:${decodeURIComponent(handle!)}`.slice(0, 200);
+  const d = db();
+  const { problemAnaliziUret } = await import('@/lib/ai');
+  const { problemAlanlari } = await import('@/lib/problem');
+  const pr = (await problemAnaliziUret([{ no: 0, ad: String(det!.baslik), reklamlar: [] }]).catch(() => []))[0];
+  await d.from('urunler').upsert({ anahtar, ulke: 'DE', ad: det!.baslik, ornek_link: `https://${host}/products/${handle}`, gorsel_url: det!.gorsel,
+    fiyat: det!.fiyat, eklendi: det!.eklendi, magazalar: [host], magaza_sayisi: 1, asama: 'rakip', guncellendi: new Date().toISOString(),
+    son_islem: '📎 Linkten radara eklendi: Amazon.de kontrolü ve tedarikçi araması başladı.', ...(pr ? problemAlanlari(pr) : {}) }, { onConflict: 'anahtar' });
+  const { aramaKelimeleri } = await import('@/lib/aramaKelime');
+  const kel = await aramaKelimeleri(anahtar).then(x => x.de).catch(() => det!.baslik);
+  const { pazarBaslat } = await import('@/lib/pazar');
+  await Promise.all([pazarBaslat(anahtar, kel || String(det!.baslik)).catch(() => null), tedarikciAra(anahtar).catch(() => null)]);
+  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(`📎 "${det!.baslik}" radara eklendi. Amazon.de kontrolü ve tedarikçi araması başladı (2–4 dk).`)}`);
+}
+
 export async function linktenEkle(form: FormData) {
   const link = String(form.get('link') || '').trim();
   const git = (m: string) => redirect('/analiz?mesaj=' + encodeURIComponent(m));

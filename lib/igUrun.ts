@@ -1,0 +1,122 @@
+// 📸 Instagram reels → ÜRÜN. İki yol:
+// 1) Elle: kullanıcı bir reel/post linki yapıştırır → videonun yazısı + kapak görseli okunur → ürün çıkarılır → radara (asama 'ig')
+//    → problem puanı + Amazon.de kontrolü + tedarikçi araması otomatik başlar. Ürüne OTOMATİK EKLEME YOK; karar kullanıcıda.
+// 2) Otomatik: "Kommentiere LINK" tarzı organik ürün reels'leri anahtar kelimeyle taranır (webhook tur=igk) → aynı akış.
+import { db } from './db';
+import { calistirmaBilgisi, veriCek } from './apify';
+
+const API = 'https://api.apify.com/v2';
+const GUN = 86_400_000;
+const uygulamaUrl = () => (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
+export const IG_KELIMELER = ['kommentiere link', 'schreib link', 'link in bio produkt', 'amazon fundstück', 'haushalt gadget', 'genialer helfer', 'gadget küche', 'must have produkt'];
+
+type Reel = { kod: string; url: string; yazi: string; kapak: string | null; izlenme: number; begeni: number; sahip: string; tarih: string | null };
+const reelYap = (p: any): Reel => ({
+  kod: String(p.shortCode || p.id || ''), url: String(p.url || (p.shortCode ? `https://www.instagram.com/reel/${p.shortCode}/` : '')),
+  yazi: String(p.caption || '').slice(0, 1200), kapak: p.displayUrl || p.thumbnailUrl || p.images?.[0] || null,
+  izlenme: Number(p.videoPlayCount ?? p.videoViewCount ?? 0), begeni: Number(p.likesCount ?? 0), sahip: String(p.ownerUsername || ''), tarih: p.timestamp || null,
+});
+
+// Reel yazılarından satılabilir fiziksel ürünü çıkar (tek ucuz model çağrısı)
+async function urunleriCikar(reeller: Reel[]): Promise<Map<number, { ad_de: string; ad_en: string; arama_de: string }>> {
+  const { claudeJson } = await import('./ai');
+  const r = await claudeJson<{ urunler: { no: number; urun: boolean; ad_de: string; ad_en: string; arama_de: string }[] }>(
+    'Instagram reel açıklamalarından, videoda tanıtılan SATILABİLİR FİZİKSEL ÜRÜNÜ çıkar. Tarif, kişisel vlog, hizmet, uygulama, kurs, kozmetik/takviye/ilaç, marka ürünü (Dyson, Apple…) ise urun=false. ad_de: kısa Almanca ürün adı (ör. "Faltbarer Wäscheständer"), ad_en: İngilizce (AliExpress araması için), arama_de: Amazon.de arama kelimesi.',
+    reeller.map((x, i) => `#${i} (@${x.sahip}, ${x.izlenme} izlenme): ${x.yazi.replace(/\s+/g, ' ').slice(0, 500)}`).join('\n'),
+    { type: 'object', properties: { urunler: { type: 'array', items: { type: 'object', properties: { no: { type: 'integer' }, urun: { type: 'boolean' }, ad_de: { type: 'string' }, ad_en: { type: 'string' }, arama_de: { type: 'string' } }, required: ['no', 'urun', 'ad_de', 'ad_en', 'arama_de'] } } }, required: ['urunler'] },
+    3000, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
+  const m = new Map<number, { ad_de: string; ad_en: string; arama_de: string }>();
+  for (const u of r.urunler || []) if (u.urun && reeller[u.no] && u.ad_de) m.set(u.no, u);
+  return m;
+}
+
+// Reel → radar ürünü (+ problem puanı); döner: anahtar
+async function radaraKoy(x: Reel, u: { ad_de: string; ad_en: string; arama_de: string }, elle: boolean): Promise<string> {
+  const d = db();
+  const anahtar = `ig:${x.kod}`.slice(0, 200);
+  let gorsel: string | null = null;
+  if (x.kapak) { try { const { gorselKaydet } = await import('./ai'); gorsel = await gorselKaydet(x.kapak, `ig/${x.kod}.jpg`); } catch { gorsel = x.kapak; } }
+  const { problemAnaliziUret } = await import('./ai');
+  const { problemAlanlari } = await import('./problem');
+  const pr = (await problemAnaliziUret([{ no: 0, ad: `${u.ad_de} (${u.ad_en})`, reklamlar: [x.yazi.slice(0, 600)] }]).catch(() => []))[0];
+  const yas = x.tarih ? Math.round((Date.now() - Date.parse(x.tarih)) / GUN) : null;
+  await d.from('urunler').upsert({
+    anahtar, ulke: 'DE', ad: u.ad_de.slice(0, 140), ornek_link: x.url, gorsel_url: gorsel, magazalar: [], magaza_sayisi: 0, aktif_reklam: 0, son7: 0,
+    asama: 'ig', puan: Math.min(95, 40 + Math.round(Math.log10(Math.max(10, x.izlenme)) * 9)),
+    puan_detay: { ig: { url: x.url, izlenme: x.izlenme, begeni: x.begeni, sahip: x.sahip, yas, ad_en: u.ad_en, arama_de: u.arama_de, elle } },
+    not_metni: `📸 Instagram @${x.sahip}: ${x.izlenme ? `${Math.round(x.izlenme / 1000)}B izlenme` : ''}${x.begeni ? ` · ${x.begeni} beğeni` : ''}${yas != null ? ` · ${yas} gün önce` : ''}.`,
+    son_islem: elle ? '📸 Linkten eklendi: Amazon.de kontrolü ve tedarikçi araması başladı.' : '📸 Instagram organik reel.',
+    guncellendi: new Date().toISOString(), ...(pr ? problemAlanlari(pr) : {}),
+  }, { onConflict: 'anahtar' });
+  return anahtar;
+}
+
+async function kontrolleriBaslat(anahtar: string, aramaDe: string) {
+  const { pazarBaslat } = await import('./pazar');
+  const { tedarikciAra } = await import('./tedarik');
+  await Promise.all([pazarBaslat(anahtar, aramaDe).catch(() => null), tedarikciAra(anahtar).catch(() => null)]);
+}
+
+// 1) Elle link
+export async function igLinkIncele(link: string): Promise<{ ok: boolean; mesaj: string; anahtar?: string }> {
+  const t = process.env.APIFY_TOKEN; if (!t) return { ok: false, mesaj: 'APIFY_TOKEN eksik.' };
+  const r = await fetch(`${API}/acts/apify~instagram-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(t)}&timeout=120&maxTotalChargeUsd=0.05`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ directUrls: [link], resultsType: 'posts', resultsLimit: 1 }), signal: AbortSignal.timeout(150_000),
+  }).catch(() => null);
+  if (!r?.ok) return { ok: false, mesaj: `Instagram okunamadı${r ? ` (${r.status})` : ''}. Link herkese açık bir reel/post mu?` };
+  const items = await r.json().catch(() => []);
+  const p = (items || []).find((x: any) => x && (x.caption || x.displayUrl));
+  if (!p) return { ok: false, mesaj: 'Bu linkte video/post bilgisi bulunamadı (gizli hesap olabilir).' };
+  const x = reelYap(p);
+  const urun = (await urunleriCikar([x])).get(0);
+  if (!urun) return { ok: false, mesaj: `Bu videoda satılabilir bir fiziksel ürün bulunamadı (ya da kozmetik/takviye/marka ürünü). Açıklama: "${x.yazi.slice(0, 120)}"` };
+  const anahtar = await radaraKoy(x, urun, true);
+  await kontrolleriBaslat(anahtar, urun.arama_de || urun.ad_de);
+  return { ok: true, anahtar, mesaj: `📸 "${urun.ad_de}" radara eklendi. Amazon.de kontrolü ve tedarikçi araması başladı (2–4 dk); sonuçlar bu sayfada görünür.` };
+}
+
+// 2) Otomatik anahtar kelime taraması (igBaslat içinden ikinci çalıştırma olarak başlatılır)
+export async function igKelimeBaslat(): Promise<string> {
+  const t = process.env.APIFY_TOKEN; const url = uygulamaUrl(); if (!t || !url) return '';
+  const d = db();
+  const { data: tr } = await d.from('taramalar').insert({ ulke: 'DE', durum: 'basladi', platform: 'igk', ozet: { kelimeler: IG_KELIMELER } }).select('id').single();
+  if (!tr) return '';
+  const webhook = `${url}/api/apify-webhook?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&tarama=${tr.id}&ulke=DE&tur=igk`;
+  const webhooks = Buffer.from(JSON.stringify([{ eventTypes: ['ACTOR.RUN.SUCCEEDED', 'ACTOR.RUN.FAILED', 'ACTOR.RUN.TIMED_OUT', 'ACTOR.RUN.ABORTED'], requestUrl: webhook }])).toString('base64');
+  const r = await fetch(`${API}/acts/apify~instagram-hashtag-scraper/runs?token=${encodeURIComponent(t)}&timeout=900&maxTotalChargeUsd=0.6&webhooks=${encodeURIComponent(webhooks)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hashtags: IG_KELIMELER, keywordSearch: true, resultsType: 'reels', resultsLimit: 25 }),
+  }).catch(() => null);
+  if (!r?.ok) { await d.from('taramalar').update({ durum: 'hata', hata: `Apify ${r?.status}` }).eq('id', tr.id); return ' (ürün reels taraması başlatılamadı)'; }
+  const j = await r.json(); await d.from('taramalar').update({ apify_run_id: j.data.id }).eq('id', tr.id);
+  return ' + 🎬 ürün reels taraması ("Kommentiere LINK" vb.)';
+}
+
+export async function igKelimeIsle(tarama: number, runId: string): Promise<string> {
+  const d = db();
+  const bilgi = await calistirmaBilgisi(runId);
+  const ham = bilgi.durum === 'SUCCEEDED' ? await veriCek(bilgi.datasetId) : [];
+  const { data: eski } = await d.from('urunler').select('anahtar').like('anahtar', 'ig:%');
+  const var_ = new Set((eski || []).map((x: any) => x.anahtar));
+  const reeller = ham.map(reelYap).filter(x => x.kod && !var_.has(`ig:${x.kod}`) && (x.izlenme >= 40_000 || x.begeni >= 1_000)
+    && (!x.tarih || Date.now() - Date.parse(x.tarih) < 60 * GUN))
+    .sort((a, b) => b.izlenme - a.izlenme).slice(0, 40);
+  let n = 0; const adlar: string[] = []; const enIyi: { anahtar: string; arama: string; puan: number }[] = [];
+  if (reeller.length) {
+    const urunler = await urunleriCikar(reeller).catch(() => new Map());
+    const goruldu = new Set<string>();
+    for (const [i, u] of urunler) {
+      const k = u.ad_de.toLowerCase(); if (goruldu.has(k)) continue; goruldu.add(k);
+      const anahtar = await radaraKoy(reeller[i], u, false).catch(() => null);
+      if (!anahtar) continue;
+      n++; adlar.push(`${u.ad_de} (${Math.round(reeller[i].izlenme / 1000)}B)`);
+      const { data: s } = await d.from('urunler').select('problem_puan').eq('anahtar', anahtar).maybeSingle();
+      if ((s?.problem_puan ?? 0) >= 55) enIyi.push({ anahtar, arama: u.arama_de || u.ad_de, puan: s!.problem_puan });
+    }
+    // En iyi 5'i için Amazon.de kontrolü (otomatik ekleme yok)
+    const { pazarBaslat } = await import('./pazar');
+    for (const e of enIyi.sort((a, b) => b.puan - a.puan).slice(0, 5)) await pazarBaslat(e.anahtar, e.arama).catch(() => null);
+  }
+  const mesaj = `🎬 Ürün reels: ${ham.length} reel okundu, ${reeller.length} viral, ${n} ürün radara eklendi${adlar.length ? ': ' + adlar.slice(0, 6).join(' · ') : ''}.`;
+  await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: Number((bilgi.usd ?? ham.length * 0.0023).toFixed(3)), ozet: { kelimeler: IG_KELIMELER, mesaj } }).eq('id', tarama);
+  return mesaj;
+}

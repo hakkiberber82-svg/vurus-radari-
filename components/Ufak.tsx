@@ -6,6 +6,10 @@ export const ASAMA: Record<string, [string, string]> = {
   izleniyor: ['⚪ İzleniyor', ''],
   kalkti: ['🔴 Tren kalktı', 't-bad'],
   bitti: ['⚫ Test bitti', ''],
+  rakip: ['🏪 Rakip mağazada', ''],
+  cj: ['📦 CJ yükselen', ''],
+  abd: ['🇺🇸 ABD fırsatı', ''],
+  ig: ['📸 Instagram organik', ''],
 };
 
 export const tarih = (s?: string | null) => (s ? String(s).slice(0, 10).split('-').reverse().join('.') : '–');

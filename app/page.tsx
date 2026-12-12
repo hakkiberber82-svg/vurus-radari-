@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, igSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
+import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, igSimdi, linkIncele, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 import { ABD_SONUC, abdDurum, ELE, ELEKTRIK, podMu } from '@/lib/abd';
 import { trendEtiketi } from '@/lib/trend';
@@ -88,10 +88,10 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   // 🆕 Son 24 saatte bulunan ürünler, kaynağa göre (ana ekranda "nerede bu ürünler?" sorusu kalmasın)
   const gun1 = new Date(Date.now() - 26 * 3_600_000).toISOString();
   const { data: yeniler } = gunModu ? await d.from('urunler').select('anahtar,ad,gorsel_url,asama,problem_analiz,problem_puan,puan,kural_disi').eq('ulke', ulke).gte('ilk_goruldu', gun1).order('puan', { ascending: false }).limit(200) : { data: [] as any[] };
-  const yeniKaynak = (u: any) => podMu(u) ? '🎨 POD' : u.asama === 'cj' ? '📦 CJ' : u.asama === 'abd' ? '🇺🇸 ABD' : u.asama === 'rakip' ? '🏪 Rakip' : '🇩🇪 Meta';
+  const yeniKaynak = (u: any) => podMu(u) ? '🎨 POD' : u.asama === 'ig' ? '📸 Instagram' : u.asama === 'cj' ? '📦 CJ' : u.asama === 'abd' ? '🇺🇸 ABD' : u.asama === 'rakip' ? '🏪 Rakip' : '🇩🇪 Meta';
   // Sadece işe yarayanlar: problem puanı ≥ 50, yasaklı kategori (takviye, kozmetik, tıbbi…) değil, riskli/sıradan değil
   const isimMetni = (u: any) => `${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`;
-  const yeniGruplar = ['🇩🇪 Meta', '📦 CJ', '🇺🇸 ABD', '🏪 Rakip', '🎨 POD'].map(k => ({ k, l: (yeniler || []).filter((u: any) => !u.kural_disi && yeniKaynak(u) === k
+  const yeniGruplar = ['🇩🇪 Meta', '📸 Instagram', '📦 CJ', '🇺🇸 ABD', '🏪 Rakip', '🎨 POD'].map(k => ({ k, l: (yeniler || []).filter((u: any) => !u.kural_disi && yeniKaynak(u) === k
     && !ELE.test(isimMetni(u)) && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true && (k === '🎨 POD' || (u.problem_puan ?? 0) >= 50))
     .sort((a: any, b: any) => (b.problem_puan ?? 0) - (a.problem_puan ?? 0)) })).filter(g => g.l.length);
   // 📸 Instagram'ın bulduğu mağazalar ve onlardan gelen ürünler
@@ -201,6 +201,13 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
             <circle cx="60" cy="60" r="2" fill="#fff" />
           </svg>
         </section>
+      )}
+      {gunModu && (
+        <form action={linkIncele} className="pn link-kutu" aria-label="Link ile ürün incele">
+          <label htmlFor="lnk"><b>📎 Gördüğün ürünü incelet</b><small>Instagram reel/post ya da bir mağazanın ürün linkini yapıştır: problem puanı, Amazon.de kontrolü ve tedarikçi gelir. Otomatik eklenmez.</small></label>
+          <div><input id="lnk" name="link" type="url" inputMode="url" placeholder="https://www.instagram.com/reel/…" required />
+          <GonderButon bekleme="İnceleniyor…|Video/sayfa okunuyor ve ürün çıkarılıyor (~1 dk).">İncele</GonderButon></div>
+        </form>
       )}
       {gunModu && <SistemDurumu geri={`/?ulke=${ulke}`} />}
       {gunModu && yeniGruplar.length > 0 && (

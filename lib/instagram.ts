@@ -38,7 +38,8 @@ export async function igBaslat(elle = false): Promise<{ ok: boolean; mesaj: stri
     if (!r.ok) throw new Error(`Apify ${r.status}: ${(await r.text()).slice(0, 300)}`);
     const j = await r.json();
     await d.from('taramalar').update({ apify_run_id: j.data.id }).eq('id', tr.id);
-    return { ok: true, mesaj: `📸 Instagram organik taraması başladı (${ETIKETLER.length} etiket, reels). 10–20 dakikada bulunan mağazalar izlemeye alınır.` };
+    const ek = await import('./igUrun').then(x => x.igKelimeBaslat()).catch(() => '');
+    return { ok: true, mesaj: `📸 Instagram organik taraması başladı (${ETIKETLER.length} etiket → mağazalar${ek}). 10–20 dakikada sonuçlar radarda.` };
   } catch (e: any) {
     await d.from('taramalar').update({ durum: 'hata', hata: String(e?.message || e).slice(0, 500) }).eq('id', tr.id);
     return { ok: false, mesaj: String(e?.message || e) };
