@@ -105,6 +105,9 @@ export async function igKelimeBaslat(): Promise<string> {
   return ' + 🎬 ürün reels taraması ("Kommentiere LINK" vb.)';
 }
 
+const gunYas = (x: Reel) => x.tarih ? Math.max(1, (Date.now() - Date.parse(x.tarih)) / GUN) : 30;
+const hiz = (x: Reel) => (x.yorum.tahmin * 200 + x.izlenme) / gunYas(x);
+
 export async function igKelimeIsle(tarama: number, runId: string): Promise<string> {
   const d = db();
   const bilgi = await calistirmaBilgisi(runId);
@@ -112,8 +115,9 @@ export async function igKelimeIsle(tarama: number, runId: string): Promise<strin
   const { data: eski } = await d.from('urunler').select('anahtar').like('anahtar', 'ig:%');
   const var_ = new Set((eski || []).map((x: any) => x.anahtar));
   const reeller = ham.map(reelYap).filter(x => x.kod && !var_.has(`ig:${x.kod}`) && (x.izlenme >= 40_000 || x.begeni >= 1_000)
-    && (!x.tarih || Date.now() - Date.parse(x.tarih) < 60 * GUN))
-    .sort((a, b) => (b.yorum.tahmin * 200 + b.izlenme) - (a.yorum.tahmin * 200 + a.izlenme)).slice(0, 40);
+    && (!x.tarih || Date.now() - Date.parse(x.tarih) < 30 * GUN))
+    // Hız: günlük izlenme + günlük satın alma yorumu. 2 ay önceki eski viral değil, BU HAFTA patlayan önce gelir.
+    .sort((a, b) => hiz(b) - hiz(a)).slice(0, 40);
   let n = 0; const adlar: string[] = []; const enIyi: { anahtar: string; arama: string; puan: number }[] = [];
   if (reeller.length) {
     const urunler = await urunleriCikar(reeller).catch(() => new Map());

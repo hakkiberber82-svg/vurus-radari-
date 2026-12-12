@@ -104,7 +104,9 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     .sort((a: any, b: any) => (b.problem_puan ?? 0) - (a.problem_puan ?? 0)) })).filter(g => g.l.length);
   // 💬 Instagram ürünleri: en çok "almak istiyorum" yorumu alanlar
   const { data: igUr } = gunModu ? await d.from('urunler').select('anahtar,ad,gorsel_url,puan_detay,problem_puan').eq('asama', 'ig').gte('guncellendi', new Date(Date.now() - 7 * 86_400_000).toISOString()).limit(150) : { data: [] as any[] };
-  const igSirali = (igUr || []).filter((u: any) => !ELE.test(String(u.ad || ''))).sort((a: any, b: any) => (b.puan_detay?.ig?.yorum?.tahmin ?? -1) - (a.puan_detay?.ig?.yorum?.tahmin ?? -1) || (b.puan_detay?.ig?.izlenme ?? 0) - (a.puan_detay?.ig?.izlenme ?? 0)).slice(0, 8);
+  // Sıra: GÜNLÜK hız (satın alma yorumu + izlenme / reel yaşı). Eski viral değil, yeni patlayan önde.
+  const igHiz = (u: any) => ((u.puan_detay?.ig?.yorum?.tahmin ?? 0) * 200 + Number(u.puan_detay?.ig?.izlenme || 0)) / Math.max(1, Number(u.puan_detay?.ig?.yas ?? 30));
+  const igSirali = (igUr || []).filter((u: any) => !ELE.test(String(u.ad || '')) && (u.puan_detay?.ig?.yas ?? 0) <= 30).sort((a: any, b: any) => igHiz(b) - igHiz(a)).slice(0, 8);
   const igSayildi = (igUr || []).some((u: any) => u.puan_detay?.ig?.yorum);
   // Sayılmamış Instagram ürünü varsa yorum sayımını arka planda kendiliğinden başlat (düğme gerekmez)
   if (gunModu && (igUr || []).length && !igSayildi) {
@@ -252,13 +254,14 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
       {gunModu && igSirali.length > 0 && (
         <section className="pn" style={{ padding: '14px 16px' }} aria-label="Instagram ürünleri">
           <h2 style={{ margin: '0 0 4px' }}>💬 Instagram ürünleri: kaç kişi almak istiyor?</h2>
-          <p className="mu sm" style={{ margin: '0 0 8px' }}>Son 7 günde organik reels'lerden bulunan ürünler. Sadece "link / nereden alırım / istiyorum" yorumları sayılır; beğeni ve 😍 talep sayılmaz. En çok istenen solda.</p>
+          <p className="mu sm" style={{ margin: '0 0 8px' }}>Son 30 gün içinde paylaşılmış organik reels'lerdeki ürünler. Sadece "link / nereden alırım / istiyorum" yorumları sayılır; beğeni ve 😍 talep sayılmaz. Sıra GÜNLÜK hıza göre: bu hafta patlayan, 2 ay önceki eski viralden önce gelir.</p>
           <div className="yatay-liste">
             {igSirali.map((u: any) => (
               <a key={u.anahtar} href={`/urun/${encodeURIComponent(u.anahtar)}`} className="yatay-kart">
                 <span style={bg(u.gorsel_url)} />
                 <small>{String(u.ad).slice(0, 44)}</small>
                 {u.puan_detay?.ig?.yorum ? <em style={{ color: 'var(--ok)' }}>💬 ~{u.puan_detay.ig.yorum.tahmin} kişi</em> : <em>💬 sayılmadı</em>}
+                <small style={{ display: 'block', fontWeight: 700, color: (u.puan_detay?.ig?.yas ?? 99) <= 14 ? 'var(--ok)' : 'inherit' }}>🕒 {u.puan_detay?.ig?.yas ?? '?'} gün önce{(u.puan_detay?.ig?.yas ?? 99) <= 14 ? ' · taze' : ''}</small>
                 <small className="mu">{(() => { const v = Number(u.puan_detay?.ig?.izlenme || 0); return v >= 1e6 ? `${(v / 1e6).toFixed(1).replace('.', ',')} Mio` : `${Math.round(v / 1000)} bin`; })()} izlenme{u.problem_puan != null ? ` · 🧩 ${u.problem_puan}` : ''}</small>
               </a>
             ))}
