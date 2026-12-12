@@ -12,6 +12,7 @@ export async function POST(req: NextRequest) {
   try {
     if (gorev === 'rakip') mesaj = await (await import('@/lib/magazaTakip')).magazalariTara();
     else if (gorev === 'alibaba') mesaj = await (await import('@/lib/alibabaAvci')).alibabaAvla(p.get('elle') === '1');
+    else if (gorev === 'pipi') mesaj = await (await import('@/lib/pipispy')).pipiAvla();
     else if (gorev === 'cj') mesaj = await (await import('@/lib/cjAvci')).cjAvla();
     else if (gorev === 'final') {
       const { isKaydet } = await import('@/lib/durum');
@@ -28,6 +29,6 @@ export async function POST(req: NextRequest) {
     else if (gorev === 'vay') mesaj = await (await import('@/lib/vay')).vayGuncelle(60);
     else mesaj = 'bilinmeyen görev';
   } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }
-  if (gorev && ['rakip', 'cj', 'trend', 'vay', 'alibaba'].includes(gorev) && !/bugün değil/.test(mesaj)) { const { isKaydet } = await import('@/lib/durum'); await isKaydet(gorev, mesaj, !/^Hata/.test(mesaj)); }
+  if (gorev && ['rakip', 'cj', 'trend', 'vay', 'alibaba', 'pipi'].includes(gorev) && !/bugün değil/.test(mesaj)) { const { isKaydet } = await import('@/lib/durum'); await isKaydet(gorev, mesaj, !/^Hata/.test(mesaj)); }
   return NextResponse.json({ gorev, mesaj });
 }

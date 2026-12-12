@@ -11,6 +11,7 @@ export const ASAMA: Record<string, [string, string]> = {
   abd: ['🇺🇸 ABD fırsatı', ''],
   ig: ['📸 Instagram organik', ''],
   alibaba: ['🏭 Alibaba çok satan', ''],
+  pipi: ['🎯 Pipispy reklam', ''],
 };
 
 export const tarih = (s?: string | null) => (s ? String(s).slice(0, 10).split('-').reverse().join('.') : '–');
