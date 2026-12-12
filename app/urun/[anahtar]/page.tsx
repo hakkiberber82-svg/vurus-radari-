@@ -131,8 +131,8 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
         </form>
         <form action={cjLinkEkle} className="satir" style={{ marginTop: 8 }}>
           <input type="hidden" name="anahtar" value={u.anahtar} />
-          <input name="url" placeholder="CJ ürün linkini yapıştır (cjdropshipping.com/product/…)" style={{ flex: 1, minWidth: 220 }} required />
-          <GonderButon className="ghost" bekleme="CJ'den okunuyor…">CJ linkini ekle</GonderButon>
+          <input name="url" placeholder="Tedarikçi linki: CJ, AliExpress ya da Alibaba" style={{ flex: 1, minWidth: 220 }} required />
+          <GonderButon className="ghost" bekleme="Tedarikçi okunuyor…">Tedarikçi linkini ekle</GonderButon>
         </form>
         {taslak?.shopify_id && (tedarik || []).some((t: any) => String(t.kaynak || '').startsWith('cj')) && (
           <form action={cjBaglaAksiyon} style={{ marginTop: 8 }}>

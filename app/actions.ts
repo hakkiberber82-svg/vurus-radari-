@@ -387,6 +387,7 @@ export async function linkIncele(form: FormData) {
     if (!r.ok || !r.anahtar) geri(r.mesaj);
     redirect(`/urun/${encodeURIComponent(r.anahtar!)}?mesaj=${encodeURIComponent(r.mesaj)}`);
   }
+  if (/(alibaba|aliexpress|cjdropshipping)\.com$/.test(host) || /aliexpress\./.test(host)) { const f = new FormData(); f.set('url', link); return cjUrunAnaliz(f); }
   if (/tiktok\.com$/.test(host)) geri('TikTok linkleri henüz desteklenmiyor; videodaki ürünün mağaza linkini ya da Instagram reel linkini yapıştır.');
   const handle = /\/products\/([^/?#]+)/.exec(u!.pathname)?.[1];
   if (!handle) geri('Bu link bir ürün sayfası değil. Instagram reel/post linki ya da …/products/… içeren mağaza linki yapıştır.');
@@ -503,12 +504,22 @@ export async function cjLinkEkle(form: FormData) {
   const anahtar = String(form.get('anahtar') || ''); const url = String(form.get('url') || '').trim();
   let mesaj = '';
   try {
-    const { cjLinktenTedarik } = await import('@/lib/cj');
-    const satir = await cjLinktenTedarik(anahtar, url);
     const d = db();
+    let satir: any;
+    if (/alibaba\.com/i.test(url) || /aliexpress|^\d{8,}$/i.test(url)) {
+      const ab = /alibaba\.com/i.test(url);
+      const a: any = ab ? await (await import('@/lib/arastirma')).alibabaUrun(url) : await (await import('@/lib/arastirma')).aliexpressUrun(url);
+      satir = { urun_anahtari: anahtar, kaynak: ab ? 'alibaba' : 'aliexpress', baslik: `${a.baslik}${ab && a.moq ? ` [MOQ ${a.moq} – acente siparişi]` : ''} · elle seçildi`,
+        fiyat: a.fiyatEur, para: 'EUR', fiyat_eur: a.fiyatEur, link: a.link, gorsel: a.gorsel, satis: a.satis ?? null, puan: a.puan ?? null, sira: 0, benzerlik: 1 };
+      const { data: digerleri } = await d.from('tedarikci').select('id,sira').eq('urun_anahtari', anahtar);
+      for (const x of digerleri || []) await d.from('tedarikci').update({ sira: Math.max(1, Number(x.sira || 0) + 1) }).eq('id', x.id);
+    } else {
+      const { cjLinktenTedarik } = await import('@/lib/cj');
+      satir = await cjLinktenTedarik(anahtar, url);
+    }
     await d.from('tedarikci').delete().eq('urun_anahtari', anahtar).eq('link', satir.link);
     await d.from('tedarikci').insert(satir);
-    mesaj = `✅ CJ tedarikçi eklendi: ${satir.fiyat_eur != null ? satir.fiyat_eur.toFixed(2).replace('.', ',') + ' €' : 'fiyat ?'}${satir.kaynak === 'cj-DE' ? ' · Almanya deposu' : ' · Çin deposu'}. Mağazaya eklerken bu tedarikçi kullanılır.`;
+    mesaj = `✅ Tedarikçi eklendi ve seçildi (${satir.kaynak}): ${satir.fiyat_eur != null ? Number(satir.fiyat_eur).toFixed(2).replace('.', ',') + ' €' : 'fiyat ?'}${satir.kaynak === 'cj-DE' ? ' · Almanya deposu' : satir.kaynak === 'alibaba' ? ' · siparişi acente verir' : ''}. Sayfa ve görseller bu ürünün fotoğrafından üretilir.`;
   } catch (e: any) { mesaj = '❌ ' + String(e?.message || e).slice(0, 200); }
   redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(mesaj)}`);
 }
@@ -520,7 +531,12 @@ export async function cjUrunAnaliz(form: FormData) {
   const git = (m: string) => redirect('/analiz?mesaj=' + encodeURIComponent(m));
   let satir: any; let anahtar = '';
   try {
-    if (/aliexpress|^\d{8,}$/i.test(url)) {
+    if (/alibaba\.com/i.test(url)) {
+      const { alibabaUrun } = await import('@/lib/arastirma');
+      const a = await alibabaUrun(url);
+      anahtar = `ab:${a.id}`;
+      satir = { kaynak: 'alibaba', baslik: `${a.baslik}${a.moq ? ` [MOQ ${a.moq} – acente siparişi]` : ''} · elle seçildi`, fiyat: a.fiyatEur, para: 'EUR', fiyat_eur: a.fiyatEur, link: a.link, gorsel: a.gorsel, satis: null, puan: null, sira: 0, benzerlik: 1 };
+    } else if (/aliexpress|^\d{8,}$/i.test(url)) {
       // AliExpress linki (uygulamanın kısa linki dahil)
       const { aliexpressUrun } = await import('@/lib/arastirma');
       const a = await aliexpressUrun(url);
@@ -532,7 +548,7 @@ export async function cjUrunAnaliz(form: FormData) {
       anahtar = `cj:${String(satir.link).match(/-p-([\w-]+)\.html/)?.[1]}`;
     }
   } catch (e: any) { git('❌ ' + String(e?.message || e).slice(0, 200)); }
-  const ad = String(satir.baslik).split(' [CJ')[0].replace(' · elle seçildi', '').trim();
+  const ad = String(satir.baslik).split(' [CJ')[0].split(' [MOQ')[0].replace(' · elle seçildi', '').trim();
   const d = db();
   const { error } = await d.from('urunler').upsert({
     anahtar, ulke: 'DE', ad, ornek_link: satir.link, gorsel_url: satir.gorsel, magazalar: [], magaza_sayisi: 0, asama: 'izleniyor',

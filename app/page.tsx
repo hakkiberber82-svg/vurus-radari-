@@ -204,7 +204,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
       )}
       {gunModu && (
         <form action={linkIncele} className="pn link-kutu" aria-label="Link ile ürün incele">
-          <label htmlFor="lnk"><b>📎 Gördüğün ürünü incelet</b><small>Instagram reel/post ya da bir mağazanın ürün linkini yapıştır: problem puanı, Amazon.de kontrolü ve tedarikçi gelir. Otomatik eklenmez.</small></label>
+          <label htmlFor="lnk"><b>📎 Gördüğün ürünü incelet</b><small>Instagram reel/post, bir mağazanın ürün linki ya da tedarikçi linki (Alibaba, AliExpress, CJ) yapıştır: problem puanı, Amazon.de kontrolü ve tedarikçi gelir. Otomatik eklenmez.</small></label>
           <div><input id="lnk" name="link" type="url" inputMode="url" placeholder="https://www.instagram.com/reel/…" required />
           <GonderButon bekleme="İnceleniyor…|Video/sayfa okunuyor ve ürün çıkarılıyor (~1 dk).">İncele</GonderButon></div>
         </form>

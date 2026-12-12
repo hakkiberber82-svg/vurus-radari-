@@ -22,6 +22,7 @@ const metin = (v: any): string => Array.isArray(v) ? v.map(x => typeof x === 'st
 export type Tedarik = { gorseller: string[]; ozellikler: string; aciklama: string; kargo: string };
 export async function tedarikDetayi(link: string): Promise<Tedarik | null> {
   if (/cjdropshipping/i.test(link)) { const { cjDetay } = await import('./cj'); return cjDetay(link).catch(() => null); }
+  if (/alibaba\.com/i.test(link)) return alibabaDetay(link);
   const id = (link.match(/item\/(\d+)/) || [])[1];
   if (!id) return null;
   const [x] = await senkron('piotrv1001~aliexpress-product-details-scraper', { productIds: [id], shipTo: 'DE', currency: 'EUR', maxItems: 1, includeDescription: true }, 0.03);
@@ -75,4 +76,43 @@ export async function aliexpressUrun(link: string) {
     satis: sayi(ilk(x, ['orders', 'sold', 'tradeCount', 'salesCount'])), puan: sayi(ilk(x, ['rating', 'averageStar', 'starRating', 'evaluation.rating'])),
     link: `https://www.aliexpress.com/item/${id}.html`,
   };
+}
+
+// 🏭 Alibaba ürünü (link ile). Toptan (MOQ) olduğu için siparişi dropshipping acentesi verir; biz sayfa + görsel üretiriz.
+const ALIBABA = 'piotrv1001~alibaba-product-details-scraper';
+const alibabaHam = async (link: string) => (await senkron(ALIBABA, { productUrls: [link], maxItems: 1 }, 0.03, 90))[0] || null;
+const sayiAl = (v: any) => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[^0-9.,]/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null; };
+const gorselListe = (x: any) => {
+  const g = ilk(x, ['images', 'imageUrls', 'productImages', 'gallery', 'media.images', 'image']) || [];
+  return (Array.isArray(g) ? g : [g]).map((v: any) => typeof v === 'string' ? v : v?.url || v?.src || v?.fullPathImageURI || '').filter(Boolean)
+    .map((v: string) => v.startsWith('//') ? `https:${v}` : v).slice(0, 10);
+};
+
+export async function alibabaUrun(link: string) {
+  if (!/alibaba\.com/i.test(link)) throw new Error('Alibaba linki değil.');
+  const x = await alibabaHam(link);
+  if (!x) throw new Error('Alibaba ürünü okunamadı (link doğru mu? bir süre sonra tekrar dene).');
+  // Fiyat: en düşük adet kademesindeki birim fiyat (acentenin küçük siparişte ödeyeceği fiyata en yakın)
+  const kademeler: any[] = ilk(x, ['priceTiers', 'ladderPrices', 'quantityPrices', 'prices', 'price.tiers']) || [];
+  const kademeFiyat = Array.isArray(kademeler) && kademeler.length ? sayiAl(kademeler[0]?.price ?? kademeler[0]?.unitPrice ?? kademeler[0]?.value ?? kademeler[0]) : null;
+  const fiyat = kademeFiyat ?? sayiAl(ilk(x, ['price.max', 'maxPrice', 'priceMax', 'price.value', 'price', 'priceRange']));
+  const para = String(ilk(x, ['currency', 'price.currency', 'priceCurrency']) || 'USD').toUpperCase();
+  const { USD_EUR } = await import('./cj');
+  const eur = fiyat == null ? null : Math.round((para === 'EUR' ? fiyat : fiyat * USD_EUR) * 100) / 100;
+  const moq = sayiAl(ilk(x, ['moq', 'minOrder', 'minimumOrderQuantity', 'minOrderQuantity']));
+  const gorseller = gorselListe(x);
+  const id = (link.match(/(\d{10,})/) || [])[1] || String(ilk(x, ['id', 'productId']) || Date.now());
+  return {
+    id, baslik: String(ilk(x, ['title', 'productTitle', 'name', 'subject']) || 'Alibaba ürünü').slice(0, 220), fiyatEur: eur, moq,
+    gorsel: gorseller[0] || null, gorseller, link: link.split('?')[0],
+    ozellikler: metin(ilk(x, ['specifications', 'attributes', 'properties', 'specs'])).slice(0, 1500),
+  };
+}
+
+export async function alibabaDetay(link: string): Promise<Tedarik | null> {
+  const x = await alibabaHam(link).catch(() => null);
+  if (!x) return null;
+  return { gorseller: gorselListe(x), ozellikler: metin(ilk(x, ['specifications', 'attributes', 'properties', 'specs'])).slice(0, 1500),
+    aciklama: String(ilk(x, ['description', 'descriptionText']) || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 1500),
+    kargo: `Toptan tedarikçi (Alibaba). Sipariş dropshipping acentesi üzerinden; MOQ ${sayiAl(ilk(x, ['moq', 'minOrder', 'minimumOrderQuantity'])) ?? '?'}.` };
 }
