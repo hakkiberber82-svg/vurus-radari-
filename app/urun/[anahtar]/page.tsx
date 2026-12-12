@@ -55,6 +55,8 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
         <PuanCubugu d={u.puan_detay} />
         <dl className="dl" style={{ marginTop: 10 }}>
           {u.problem_puan != null && <><dt>🧩 Problem puanı</dt><dd><b>{u.problem_puan}</b>/100 · {u.problem_analiz?.problem_tr || '–'}{u.hedef_kitle ? ` · ${u.hedef_kitle}` : ''}<div className="sm mu">{u.problem_analiz?.not}{u.problem_analiz ? ` (aciliyet ${u.problem_analiz.aciliyet}/10, wow ${u.problem_analiz.wow}/10, videoda anlatılabilirlik ${u.problem_analiz.gosterilebilir}/10)` : ''}</div></dd></>}
+          {u.puan_detay?.ig && <><dt>📸 Instagram</dt><dd><a href={u.puan_detay.ig.url} target="_blank" rel="noopener noreferrer">@{u.puan_detay.ig.sahip}</a> · {Number(u.puan_detay.ig.izlenme || 0).toLocaleString('de-DE')} izlenme · {Number(u.puan_detay.ig.begeni || 0).toLocaleString('de-DE')} beğeni
+            {u.puan_detay.ig.yorum ? <div style={{ marginTop: 4 }}><b style={{ color: 'var(--ok)' }}>💬 Satın alma niyeti: ~{u.puan_detay.ig.yorum.tahmin} kişi</b> <span className="sm mu">({u.puan_detay.ig.yorum.toplam} yorumun {u.puan_detay.ig.yorum.ornek} tanesi okundu, {u.puan_detay.ig.yorum.niyet} tanesi "link / nereden alırım / istiyorum"{u.puan_detay.ig.yorum.kelime ? ` ya da "${String(u.puan_detay.ig.yorum.kelime).toUpperCase()}" çağrısı` : ''})</span></div> : <div className="sm mu">Satın alma yorumu henüz sayılmadı (sayaç 12.12. itibarıyla yeni reellerde çalışıyor).</div>}</dd></>}
           <dt>Mağazalar</dt><dd>{(u.magazalar || []).join(', ')}</dd>
           <dt>Bu ürünün aktif reklamı</dt><dd>{u.aktif_reklam} · son 7 gün {u.son7}</dd>
           <dt>İlk reklam</dt><dd>{tarih(u.ilk_reklam)}</dd>

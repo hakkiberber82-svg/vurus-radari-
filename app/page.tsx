@@ -87,7 +87,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const gunAdaylari = secimListe ?? yedekAdaylar;
   // 🆕 Son 24 saatte bulunan ürünler, kaynağa göre (ana ekranda "nerede bu ürünler?" sorusu kalmasın)
   const gun1 = new Date(Date.now() - 26 * 3_600_000).toISOString();
-  const { data: yeniler } = gunModu ? await d.from('urunler').select('anahtar,ad,gorsel_url,asama,problem_analiz,problem_puan,puan,kural_disi').eq('ulke', ulke).gte('ilk_goruldu', gun1).order('puan', { ascending: false }).limit(200) : { data: [] as any[] };
+  const { data: yeniler } = gunModu ? await d.from('urunler').select('anahtar,ad,gorsel_url,asama,problem_analiz,problem_puan,puan,kural_disi,puan_detay').eq('ulke', ulke).gte('ilk_goruldu', gun1).order('puan', { ascending: false }).limit(200) : { data: [] as any[] };
   const yeniKaynak = (u: any) => podMu(u) ? '🎨 POD' : u.asama === 'pipi' ? '🎯 Pipispy' : u.asama === 'alibaba' ? '🏭 Alibaba' : u.asama === 'ig' ? '📸 Instagram' : u.asama === 'cj' ? '📦 CJ' : u.asama === 'abd' ? '🇺🇸 ABD' : u.asama === 'rakip' ? '🏪 Rakip' : '🇩🇪 Meta';
   // Sadece işe yarayanlar: problem puanı ≥ 50, yasaklı kategori (takviye, kozmetik, tıbbi…) değil, riskli/sıradan değil
   const isimMetni = (u: any) => `${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`;
@@ -232,6 +232,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                     <span style={bg(u.gorsel_url)} />
                     <small>{String(u.problem_analiz?.urun_adi_de || u.problem_analiz?.urun_adi || u.ad).slice(0, 44)}</small>
                     {u.problem_puan != null && <em>🧩 {u.problem_puan}{yeniPazar.get(u.anahtar)?.durum === 'bitti' ? ` · 🛒 ${yeniPazar.get(u.anahtar)?.karar === 'yok' ? 'Amazon\'da yok' : 'Amazon iyi'}` : ' · 🛒 ?'}</em>}
+                    {(u.puan_detay?.ig?.yorum?.tahmin ?? 0) > 0 && <small style={{ display: 'block', color: 'var(--ok)', fontWeight: 700 }}>💬 ~{u.puan_detay.ig.yorum.tahmin} kişi almak istiyor</small>}
                   </a>
                 ))}
               </div>
