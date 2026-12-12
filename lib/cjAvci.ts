@@ -50,6 +50,11 @@ export async function cjAvla(): Promise<string> {
     const ornek = [...ham.values()].slice(0, 3).map((p: any) => `listelenme ${p.listedNum ?? '?'}, ${p.createAt ? Math.round((simdi - Number(p.createAt)) / GUN) + ' gün' : 'tarih ?'}`).join(' | ');
     return `CJ avcısı: ${ham.size} ürün okundu, kriterlere uyan yeni ürün yok (zaten radarda olan: ${[...ham.keys()].filter(id => eski.has('cj:' + id)).length}). Örnek: ${ornek}`;
   }
+  const { doymuslariBul } = await import('./yenilik');
+  const doymus = await doymuslariBul(adaylar.map(a => a.ad));
+  const taze = adaylar.filter((_, i) => !doymus.has(i));
+  adaylar.length = 0; adaylar.push(...taze);
+  if (!adaylar.length) return `CJ avcısı: yükselen ürünlerin hepsi Almanya'da doymuş klasik ürünler.`;
   const { problemSuz, problemAlanlari } = await import('./problem');
   const suzulen = await problemSuz(adaylar, a => a.ad, a => [String(a.p.threeCategoryName || a.p.twoCategoryName || '')]);
   if (!suzulen.length) return `CJ avcısı: ${ham.size} ürün okundu, ${adaylar.length} hızla yükselen var ama hiçbiri problem çözen çıkmadı. İlk 5: ${adaylar.slice(0, 5).map(a => a.ad.slice(0, 40)).join(' · ')}`;

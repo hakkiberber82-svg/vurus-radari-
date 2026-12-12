@@ -91,8 +91,10 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const yeniKaynak = (u: any) => podMu(u) ? '🎨 POD' : u.asama === 'alibaba' ? '🏭 Alibaba' : u.asama === 'ig' ? '📸 Instagram' : u.asama === 'cj' ? '📦 CJ' : u.asama === 'abd' ? '🇺🇸 ABD' : u.asama === 'rakip' ? '🏪 Rakip' : '🇩🇪 Meta';
   // Sadece işe yarayanlar: problem puanı ≥ 50, yasaklı kategori (takviye, kozmetik, tıbbi…) değil, riskli/sıradan değil
   const isimMetni = (u: any) => `${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`;
+  const yeniPazar: Map<string, any> = (yeniler || []).length ? await pazarSonuclari((yeniler || []).map((u: any) => u.anahtar)).catch(() => new Map()) : new Map();
   const yeniGruplar = ['🇩🇪 Meta', '📸 Instagram', '🏭 Alibaba', '📦 CJ', '🇺🇸 ABD', '🏪 Rakip', '🎨 POD'].map(k => ({ k, l: (yeniler || []).filter((u: any) => !u.kural_disi && yeniKaynak(u) === k
-    && !ELE.test(isimMetni(u)) && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true && (k === '🎨 POD' || (u.problem_puan ?? 0) >= 50))
+    && !ELE.test(isimMetni(u)) && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true && (k === '🎨 POD' || (u.problem_puan ?? 0) >= 50)
+    && !['ucuz', 'dikkat'].includes(String(yeniPazar.get(u.anahtar)?.karar)))
     .sort((a: any, b: any) => (b.problem_puan ?? 0) - (a.problem_puan ?? 0)) })).filter(g => g.l.length);
   // 📸 Instagram'ın bulduğu mağazalar ve onlardan gelen ürünler
   const { data: igT } = gunModu ? await d.from('taramalar').select('ozet,bitti').eq('platform', 'ig').eq('durum', 'bitti').order('basladi', { ascending: false }).limit(3) : { data: [] as any[] };
@@ -222,7 +224,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                   <a key={u.anahtar} href={`/urun/${encodeURIComponent(u.anahtar)}`} className="yatay-kart">
                     <span style={bg(u.gorsel_url)} />
                     <small>{String(u.problem_analiz?.urun_adi_de || u.problem_analiz?.urun_adi || u.ad).slice(0, 44)}</small>
-                    {u.problem_puan != null && <em>🧩 {u.problem_puan}</em>}
+                    {u.problem_puan != null && <em>🧩 {u.problem_puan}{yeniPazar.get(u.anahtar)?.durum === 'bitti' ? ` · 🛒 ${yeniPazar.get(u.anahtar)?.karar === 'yok' ? 'Amazon\'da yok' : 'Amazon iyi'}` : ' · 🛒 ?'}</em>}
                   </a>
                 ))}
               </div>

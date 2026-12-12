@@ -5,7 +5,7 @@ import { db } from './db';
 
 const AKTOR = 'blueskyscraper~alibaba-products-scraper';
 const API = 'https://api.apify.com/v2';
-export const ALIBABA_KELIMELER = ['viral tiktok gadget', 'new home gadget', 'kitchen gadget new', 'pet gadget', 'car accessories gadget', 'cleaning tool new', 'baby safety gadget', 'storage organizer new', 'travel gadget', 'garden tool new', 'bathroom gadget', 'outdoor camping gadget'];
+export const ALIBABA_KELIMELER = ['2026 new arrival gadget', 'innovative home product 2026', 'creative kitchen tool new', 'new pet product 2026', 'innovative car gadget', 'new cleaning gadget 2026', 'creative baby product', 'new design storage', 'innovative travel product', 'new garden gadget 2026', 'unique gift gadget', 'patented household gadget'];
 
 export async function alibabaAvla(elle = false): Promise<string> {
   const t = process.env.APIFY_TOKEN; if (!t) return 'APIFY_TOKEN eksik.';
@@ -27,6 +27,12 @@ export async function alibabaAvla(elle = false): Promise<string> {
     return !ELE.test(String(x.title)) && !podMu({ ad: x.title }) && (Number(x.soldCount || 0) >= 30 || x.hasVideo) && Number(x.priceMax ?? x.priceMin ?? 99) <= 10;
   }).sort((a, b) => Number(b.soldCount || 0) - Number(a.soldCount || 0)).slice(0, 60);
   if (!adaylar.length) return `Alibaba: ${ham.length} ürün okundu, kriterlere uyan yeni ürün yok.`;
+  // Doymuş klasikleri puanlamadan ele (tüy rulosu, su pınarı…)
+  const { doymuslariBul } = await import('./yenilik');
+  const doymus = await doymuslariBul(adaylar.map(a => String(a.title)));
+  const yeniAdaylar = adaylar.filter((_, i) => !doymus.has(i));
+  adaylar.length = 0; adaylar.push(...yeniAdaylar);
+  if (!adaylar.length) return `Alibaba: ${ham.length} ürün okundu; çok satanların hepsi Almanya'da doymuş klasik ürünler, yeni bir şey yok.`;
   const { problemSuz, problemAlanlari } = await import('./problem');
   const suzulen = await problemSuz(adaylar, a => String(a.title), a => [String(a.category || '')]);
   const { USD_EUR } = await import('./cj');
@@ -57,5 +63,5 @@ export async function alibabaAvla(elle = false): Promise<string> {
     await pazarBaslat(anahtar, kel || String(a.title)).catch(() => null);
   }
   try { const { vayGuncelle } = await import('./vay'); await vayGuncelle(30); } catch { /* */ }
-  return `🏭 Alibaba: ${ham.length} ürün okundu, ${adaylar.length} çok satan/videolu, ${n} problem çözen radara eklendi; en iyi ${enIyi.length} için Amazon.de kontrolü başladı.`;
+  return `🏭 Alibaba: ${ham.length} ürün okundu, ${doymus.size} doymuş klasik elendi, ${adaylar.length} yeni aday, ${n} problem çözen radara eklendi; en iyi ${enIyi.length} için Amazon.de kontrolü başladı.`;
 }
