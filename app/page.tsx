@@ -89,7 +89,11 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const gun1 = new Date(Date.now() - 26 * 3_600_000).toISOString();
   const { data: yeniler } = gunModu ? await d.from('urunler').select('anahtar,ad,gorsel_url,asama,problem_analiz,problem_puan,puan,kural_disi').eq('ulke', ulke).gte('ilk_goruldu', gun1).order('puan', { ascending: false }).limit(200) : { data: [] as any[] };
   const yeniKaynak = (u: any) => podMu(u) ? '🎨 POD' : u.asama === 'cj' ? '📦 CJ' : u.asama === 'abd' ? '🇺🇸 ABD' : u.asama === 'rakip' ? '🏪 Rakip' : '🇩🇪 Meta';
-  const yeniGruplar = ['🇩🇪 Meta', '📦 CJ', '🇺🇸 ABD', '🏪 Rakip', '🎨 POD'].map(k => ({ k, l: (yeniler || []).filter((u: any) => !u.kural_disi && yeniKaynak(u) === k) })).filter(g => g.l.length);
+  // Sadece işe yarayanlar: problem puanı ≥ 50, yasaklı kategori (takviye, kozmetik, tıbbi…) değil, riskli/sıradan değil
+  const isimMetni = (u: any) => `${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`;
+  const yeniGruplar = ['🇩🇪 Meta', '📦 CJ', '🇺🇸 ABD', '🏪 Rakip', '🎨 POD'].map(k => ({ k, l: (yeniler || []).filter((u: any) => !u.kural_disi && yeniKaynak(u) === k
+    && !ELE.test(isimMetni(u)) && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true && (k === '🎨 POD' || (u.problem_puan ?? 0) >= 50))
+    .sort((a: any, b: any) => (b.problem_puan ?? 0) - (a.problem_puan ?? 0)) })).filter(g => g.l.length);
   // 📸 Instagram'ın bulduğu mağazalar ve onlardan gelen ürünler
   const { data: igT } = gunModu ? await d.from('taramalar').select('ozet,bitti').eq('platform', 'ig').eq('durum', 'bitti').order('basladi', { ascending: false }).limit(3) : { data: [] as any[] };
   const igMagazalar: string[] = Array.from(new Set<string>((igT || []).flatMap((x: any) => x.ozet?.magazalar || [])));
@@ -202,7 +206,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
       {gunModu && yeniGruplar.length > 0 && (
         <section className="pn" style={{ padding: '14px 16px' }} aria-label="Bugün bulunanlar">
           <h2 style={{ margin: '0 0 4px' }}>🆕 Bugün bulunanlar</h2>
-          <p className="mu sm" style={{ margin: '0 0 8px' }}>Son taramalarda radara giren yeni ürünler, kaynağa göre. Puanı yüksek olan solda. Ürüne dokun: detay, tedarikçi ve Ekle.</p>
+          <p className="mu sm" style={{ margin: '0 0 8px' }}>Son taramalarda bulunan yeni ürünlerden sadece bir derdi çözenler (problem puanı 50+), yasaklı kategoriler hariç. En güçlü solda. Ürüne dokun: detay, tedarikçi ve Ekle.</p>
           {yeniGruplar.map(g => (
             <div key={g.k} style={{ marginBottom: 12 }}>
               <b className="sm">{g.k} · {g.l.length}</b>
