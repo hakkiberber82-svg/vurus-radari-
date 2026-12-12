@@ -153,6 +153,7 @@ Kurallar:
 - Tedarikçi listesinden "Ürün"ü EN İYİ anlatan adayı seç (tedarikci_sec = sıra numarası). Hiçbiri aynı ürün değilse 0 yaz ve tedarik_notu alanında Türkçe kısaca nedenini söyle.
 - Karşılaştırma tablosu başka bir markayı değil "herkömmliche Lösungen" genel alternatifini karşılaştırır ve dürüst olur.
 - "Tedarikçi ürün sayfası" ve "Amazon.com araştırması" verilirse: ölçü, malzeme, kapasite, kutu içeriği gibi GERÇEK bilgileri buradan al (uydurma). Amazon metnini ve cümlelerini KOPYALAMA; müşteri yorumlarındaki övgüleri fayda maddelerine, şikâyetleri SSS'e (dürüst cevapla) çevir.
+- MALZEME ve TEKNİK İDDİA KURALI: Tedarikçi verisi Çin'den gelir ve sık sık yanlıştır (ör. metal iskeletli masaya "Material: Wood" yazar). Malzemeyi PARÇA PARÇA yaz (Gestell/Rahmen, Platte, Bezug…) ve sadece veri o parça için AÇIKÇA söylüyorsa. Emin değilsen "Holzoptik", "robustes Gestell" gibi tarafsız ifade kullan ya da malzemeden hiç bahsetme; SSS'e malzeme sorusu koyma. "Laut Hersteller" diye belirsiz veri aktarma. Elektrikli parçalarda (Steckdose, Akku) güç, sertifika (CE, VDE, TÜV) veya güvenlik iddiası UYDURMA.
 - Sadece istenen JSON'u döndür.`;
   const istek = `Ürün: ${o.ad}
 Rakip sayfa başlığı (anlamak için): ${o.rakipBaslik || '-'}
