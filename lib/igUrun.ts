@@ -92,13 +92,30 @@ export async function igLinkIncele(link: string): Promise<{ ok: boolean; mesaj: 
 // 🎵 TikTok linki (vm.tiktok.com/… kısa linkleri dahil): video + ilk yorumlar → ürün → radar (Instagram ile aynı akış)
 export async function ttLinkIncele(link: string): Promise<{ ok: boolean; mesaj: string; anahtar?: string }> {
   const t = process.env.APIFY_TOKEN; if (!t) return { ok: false, mesaj: 'APIFY_TOKEN eksik.' };
-  let tam = link;
-  try { const r0 = await fetch(link, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' }, signal: AbortSignal.timeout(10_000) }); if (/tiktok\.com\/@[^/]+\/(video|photo)\//.test(r0.url)) tam = r0.url.split('?')[0]; } catch { /* kısa link de çalışabilir */ }
+  // Kısa linki (vm.tiktok.com / tiktok.com/t/…) tam video linkine çevir: yönlendirmeleri tek tek izle
+  let tam = link.split('?')[0];
+  const tamMi = (u: string) => /tiktok\.com\/@[^/]+\/(video|photo)\/\d+/.test(u);
+  if (!tamMi(tam)) {
+    let simdiki = link, id: string | null = null;
+    for (let i = 0; i < 6; i++) {
+      try {
+        const r0 = await fetch(simdiki, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' }, signal: AbortSignal.timeout(10_000) });
+        const yer = r0.headers.get('location');
+        const bak = yer ? new URL(yer, simdiki).toString() : '';
+        if (bak && tamMi(bak)) { tam = bak.split('?')[0]; break; }
+        id = /\/(?:video|v)\/(\d{15,22})/.exec(bak)?.[1] || id;
+        if (!yer) { const html = await r0.text().catch(() => ''); const m = /https:\/\/www\.tiktok\.com\/@[\w.\-]+\/video\/\d+/.exec(html); if (m) tam = m[0]; else { const vid = /"(?:id|itemId|aweme_id)"\s*:\s*"(\d{15,22})"/.exec(html)?.[1]; if (vid) id = vid; } break; }
+        simdiki = bak;
+      } catch { break; }
+    }
+    if (!tamMi(tam) && id) tam = `https://www.tiktok.com/@tiktok/video/${id}`;
+    if (!tamMi(tam)) return { ok: false, mesaj: 'TikTok kısa linki açılamadı. TikTok uygulamasında "Teilen → Link kopieren" yerine videoyu tarayıcıda açıp adres çubuğundaki uzun linki (tiktok.com/@…/video/…) yapıştır.' };
+  }
   const r = await fetch(`${API}/acts/clockworks~tiktok-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(t)}&timeout=150&maxTotalChargeUsd=0.08`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ postURLs: [tam], resultsPerPage: 1, commentsPerPost: 30, shouldDownloadVideos: false, shouldDownloadCovers: true }), signal: AbortSignal.timeout(180_000),
   }).catch(() => null);
-  if (!r?.ok) return { ok: false, mesaj: `TikTok okunamadı${r ? ` (${r.status})` : ''}. Link herkese açık bir video mu?` };
+  if (!r?.ok) { const hata = r ? String((await r.json().catch(() => null))?.error?.message || '').slice(0, 160) : ''; return { ok: false, mesaj: `TikTok okunamadı${r ? ` (${r.status})` : ''}${hata ? `: ${hata}` : ''}. Link: ${tam}` }; }
   const items = await r.json().catch(() => []);
   const p = (items || []).find((x: any) => x && (x.text || x.videoMeta));
   if (!p) return { ok: false, mesaj: 'Bu linkte video bilgisi bulunamadı (gizli ya da silinmiş olabilir).' };
