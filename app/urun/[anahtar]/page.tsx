@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { ASAMA, PuanCubugu, kutuphaneAra, para, sayiYaz, tarih } from '@/components/Ufak';
-import { aiTaslakUret, cjBaglaAksiyon, cjLinkEkle, karKaydet, notKaydet, pazarKontrol, zincirKontrol, shopifyGonder, tedarikBul, tekTusEkle } from '../../actions';
+import { aiTaslakUret, cjBaglaAksiyon, cjLinkEkle, karKaydet, notKaydet, pazarKontrol, zincirKontrol, shopifyGonder, tedarikBul, tekTusEkle, tedarikciSec } from '../../actions';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 import { ABD_SONUC } from '@/lib/abd';
 
@@ -103,10 +103,12 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
         ) : <p className="sm mu" style={{ marginTop: 10 }}>Alış fiyatını gir ya da aşağıdan tedarikçi bul; kâr otomatik hesaplanır.</p>}
 
         <h3 style={{ marginTop: 18 }}>Tedarikçiler (AliExpress, fotoğrafla arama)</h3>
+        <p className="sm mu">Sayfa ve görseller ⭐ seçili tedarikçinin fotoğrafından üretilir. Rakibin ürünüyle aynı olanı seç; yanlış ürün seçiliyse "Doğru ürün bu, seç"e bas.</p>
         {tedarik?.length ? (
           <div className="liste" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(170px,1fr))', gap: 12, marginTop: 10 }}>
-            {tedarik.map((t: any) => (
-              <a key={t.id} href={t.link} target="_blank" rel="noopener noreferrer" className="kart" style={{ color: 'var(--tx)' }}>
+            {tedarik.map((t: any, i: number) => (
+              <div key={t.id} style={{ display: 'grid', gap: 6, outline: i === 0 ? '3px solid var(--plaka)' : 'none', borderRadius: 14 }}>
+              <a href={t.link} target="_blank" rel="noopener noreferrer" className="kart" style={{ color: 'var(--tx)' }}>
                 <span className="kart-g" style={{ aspectRatio: '1/1', ...(t.gorsel ? { backgroundImage: `url("${String(t.gorsel).replace(/"/g, '%22')}")` } : {}) }} />
                 <span className="kart-ic" style={{ padding: 10, gap: 4 }}>
                   <b style={{ fontSize: 20, fontFamily: 'var(--display)' }}>{t.fiyat_eur != null ? para(t.fiyat_eur) : `${t.fiyat ?? '–'} ${t.para || ''}`}</b>
@@ -114,6 +116,9 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
                   <span className="sm mu">{t.satis ? `${sayiYaz(t.satis)} satış` : ''}{t.puan ? ` · ${t.puan}★` : ''}</span>
                 </span>
               </a>
+              {i === 0 ? <small style={{ textAlign: 'center', fontWeight: 700 }}>⭐ Seçili tedarikçi</small>
+                : <form action={tedarikciSec}><input type="hidden" name="anahtar" value={anahtar} /><input type="hidden" name="id" value={t.id} /><button className="ghost" style={{ width: '100%' }}>✅ Doğru ürün bu, seç</button></form>}
+              </div>
             ))}
           </div>
         ) : araniyor ? <p className="bilgi">⏳ Tedarikçi aranıyor… (sayfa kendiliğinden yenilenir)</p>

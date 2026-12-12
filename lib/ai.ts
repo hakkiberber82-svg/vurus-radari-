@@ -600,3 +600,25 @@ export async function konuGorseli(konu: GorselKonu, referansUrl: string | null, 
   }).catch(() => []))[0];
   return b64 ? yukle(b64Bayt(b64), `${klasor}/ozellik-${Date.now()}.png`) : null;
 }
+
+// 🔎 Tedarikçi görsellerinden hangileri rakibin ürünüyle AYNI ürün? (fotoğrafla arama bazen benzer renk/sahneye takılır:
+// "katlanır çanta" yerine "plaj sırt çantası" getirir). Sonuç: aynı olanların sıra numaraları, en benzer önce. Hata olursa null.
+export async function ayniUrunGorselSec(rakipUrl: string, adayUrller: string[], urunAdi: string): Promise<number[] | null> {
+  const k = process.env.ANTHROPIC_API_KEY;
+  if (!k || !rakipUrl || !adayUrller.length) return null;
+  const content: any[] = [{ type: 'text', text: `REFERANS (satmak istediğimiz ürün: "${urunAdi}"):` }, { type: 'image', source: { type: 'url', url: rakipUrl } }];
+  adayUrller.forEach((u, i) => content.push({ type: 'text', text: `Aday ${i}:` }, { type: 'image', source: { type: 'url', url: u } }));
+  content.push({ type: 'text', text: `Hangi adaylar REFERANSTAKİ ürünle AYNI ürün (aynı tip, aynı şekil/yapı, aynı kullanım; renk ve arka plan farkı önemsiz)? Benzer sahne, benzer renk ya da aynı kategoride FARKLI ürün (ör. katlanır alışveriş çantası yerine plaj sırt çantası) AYNI DEĞİLDİR. Sadece JSON döndür: {"ayni":[en benzer önce aday numaraları]} – hiçbiri aynı değilse {"ayni":[]}` });
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5', max_tokens: 300, messages: [{ role: 'user', content }] }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const t = (j.content || []).map((c: any) => c.text || '').join('');
+    const d = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+    return Array.isArray(d?.ayni) ? d.ayni.map(Number).filter((n: number) => n >= 0 && n < adayUrller.length) : null;
+  } catch { return null; }
+}

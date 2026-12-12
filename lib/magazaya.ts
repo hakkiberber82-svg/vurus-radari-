@@ -17,9 +17,17 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   const { ELE } = await import('./abd');
   if (ELE.test(String(u.ad || '')) || u.problem_analiz?.riskli === true) return { ok: false, mesaj: `⛔ Bu ürün eklenemez: ${u.problem_analiz?.risk_nedeni || "tıbbi cihaz / takviye / kozmetik / kişiye özel ya da marka ürünü. Almanya'da ek izin (MDR/IVDR, CPNP) ya da marka hakkı gerekir."}` };
   const { data: td } = await d.from('tedarikci').select('*').eq('urun_anahtari', anahtar).order('sira').limit(5);
-  const adaylar = (td || []).filter((t: any) => t.gorsel);
+  let adaylar = (td || []).filter((t: any) => t.gorsel);
+  if (!adaylar.length) return { ok: false, mesaj: 'Tedarikçi fotoğrafı yok. Önce tedarikçi bulunmalı (görseller rakibin değil, tedarikçinin fotoğrafından üretilir).' };
+  // Görsel eşleşme kapısı: tedarikçi gerçekten AYNI ürün mü? (CJ/elle bağlanan tedarikçi güvenilir sayılır.)
+  // Yanlış tedarikçiyle sayfa+görsel üretmek hem krediyi yakar hem de müşteriye yanlış ürün gösterir.
+  if (u.gorsel_url && !/^cj/.test(String(adaylar[0].kaynak || '')) && !String(adaylar[0].baslik || '').includes('elle seçildi')) {
+    const { ayniUrunGorselSec } = await import('./ai');
+    const es = await ayniUrunGorselSec(String(u.gorsel_url), adaylar.map((t: any) => String(t.gorsel)), String(u.problem_analiz?.urun_adi_de || u.ad));
+    if (es && !es.length) return { ok: false, mesaj: '⛔ Bulunan tedarikçilerin hiçbiri rakibin ürünüyle aynı ürün değil (fotoğrafla arama yanlış ürün getirdi). Kredi harcanmadı. Ürün sayfasındaki tedarikçi listesinden doğru olanın linkini "CJ linkini ekle / tedarikçi linki" kutusuna yapıştır ya da tedarikçiyi yeniden ara.' };
+    if (es?.length) adaylar = es.map(i => adaylar[i]);
+  }
   let ref = adaylar[0];
-  if (!ref) return { ok: false, mesaj: 'Tedarikçi fotoğrafı yok. Önce tedarikçi bulunmalı (görseller rakibin değil, tedarikçinin fotoğrafından üretilir).' };
   const { data: rk } = await d.from('reklamlar').select('metin').eq('urun_anahtari', anahtar).not('metin', 'is', null).limit(6);
   const alis = u.alis != null ? Number(u.alis) : ref.fiyat_eur != null ? Number(ref.fiyat_eur) : null;
   // Araştırma (paralel, ~1 dk): tedarikçinin gerçek ürün sayfası + Amazon.com'daki aynı ürünler

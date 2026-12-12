@@ -450,6 +450,19 @@ export async function podPrintfulTamamla(form: FormData) {
 }
 
 // Elle bulunan CJ linkini ana tedarikçi yap
+export async function tedarikciSec(form: FormData) {
+  const anahtar = String(form.get('anahtar')); const id = String(form.get('id'));
+  const d = db();
+  const { data: t } = await d.from('tedarikci').select('id,baslik').eq('id', id).eq('urun_anahtari', anahtar).maybeSingle();
+  if (t) {
+    const { data: hepsi } = await d.from('tedarikci').select('id,sira').eq('urun_anahtari', anahtar);
+    for (const x of hepsi || []) if (String(x.id) !== id) await d.from('tedarikci').update({ sira: Math.max(1, Number(x.sira || 0) + 1) }).eq('id', x.id);
+    await d.from('tedarikci').update({ sira: 0, baslik: String(t.baslik || '').includes('elle seçildi') ? t.baslik : `${t.baslik} · elle seçildi` }).eq('id', id);
+  }
+  revalidatePath(`/urun/${encodeURIComponent(anahtar)}`);
+  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent('✅ Tedarikçi seçildi. Sayfa ve görseller artık bu ürünün fotoğrafından üretilir.')}`);
+}
+
 export async function cjLinkEkle(form: FormData) {
   const anahtar = String(form.get('anahtar') || ''); const url = String(form.get('url') || '').trim();
   let mesaj = '';
