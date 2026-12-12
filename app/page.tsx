@@ -85,6 +85,11 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     .sort((a: any, b: any) => skorGun(b.u) - skorGun(a.u))
     .slice(0, 5) : [];
   const gunAdaylari = secimListe ?? yedekAdaylar;
+  // 🆕 Son 24 saatte bulunan ürünler, kaynağa göre (ana ekranda "nerede bu ürünler?" sorusu kalmasın)
+  const gun1 = new Date(Date.now() - 26 * 3_600_000).toISOString();
+  const { data: yeniler } = gunModu ? await d.from('urunler').select('anahtar,ad,gorsel_url,asama,problem_analiz,problem_puan,puan,kural_disi').eq('ulke', ulke).gte('ilk_goruldu', gun1).order('puan', { ascending: false }).limit(200) : { data: [] as any[] };
+  const yeniKaynak = (u: any) => podMu(u) ? '🎨 POD' : u.asama === 'cj' ? '📦 CJ' : u.asama === 'abd' ? '🇺🇸 ABD' : u.asama === 'rakip' ? '🏪 Rakip' : '🇩🇪 Meta';
+  const yeniGruplar = ['🇩🇪 Meta', '📦 CJ', '🇺🇸 ABD', '🏪 Rakip', '🎨 POD'].map(k => ({ k, l: (yeniler || []).filter((u: any) => !u.kural_disi && yeniKaynak(u) === k) })).filter(g => g.l.length);
   // 📸 Instagram'ın bulduğu mağazalar ve onlardan gelen ürünler
   const { data: igT } = gunModu ? await d.from('taramalar').select('ozet,bitti').eq('platform', 'ig').eq('durum', 'bitti').order('basladi', { ascending: false }).limit(3) : { data: [] as any[] };
   const igMagazalar: string[] = Array.from(new Set<string>((igT || []).flatMap((x: any) => x.ozet?.magazalar || [])));
@@ -194,6 +199,26 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
         </section>
       )}
       {gunModu && <SistemDurumu geri={`/?ulke=${ulke}`} />}
+      {gunModu && yeniGruplar.length > 0 && (
+        <section className="pn" style={{ padding: '14px 16px' }} aria-label="Bugün bulunanlar">
+          <h2 style={{ margin: '0 0 4px' }}>🆕 Bugün bulunanlar</h2>
+          <p className="mu sm" style={{ margin: '0 0 8px' }}>Son taramalarda radara giren yeni ürünler, kaynağa göre. Puanı yüksek olan solda. Ürüne dokun: detay, tedarikçi ve Ekle.</p>
+          {yeniGruplar.map(g => (
+            <div key={g.k} style={{ marginBottom: 12 }}>
+              <b className="sm">{g.k} · {g.l.length}</b>
+              <div className="yatay-liste">
+                {g.l.slice(0, 12).map((u: any) => (
+                  <a key={u.anahtar} href={`/urun/${encodeURIComponent(u.anahtar)}`} className="yatay-kart">
+                    <span style={bg(u.gorsel_url)} />
+                    <small>{String(u.problem_analiz?.urun_adi_de || u.problem_analiz?.urun_adi || u.ad).slice(0, 44)}</small>
+                    {u.problem_puan != null && <em>🧩 {u.problem_puan}</em>}
+                  </a>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
       {gunModu && igMagazalar.length > 0 && (
         <section className="pn" style={{ padding: '14px 16px' }} aria-label="Instagram'ın bulduğu mağazalar">
           <h2 style={{ margin: '0 0 4px' }}>📸 Instagram'ın bulduğu mağazalar</h2>

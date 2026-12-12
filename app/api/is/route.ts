@@ -27,6 +27,6 @@ export async function POST(req: NextRequest) {
     else if (gorev === 'vay') mesaj = await (await import('@/lib/vay')).vayGuncelle(60);
     else mesaj = 'bilinmeyen görev';
   } catch (e: any) { mesaj = 'Hata: ' + String(e?.message || e).slice(0, 300); }
-  if (gorev && ['rakip', 'cj', 'trend', 'vay'].includes(gorev)) { const { isKaydet } = await import('@/lib/durum'); await isKaydet(gorev, mesaj); }
+  if (gorev && ['rakip', 'cj', 'trend', 'vay'].includes(gorev)) { const { isKaydet } = await import('@/lib/durum'); await isKaydet(gorev, mesaj, !/^Hata/.test(mesaj)); }
   return NextResponse.json({ gorev, mesaj });
 }
