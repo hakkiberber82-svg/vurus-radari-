@@ -44,9 +44,25 @@ async function aylikHarcama(): Promise<number> {
   return (data || []).reduce((s: number, r: any) => s + Number(r.maliyet_usd || 0), 0);
 }
 
+// Link yapıştırıldıysa (ör. Facebook'tan gelen ?fbclid=… linki) ürün adını çıkar: Shopify'da /products/x.js, olmazsa linkteki ürün kısmı
+async function linktenUrunAdi(s: string): Promise<string> {
+  if (!/^https?:\/\//i.test(s)) return s;
+  let u: URL; try { u = new URL(s); } catch { return s; }
+  const handle = /\/products\/([^/?#]+)/.exec(u.pathname)?.[1];
+  if (handle) {
+    try {
+      const r = await fetch(`${u.origin}/products/${handle}.js`, { signal: AbortSignal.timeout(10_000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+      if (r.ok) { const j = await r.json(); if (j?.title) return String(j.title); }
+    } catch { /* linkteki ada düş */ }
+    return decodeURIComponent(handle).replace(/[-_]+/g, ' ');
+  }
+  const son = u.pathname.split('/').filter(Boolean).pop() || '';
+  return son.length >= 3 ? decodeURIComponent(son).replace(/[-_]+/g, ' ').replace(/\.\w+$/, '') : s;
+}
+
 export async function analizBaslat(sorgu: string, ulke = 'DE', opt: { otomatik?: string; abd?: string; kelimeBasina?: number; maksKelime?: number } = {}): Promise<{ ok: boolean; mesaj: string; id?: number }> {
   const kb = opt.kelimeBasina ?? KELIME_BASINA, mk = opt.maksKelime ?? MAKS_KELIME;
-  sorgu = sorgu.trim().slice(0, 200);
+  sorgu = (await linktenUrunAdi(sorgu.trim())).slice(0, 200);
   if (sorgu.length < 3) return { ok: false, mesaj: 'Ürünü birkaç kelimeyle yaz (örn. "boydan korumalı şemsiye").' };
   const t = process.env.APIFY_TOKEN;
   if (!t) return { ok: false, mesaj: 'APIFY_TOKEN eksik.' };
