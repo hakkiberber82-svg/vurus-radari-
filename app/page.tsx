@@ -105,8 +105,9 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   // 💬 Instagram ürünleri: en çok "almak istiyorum" yorumu alanlar
   const { data: igUr } = gunModu ? await d.from('urunler').select('anahtar,ad,gorsel_url,puan_detay,problem_puan').eq('asama', 'ig').gte('guncellendi', new Date(Date.now() - 7 * 86_400_000).toISOString()).limit(150) : { data: [] as any[] };
   // Sıra: GÜNLÜK hız (satın alma yorumu + izlenme / reel yaşı). Eski viral değil, yeni patlayan önde.
-  const igHiz = (u: any) => ((u.puan_detay?.ig?.yorum?.tahmin ?? 0) * 200 + Number(u.puan_detay?.ig?.izlenme || 0)) / Math.max(1, Number(u.puan_detay?.ig?.yas ?? 30));
-  const igSirali = (igUr || []).filter((u: any) => !ELE.test(String(u.ad || '')) && (u.puan_detay?.ig?.yas ?? 0) <= 30).sort((a: any, b: any) => igHiz(b) - igHiz(a)).slice(0, 8);
+  // Satın alma yorumu izlenmeden çok daha değerli: 1 "istiyorum" yorumu = 2.000 izlenme
+  const igHiz = (u: any) => ((u.puan_detay?.ig?.yorum?.tahmin ?? 0) * 2000 + Number(u.puan_detay?.ig?.izlenme || 0)) / Math.max(1, Number(u.puan_detay?.ig?.yas ?? 30));
+  const igSirali = (igUr || []).filter((u: any) => !ELE.test(String(u.ad || '')) && (u.puan_detay?.ig?.yas ?? 0) <= 30 && (u.problem_puan == null || u.problem_puan >= 40) && (!u.puan_detay?.ig?.yorum || u.puan_detay.ig.yorum.tahmin >= 5) && !magazadaVar(u)).sort((a: any, b: any) => igHiz(b) - igHiz(a)).slice(0, 8);
   const igSayildi = (igUr || []).some((u: any) => u.puan_detay?.ig?.yorum);
   // Sayılmamış Instagram ürünü varsa yorum sayımını arka planda kendiliğinden başlat (düğme gerekmez)
   if (gunModu && (igUr || []).length && !igSayildi) {

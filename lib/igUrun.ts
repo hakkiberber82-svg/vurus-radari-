@@ -106,7 +106,7 @@ export async function igKelimeBaslat(): Promise<string> {
 }
 
 const gunYas = (x: Reel) => x.tarih ? Math.max(1, (Date.now() - Date.parse(x.tarih)) / GUN) : 30;
-const hiz = (x: Reel) => (x.yorum.tahmin * 200 + x.izlenme) / gunYas(x);
+const hiz = (x: Reel) => (x.yorum.tahmin * 2000 + x.izlenme) / gunYas(x);
 
 export async function igKelimeIsle(tarama: number, runId: string): Promise<string> {
   const d = db();
