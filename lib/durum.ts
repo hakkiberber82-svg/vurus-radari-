@@ -10,7 +10,8 @@ export const SAGLIK: [string, string][] = [
   ['supabase', 'Veritabanı'], ['claude', 'Claude (yapay zekâ)'], ['higgsfield', 'Higgsfield (görsel)'], ['apify', 'Apify (tarama)'], ['cj', 'CJ'], ['shopify', 'Shopify'],
 ];
 
-const HATA = /^(hata|error)|başarısız|yapılamadı|okunamadı|kaydedilemedi|bulunamadı|eksik|yetkisiz|credit|kredi/i;
+// Sadece işin KENDİSİ hata verdiyse ❌ (bir mağazanın okunamaması gibi alt notlar hata sayılmaz)
+const HATA = /^(hata|error|❌)|kredisi bitti|credit balance/i;
 
 export async function isKaydet(gorev: string, mesaj: string, ok?: boolean) {
   const v: IsDurum = { tarih: new Date().toISOString(), ok: ok ?? !HATA.test(mesaj), mesaj: String(mesaj).slice(0, 400) };

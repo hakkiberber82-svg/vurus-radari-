@@ -21,7 +21,7 @@ export async function SistemDurumu({ geri = '/' }: { geri?: string }) {
   const saglikSorun = saglik.some(x => x.v && !x.v.ok);
   const sorunSay = satirlar.filter(x => x.sorun).length + saglik.filter(x => x.v && !x.v.ok).length + (krediSorun ? 1 : 0);
   return (
-    <details className="pn" open={sorunSay > 0} style={{ padding: '10px 16px', borderLeft: `4px solid ${sorunSay ? '#d92d20' : '#12b76a'}` }}>
+    <details className="pn" open={!!krediSorun || saglikSorun} style={{ padding: '10px 16px', borderLeft: `4px solid ${sorunSay ? '#d92d20' : '#12b76a'}` }}>
       <summary style={{ cursor: 'pointer', fontWeight: 700 }}>{sorunSay ? `🩺 Sistem: ${sorunSay} sorun var` : '🩺 Sistem: her şey çalışıyor'}</summary>
       {krediSorun && <p style={{ color: '#b42318', fontWeight: 700, margin: '8px 0' }}>❌ Claude kredisi bitti ({zaman(d.kredi!.tarih)}). Sayfa yazımı, analiz ve kontroller durdu. Claude Console'dan kredi yükle, sonra "Sağlık testi"ne bas.</p>}
       <div className="sm" style={{ display: 'grid', gap: 4, marginTop: 8 }}>

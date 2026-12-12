@@ -95,10 +95,10 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const yayindaSay = (tsl || []).filter((x: any) => x.durum === 'yayinda').length;
   const onaySay = (tsl || []).filter((x: any) => x.durum !== 'yayinda').length;
   const kaynakSay = [
-    { ad: 'Meta 🇩🇪', n: urunler.filter((u: any) => ['peron', 'isiniyor', 'kalkti', 'izleniyor'].includes(u.asama)).length, renk: '#1F5FBF' },
-    { ad: 'CJ 📦', n: urunler.filter((u: any) => u.asama === 'cj').length, renk: '#FFCC00' },
-    { ad: 'ABD 🇺🇸', n: urunler.filter((u: any) => u.asama === 'abd').length, renk: '#1A9A5C' },
-    { ad: 'Rakip 🏪', n: urunler.filter((u: any) => u.asama === 'rakip').length, renk: '#C98A0B' },
+    { ad: 'Meta 🇩🇪', a: 'aktif', n: urunler.filter((u: any) => ['peron', 'isiniyor', 'kalkti', 'izleniyor'].includes(u.asama)).length, renk: '#1F5FBF' },
+    { ad: 'CJ 📦', a: 'cj', n: urunler.filter((u: any) => u.asama === 'cj').length, renk: '#FFCC00' },
+    { ad: 'ABD 🇺🇸', a: 'abd', n: urunler.filter((u: any) => u.asama === 'abd').length, renk: '#1A9A5C' },
+    { ad: 'Rakip 🏪', a: 'rakip', n: urunler.filter((u: any) => u.asama === 'rakip').length, renk: '#C98A0B' },
   ];
   const kaynakToplam = Math.max(1, kaynakSay.reduce((a, b) => a + b.n, 0));
   const blipler = gunAdaylari.slice(0, 5).map((x: any, i: number) => {
@@ -177,7 +177,8 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
             </div>
             <div className="rp-kaynak" aria-label="Kaynaklara göre ürünler">
               <div className="rp-bar">{kaynakSay.map(k => k.n > 0 && <i key={k.ad} style={{ width: `${(k.n / kaynakToplam) * 100}%`, background: k.renk }} />)}</div>
-              <div className="rp-lejant">{kaynakSay.map(k => <span key={k.ad}><i style={{ background: k.renk }} />{k.ad} <b>{k.n}</b></span>)}</div>
+              <div className="rp-lejant">{kaynakSay.map(k => <a key={k.ad} href={`/?ulke=${ulke}&asama=${k.a}`} style={{ color: 'inherit' }}><i style={{ background: k.renk }} />{k.ad} <b>{k.n}</b> ›</a>)}</div>
+              <small style={{ color: '#9FB6DA', display: 'block', marginTop: 4 }}>Bir kaynağa dokun: o kaynağın bütün ürünleri açılır.</small>
             </div>
           </div>
           <svg className="rp-radar" viewBox="0 0 120 120" aria-hidden="true">
