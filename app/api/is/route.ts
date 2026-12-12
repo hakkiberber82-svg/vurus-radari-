@@ -12,6 +12,7 @@ export async function POST(req: NextRequest) {
   try {
     if (gorev === 'rakip') mesaj = await (await import('@/lib/magazaTakip')).magazalariTara();
     else if (gorev === 'alibaba') mesaj = await (await import('@/lib/alibabaAvci')).alibabaAvla(p.get('elle') === '1');
+    else if (gorev === 'igyorum') mesaj = await (await import('@/lib/igUrun')).igYorumGuncelle();
     else if (gorev === 'pipi') mesaj = await (await import('@/lib/pipispy')).pipiAvla();
     else if (gorev === 'cj') mesaj = await (await import('@/lib/cjAvci')).cjAvla();
     else if (gorev === 'final') {

@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, igSimdi, linkIncele, alibabaSimdi, pipiSimdi, igYorumSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
+import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, igSimdi, linkIncele, alibabaSimdi, pipiSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 import { ABD_SONUC, abdDurum, ELE, ELEKTRIK, podMu } from '@/lib/abd';
 import { trendEtiketi } from '@/lib/trend';
@@ -106,6 +106,11 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   const { data: igUr } = gunModu ? await d.from('urunler').select('anahtar,ad,gorsel_url,puan_detay,problem_puan').eq('asama', 'ig').gte('guncellendi', new Date(Date.now() - 7 * 86_400_000).toISOString()).limit(150) : { data: [] as any[] };
   const igSirali = (igUr || []).filter((u: any) => !ELE.test(String(u.ad || ''))).sort((a: any, b: any) => (b.puan_detay?.ig?.yorum?.tahmin ?? -1) - (a.puan_detay?.ig?.yorum?.tahmin ?? -1) || (b.puan_detay?.ig?.izlenme ?? 0) - (a.puan_detay?.ig?.izlenme ?? 0)).slice(0, 8);
   const igSayildi = (igUr || []).some((u: any) => u.puan_detay?.ig?.yorum);
+  // Sayılmamış Instagram ürünü varsa yorum sayımını arka planda kendiliğinden başlat (düğme gerekmez)
+  if (gunModu && (igUr || []).length && !igSayildi) {
+    const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
+    try { await fetch(`${base}/api/is?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&gorev=igyorum`, { method: 'POST', signal: AbortSignal.timeout(1500) }); } catch { /* arka planda sürer */ }
+  }
   // 📸 Instagram'ın bulduğu mağazalar ve onlardan gelen ürünler
   const { data: igT } = gunModu ? await d.from('taramalar').select('ozet,bitti').eq('platform', 'ig').eq('durum', 'bitti').order('basladi', { ascending: false }).limit(3) : { data: [] as any[] };
   const igMagazalar: string[] = Array.from(new Set<string>((igT || []).flatMap((x: any) => x.ozet?.magazalar || [])));
@@ -258,12 +263,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
               </a>
             ))}
           </div>
-          {!igSayildi && (
-            <form action={igYorumSimdi} style={{ marginTop: 8 }}>
-              <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
-              <GonderButon className="ghost" bekleme="Yorumlar sayılıyor…|Bugünkü tarama verisi okunuyor, ek ücret yok (~30 sn).">💬 Bu ürünlerin satın alma yorumlarını say</GonderButon>
-            </form>
-          )}
+          {!igSayildi && <p className="sm mu" style={{ margin: '8px 0 0' }}>⏳ Yorumlar şu an arka planda sayılıyor, 1 dakika sonra sayfayı yenile.</p>}
         </section>
       )}
       {gunModu && igMagazalar.length > 0 && (
