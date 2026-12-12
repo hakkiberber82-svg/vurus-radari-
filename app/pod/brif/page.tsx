@@ -1,6 +1,6 @@
 import { db } from '@/lib/db';
 import { tarih } from '@/components/Ufak';
-import { podGorselUret, podMagazayaGonder, podPrintfulTamamla } from '../../actions';
+import { podGorselUret, podMagazayaGonder, podPrintfulTamamla, podUrunGonder } from '../../actions';
 import { GonderButon } from '@/components/GonderButon';
 
 export const dynamic = 'force-dynamic';
@@ -67,6 +67,38 @@ export default async function Brif({ searchParams }: { searchParams: Promise<{ i
                       </label>
                       <GonderButon className={b.gorseller?.[`urun_${i}`] ? 'ghost' : ''} bekleme="Hoodie hazırlanıyor…|Mockup + Shopify + Printful, 1–2 dakika sürer.">{b.gorseller?.[`urun_${i}`] ? '👕 Yeni tasarımla tekrar ekle (eski taslağı Shopify\'da sil)' : "👕 Trendvo'ya hoodie olarak ekle"}</GonderButon>
                     </form>
+                  )}
+                  {g && (
+                    <details style={{ marginTop: 8 }}>
+                      <summary className="sm" style={{ fontWeight: 600, cursor: 'pointer' }}>☕ Başka ürün olarak da ekle: T-Shirt, Tasse, Poster</summary>
+                      <form action={podUrunGonder} style={{ marginTop: 6 }}>
+                        <input type="hidden" name="id" value={b.id} /><input type="hidden" name="i" value={i} />
+                        <select name="tip" defaultValue="tshirt" style={{ marginBottom: 6, width: '100%' }}>
+                          <option value="tshirt">👕 T-Shirt (29,99 €)</option>
+                          <option value="tasse">☕ Tasse, 330 / 440 ml (19,99 / 22,99 €)</option>
+                          <option value="poster">🖼️ Poster, 21×30 / 30×40 / 50×70 cm (19,99–34,99 €)</option>
+                        </select>
+                        <select name="renk" defaultValue="koyu" style={{ marginBottom: 6, width: '100%' }}>
+                          <option value="koyu">T-Shirt koyu (siyah, lacivert, gri): açık renkli baskı için</option>
+                          <option value="acik">T-Shirt açık (beyaz, gri, kum): koyu renkli baskı için</option>
+                        </select>
+                        <select name="yer" defaultValue="front" style={{ marginBottom: 6, width: '100%' }}>
+                          <option value="front">T-Shirt ön baskı</option>
+                          <option value="back">T-Shirt sırt baskısı</option>
+                        </select>
+                        <p className="sm mu" style={{ margin: '0 0 6px' }}>Tasse ve Poster'de renk ve baskı yeri seçimi kullanılmaz. Tasse beyaz olduğu için koyu renkli baskılar en iyi sonucu verir.</p>
+                        <GonderButon className="ghost" bekleme="Ürün hazırlanıyor…|Mockup + Shopify + Printful, 1–2 dakika sürer.">➕ Trendvo'ya ekle (taslak)</GonderButon>
+                      </form>
+                      {(['tshirt', 'tasse', 'poster'] as const).filter(t => b.gorseller?.[`urun_${t}_${i}`]).map(t => (
+                        <div key={t} className="sm" style={{ marginTop: 6 }}>
+                          ✅ {t === 'tshirt' ? 'T-Shirt' : t === 'tasse' ? 'Tasse' : 'Poster'} taslağı: <a href={b.gorseller[`urun_${t}_${i}`]} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 600 }}>Shopify'da aç</a>
+                          <form action={podPrintfulTamamla} style={{ marginTop: 4 }}>
+                            <input type="hidden" name="id" value={b.id} /><input type="hidden" name="i" value={i} /><input type="hidden" name="pid" value={b.gorseller[`pid_${t}_${i}`] || ''} />
+                            <GonderButon className="ghost" bekleme="Kontrol ediliyor…">🔗 Printful bağlantısını tamamla</GonderButon>
+                          </form>
+                        </div>
+                      ))}
+                    </details>
                   )}
                   {b.gorseller?.[`urun_${i}`] && (
                     <div className="sm" style={{ marginTop: 8 }}>

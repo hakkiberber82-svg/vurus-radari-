@@ -475,6 +475,18 @@ export async function podMagazayaGonder(form: FormData) {
   redirect(`/pod/brif?id=${id}&mesaj=${encodeURIComponent(mesaj)}#f${i}`);
 }
 
+// ☕ POD tasarımını T-Shirt / Tasse / Poster olarak ekle
+export async function podUrunGonder(form: FormData) {
+  const id = Number(form.get('id')); const i = Number(form.get('i'));
+  const tip = (['tshirt', 'tasse', 'poster'].includes(String(form.get('tip'))) ? String(form.get('tip')) : 'tshirt') as 'tshirt' | 'tasse' | 'poster';
+  const renk = String(form.get('renk') || 'koyu') === 'acik' ? 'acik' : 'koyu';
+  const yer = String(form.get('yer') || 'front') === 'back' ? 'back' : 'front';
+  let mesaj = '';
+  try { const { podUrunEkle } = await import('@/lib/podUrun'); mesaj = (await podUrunEkle(id, i, tip, renk, yer)).mesaj; }
+  catch (e: any) { mesaj = '❌ ' + String(e?.message || e).slice(0, 300); }
+  redirect(`/pod/brif?id=${id}&mesaj=${encodeURIComponent(mesaj)}#f${i}`);
+}
+
 export async function podPrintfulTamamla(form: FormData) {
   const id = Number(form.get('id')); const i = Number(form.get('i')); const pid = String(form.get('pid') || '');
   let mesaj = '';

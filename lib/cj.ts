@@ -36,7 +36,7 @@ async function cjPost(yol: string, govde: any): Promise<any> {
     const r = await fetch(`${API}/${yol}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CJ-Access-Token': tk }, body: JSON.stringify(govde) });
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 || j?.code === 1600001) continue;
-    if (!j?.result && j?.code !== 200) throw new Error(`CJ API (${yol}): ${j?.message || ""} [kod ${j?.code ?? "?"}] ${JSON.stringify(j).slice(0, 160)}`);
+    if (!j?.result && j?.success !== true && j?.code !== 200) throw new Error(`CJ API (${yol}): ${j?.message || ""} [kod ${j?.code ?? "?"}] ${JSON.stringify(j).slice(0, 160)}`);
     return j.data;
   }
   throw new Error('CJ API: yetki hatası');
@@ -49,7 +49,7 @@ export async function cjGet(yol: string, q: Record<string, string | number>): Pr
     const r = await fetch(url, { headers: { 'CJ-Access-Token': tk } });
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 || j?.code === 1600001) continue; // anahtar süresi dolduysa bir kez yenile
-    if (!j?.result && j?.code !== 200) throw new Error(`CJ API (${yol}): ${j?.message || ""} [kod ${j?.code ?? "?"}] ${JSON.stringify(j).slice(0, 160)}`);
+    if (!j?.result && j?.success !== true && j?.code !== 200) throw new Error(`CJ API (${yol}): ${j?.message || ""} [kod ${j?.code ?? "?"}] ${JSON.stringify(j).slice(0, 160)}`);
     return j.data;
   }
   throw new Error('CJ API: yetki hatası');
