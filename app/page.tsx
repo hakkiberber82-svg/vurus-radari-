@@ -85,6 +85,11 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     .sort((a: any, b: any) => skorGun(b.u) - skorGun(a.u))
     .slice(0, 5) : [];
   const gunAdaylari = secimListe ?? yedekAdaylar;
+  // 📸 Instagram'ın bulduğu mağazalar ve onlardan gelen ürünler
+  const { data: igT } = gunModu ? await d.from('taramalar').select('ozet,bitti').eq('platform', 'ig').eq('durum', 'bitti').order('basladi', { ascending: false }).limit(3) : { data: [] as any[] };
+  const igMagazalar: string[] = Array.from(new Set<string>((igT || []).flatMap((x: any) => x.ozet?.magazalar || [])));
+  const { data: igU } = igMagazalar.length ? await d.from('urunler').select('anahtar,ad,gorsel_url,problem_analiz,puan_detay').eq('asama', 'rakip').overlaps('magazalar', igMagazalar).order('guncellendi', { ascending: false }).limit(12) : { data: [] as any[] };
+  const igUrunler = igU || [];
   // 🛰 Ana ekran paneli verileri
   const { data: tsl } = gunModu ? await d.from('ai_taslak').select('durum').not('shopify_id', 'is', null) : { data: [] as any[] };
   const yayindaSay = (tsl || []).filter((x: any) => x.durum === 'yayinda').length;
@@ -188,6 +193,31 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
         </section>
       )}
       {gunModu && <SistemDurumu geri={`/?ulke=${ulke}`} />}
+      {gunModu && igMagazalar.length > 0 && (
+        <section className="pn" style={{ padding: '14px 16px' }} aria-label="Instagram'ın bulduğu mağazalar">
+          <h2 style={{ margin: '0 0 4px' }}>📸 Instagram'ın bulduğu mağazalar</h2>
+          <p className="mu sm" style={{ margin: '0 0 8px' }}>Organik viral reels'lerden bulunan Shopify mağazaları. Ürünleri her sabah rakip takibiyle radara girer, satış hareketi olanlar Günün adaylarına çıkar.</p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+            {igMagazalar.map(m => <a key={m} href={`https://${m}`} target="_blank" className="chip">{m} ↗</a>)}
+          </div>
+          {igUrunler.length ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(110px,1fr))', gap: 10 }}>
+              {igUrunler.map((u: any) => (
+                <a key={u.anahtar} href={`/urun/${encodeURIComponent(u.anahtar)}`} style={{ color: 'inherit' }}>
+                  <div style={{ ...bg(u.gorsel_url), aspectRatio: '1', borderRadius: 10 }} />
+                  <small style={{ display: 'block', marginTop: 4, lineHeight: 1.2 }}>{String(u.problem_analiz?.urun_adi_de || u.ad).slice(0, 50)}</small>
+                  {(u.puan_detay?.rakip?.satis7 ?? 0) > 0 && <small style={{ color: 'var(--ok)', fontWeight: 700 }}>🛒 {u.puan_detay.rakip.satis7}/7 gün satış</small>}
+                </a>
+              ))}
+            </div>
+          ) : (
+            <form action={rakipSimdi}>
+              <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
+              <GonderButon className="ghost" bekleme="Mağazalar okunuyor…|İzlenen mağazaların ürünleri okunuyor ve süzülüyor (1–2 dk).">🏪 Bu mağazaların ürünlerini şimdi getir</GonderButon>
+            </form>
+          )}
+        </section>
+      )}
       {gunModu && (
         <section className="pn" aria-label="Günün 5 adayı" style={{ padding: '14px 16px' }}>
           <h2 style={{ margin: '0 0 4px' }}>⭐ Günün {gunAdaylari.length || 5} adayı</h2>
