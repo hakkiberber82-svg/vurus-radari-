@@ -6,7 +6,7 @@ import { db } from './db';
 export type Secim = { anahtar: string; puan: number; neden: string; kaynak: string };
 const GUN = 86_400_000;
 
-export const kaynakAdi = (u: any) => u.asama === 'ig' ? '📸 Instagram' : u.asama === 'cj' ? '📦 CJ' : u.asama === 'abd' ? '🇺🇸 ABD' : u.asama === 'rakip' ? '🏪 Rakip' : '🇩🇪 Meta';
+export const kaynakAdi = (u: any) => u.asama === 'alibaba' ? '🏭 Alibaba' : u.asama === 'ig' ? '📸 Instagram' : u.asama === 'cj' ? '📦 CJ' : u.asama === 'abd' ? '🇺🇸 ABD' : u.asama === 'rakip' ? '🏪 Rakip' : '🇩🇪 Meta';
 
 export async function gununSecimi(): Promise<{ tarih: string; liste: Secim[] } | null> {
   const { data, error } = await db().from('ayarlar').select('deger').eq('anahtar', 'gunun_secimi').maybeSingle();
@@ -24,7 +24,7 @@ export async function finalAnaliz(): Promise<string> {
   // Henüz problem analizi yapılmamış ürünleri önce puanlat (ucuz model)
   try { const { problemAnalizi } = await import('./problem'); await problemAnalizi('DE', 60); } catch { /* opsiyonel */ }
   const { data: hepsi } = await d.from('urunler').select('*').eq('ulke', 'DE').is('kural_disi', null)
-    .in('asama', ['peron', 'isiniyor', 'kalkti', 'izleniyor', 'abd', 'rakip', 'cj', 'ig']).gte('problem_puan', 45).order('puan', { ascending: false }).limit(800);
+    .in('asama', ['peron', 'isiniyor', 'kalkti', 'izleniyor', 'abd', 'rakip', 'cj', 'ig', 'alibaba']).gte('problem_puan', 45).order('puan', { ascending: false }).limit(800);
   const { data: ekliler } = await d.from('ai_taslak').select('anahtar').not('shopify_id', 'is', null);
   const ekli = new Set((ekliler || []).map((x: any) => x.anahtar));
   const metin = (u: any) => `${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`;
@@ -56,6 +56,7 @@ export async function finalAnaliz(): Promise<string> {
       u.puan_detay?.vay?.puan != null ? `wow puanı ${u.puan_detay.vay.puan}` : '',
       ['peron', 'isiniyor', 'kalkti', 'izleniyor'].includes(u.asama) ? `Almanya Meta: ${u.aktif_reklam} aktif reklam, ${u.magaza_sayisi} mağaza, ilk reklam ${u.ilk_reklam ? Math.round((Date.now() - Date.parse(u.ilk_reklam)) / GUN) + ' gün önce' : '?'}, bu hafta +${u.son7 || 0} yeni reklam, aşama ${u.asama}` : '',
       k.sinyaller.length ? `kanıt: ${k.sinyaller.join('; ')}${k.kanitli ? ' (KANITLI)' : ''}` : '',
+      u.puan_detay?.alibaba ? `Alibaba: ${u.puan_detay.alibaba.satis ?? '?'} satış, ${u.puan_detay.alibaba.usd ?? '?'} $${u.puan_detay.alibaba.video ? ', videolu' : ''} (acente ile tedarik)` : '',
       cj ? `CJ: ${cj.yas} günde ${cj.liste} mağaza listeledi (günde ${cj.hiz}), alış ~${cj.usd} $` : '',
       rk?.satis7 ? `rakip mağaza ${rk.domain}: son 7 günün ${rk.satis7} gününde satış hareketi` : rk ? `rakip mağaza ${rk.domain} yeni ekledi` : '',
       abd?.de?.sonuc ? `ABD'de tutuyor; Almanya durumu: ${abd.de.sonuc}` : '',

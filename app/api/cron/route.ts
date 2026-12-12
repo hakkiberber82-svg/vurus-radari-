@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   // Her gün: rakip mağaza yenileri, Google Trends doğrulaması ve "vay be" puanı — ayrı arka plan çağrılarında (cron 60 sn sınırı)
   if (!tur) {
     const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
-    for (const gorev of ['saglik', 'rakip', 'cj', 'trend', 'vay']) {
+    for (const gorev of ['saglik', 'rakip', 'cj', 'alibaba', 'trend', 'vay']) {
       try { await fetch(`${base}/api/is?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&gorev=${gorev}`, { method: 'POST', signal: AbortSignal.timeout(3000) }); } catch { /* arka planda sürer */ }
       sonuc.push({ ulke: gorev.toUpperCase(), ok: true, mesaj: 'arka planda başlatıldı' });
     }
