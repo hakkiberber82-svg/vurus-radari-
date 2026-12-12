@@ -87,7 +87,10 @@ export async function pazarIsle(taramaId: number, runId: string): Promise<string
   }
   // Sadece aynı tür ürünleri say (aksesuar ve alakasız sonuçlar hariç)
   let sec: number[] = [];
-  try { sec = await ayniUrunSec(String(o.urun || o.kelime), ham.map(r => String(r.title || ''))); } catch { sec = ham.map((_, i) => i); }
+  // Ürünün ne olduğunu (ayırt edici özelliğiyle) eşleştiriciye ver: "Regenschirm" ile "Ganzkörper-Schirm mit Vorhang" karışmasın
+  const tanim = o.anahtar ? await import('./aramaKelime').then(x => x.aramaKelimeleri(o.anahtar)).then(k => k.tanim).catch(() => '') : '';
+  let secHata = false;
+  try { sec = await ayniUrunSec(`${o.urun || o.kelime}${tanim ? ` — ${tanim}` : ''} (arama: ${o.kelime})`, ham.map(r => String(r.title || ''))); } catch { sec = ham.map((_, i) => i); secHata = true; }
   const sonuc = pazarHesapla(sec.map(i => ham[i]).filter(Boolean));
   await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: bilgi.usd ?? 0.03, ozet: { ...o, sonuc } }).eq('id', taramaId);
 
@@ -101,7 +104,8 @@ export async function pazarIsle(taramaId: number, runId: string): Promise<string
   if (o.otomatik) {
     // Otomatik eklemede son kapı: Amazon'da ucuzsa ürün eklenmez
     // Yapay zekâ "aynı ürün yok" dediyse ama Amazon'da sonuç varsa: ilk sonuçlar ucuzsa yine de risk say (otomatikte temkinli ol)
-    const hamSonuc = ham.length >= 3 ? pazarHesapla(ham.slice(0, 6)) : null;
+    // Sadece eşleştirici HATA verdiyse ham sonuçlara bak; eşleştirici "aynısı yok" dediyse ürün gerçekten farklıdır (ör. Ganzkörper-Schirm)
+    const hamSonuc = secHata && ham.length >= 3 ? pazarHesapla(ham.slice(0, 6)) : null;
     const { tutmayanEslestir } = await import('./denenmis');
     const tutmadi = await tutmayanEslestir([String(o.urun || o.kelime || '')]);
     if (tutmadi.size) {

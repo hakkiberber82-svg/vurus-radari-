@@ -383,8 +383,8 @@ export async function ingilizceArama(ad: string): Promise<string> {
 export async function ayniUrunSec(urun: string, basliklar: string[]): Promise<number[]> {
   if (!basliklar.length) return [];
   const r = await claudeJson<{ ayni: number[] }>(
-    'E-ticaret ürün eşleştiricisisin. Aynı işi gören aynı tür ürünü seçersin; aksesuar, yedek parça, alakasız ürünleri seçmezsin.',
-    `Ürünümüz: "${urun}"\nAmazon.de arama sonuçları:\n${basliklar.map((b, i) => `${i + 1}. ${b.slice(0, 160)}`).join('\n')}\nBizim ürünümüzle aynı tür ürün olanların numaralarını ver (marka farkı önemli değil).`,
+    'E-ticaret ürün eşleştiricisisin. SIKI eşleştirirsin: sadece müşterinin bizim ürün yerine gerçekten alabileceği, AYNI AYIRT EDİCİ ÖZELLİĞE sahip ürünleri seçersin. Aynı genel kategori YETMEZ (ör. bizimki "tüm vücudu örten perdeli Ganzkörper şemsiye" ise normal Taschenschirm/Regenschirm AYNI DEĞİL; bizimki "köpek için soğutma matı" ise normal battaniye AYNI DEĞİL). Aksesuar, yedek parça, alakasız ürünleri de seçmezsin. Emin değilsen seçme.',
+    `Ürünümüz: "${urun}"\nAmazon.de arama sonuçları:\n${basliklar.map((b, i) => `${i + 1}. ${b.slice(0, 160)}`).join('\n')}\nBizim ürünümüzle AYNI ürün tipi (aynı ayırt edici özellik) olanların numaralarını ver (marka farkı önemli değil). Hiçbiri değilse boş liste.`,
     { type: 'object', properties: { ayni: { type: 'array', items: { type: 'integer' } } }, required: ['ayni'] },
     300, process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5');
   return Array.isArray(r?.ayni) ? r.ayni.filter(n => Number.isInteger(n) && n >= 1 && n <= basliklar.length).map(n => n - 1) : [];

@@ -341,8 +341,9 @@ export async function pazarKontrol(form: FormData) {
   try {
     const d = db();
     const { data: u } = await d.from('urunler').select('ad').eq('anahtar', anahtar).maybeSingle();
-    const { data: an } = await d.from('taramalar').select('ozet').eq('platform', 'analiz').or(`ozet->>abd.eq.${anahtar},ozet->>otomatik.eq.${anahtar}`).order('basladi', { ascending: false }).limit(1);
-    let kelime = String(an?.[0]?.ozet?.kelimeler?.[0] || '');
+    // Özgül Almanca ürün adı ("Ganzkörper Regenschirm mit Vorhang"), genel kategori ("Regenschirm") DEĞİL
+    const { aramaKelimeleri } = await import('@/lib/aramaKelime');
+    let kelime = await aramaKelimeleri(anahtar).then(k => k.de).catch(() => '');
     if (!kelime) { const { aramaKelimeleriUret } = await import('@/lib/ai'); kelime = (await aramaKelimeleriUret(String(u?.ad || anahtar)).catch(() => []))[0] || String(u?.ad || ''); }
     const { pazarBaslat } = await import('@/lib/pazar');
     m = (await pazarBaslat(anahtar, kelime)).mesaj + ' – 1–2 dakika sürer.';
