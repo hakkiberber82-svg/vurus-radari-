@@ -29,18 +29,19 @@ export async function galeriAlmancaYap(urunId: string): Promise<string> {
       { p: { id: urunId }, m: eklenecek.map(s => ({ originalSource: s.yeni, mediaContentType: 'IMAGE' })) });
     const e = r.productUpdate.userErrors; if (e?.length) throw new Error(e.map((x: any) => x.message).join('; '));
   }
-  // Eski (İngilizce/hatalı) görselleri çıkar
-  await gql(`mutation($f: [FileUpdateInput!]!) { fileUpdate(files: $f) { userErrors { message } } }`,
-    { f: sonuc.map(s => ({ id: s.id, referencesToRemove: [urunId] })) }).catch(() => null);
-  // Yeni görselleri eskilerin yerine taşı (ilk görsel ilk sırada kalsın)
-  try {
-    const bekle = (ms: number) => new Promise(r => setTimeout(r, ms));
-    let son = await urunMedyalari(urunId);
-    for (let t = 0; t < 4 && son.some(m => !m.hazir); t++) { await bekle(3000); son = await urunMedyalari(urunId); }
-    const yeniler = son.slice(son.length - eklenecek.length);
-    const moves = eklenecek.map((s, i) => ({ id: yeniler[i]?.id, newPosition: String(Math.min(s.sira, son.length - 1)) })).filter(m => m.id).sort((a, b) => Number(a.newPosition) - Number(b.newPosition));
-    if (moves.length) await gql(`mutation($id: ID!, $moves: [MoveInput!]!) { productReorderMedia(id: $id, moves: $moves) { mediaUserErrors { message } } }`, { id: urunId, moves });
-  } catch { /* sıra opsiyonel */ }
+  // Yeni görseller eskilerin yerine; eski (İngilizce/hatalı) görseller galeriden çıkar.
+  // productSet ile galeri tek seferde yeniden kurulur (fileUpdate referencesToRemove bu uygulamanın yetkisiyle sessizce çalışmıyordu).
+  const bekle = (ms: number) => new Promise(r => setTimeout(r, ms));
+  let son = await urunMedyalari(urunId);
+  for (let t = 0; t < 6 && son.some(m => !m.hazir); t++) { await bekle(3000); son = await urunMedyalari(urunId); }
+  const yeniler = son.slice(son.length - eklenecek.length);
+  const yeniOf = new Map<string, string>(); eklenecek.forEach((s, k) => { if (yeniler[k]?.id) yeniOf.set(s.id, yeniler[k].id); });
+  const silinecek = new Set(sonuc.map(s => s.id));
+  const sira: string[] = [];
+  for (const m of medya) { if (yeniOf.has(m.id)) sira.push(yeniOf.get(m.id)!); else if (!silinecek.has(m.id)) sira.push(m.id); }
+  for (const m of son) if (!sira.includes(m.id) && !silinecek.has(m.id) && !yeniler.some(y => y.id === m.id)) sira.push(m.id);
+  const { galeriyiAyarla } = await import('./shopifyAdmin');
+  if (sira.length) await galeriyiAyarla(urunId, sira);
   const silinen = sonuc.filter(s => s.sil).length;
   return `🇩🇪 ${eklenecek.length} görselin yazısı Almancaya çevrildi${silinen ? `, ${silinen} görsel (çevrilemedi/kesit) galeriden çıkarıldı` : ''}. Görselleri kontrol et.`;
 }
