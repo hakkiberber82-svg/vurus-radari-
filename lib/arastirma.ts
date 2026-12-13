@@ -88,10 +88,30 @@ const gorselListe = (x: any) => {
     .map((v: string) => v.startsWith('//') ? `https:${v}` : v).slice(0, 10);
 };
 
-export async function alibabaUrun(link: string) {
-  if (!/alibaba\.com/i.test(link)) throw new Error('Alibaba linki değil.');
+// Uygulamanın kısa paylaş linki (alibaba.com/x/…) → gerçek ürün sayfası (/product-detail/…_<id>.html)
+export async function alibabaLinkCoz(link: string): Promise<string> {
+  const urunMu = (u: string) => /alibaba\.com\/product-detail\/[^?#\s"']*\d{8,}\.html/i.test(u);
+  const ayikla = (t: string) => { const d = t.replace(/\\\//g, '/'); const m = d.match(/https?:\/\/[a-z.]*alibaba\.com\/product-detail\/[^?#\s"'<>]*?\d{8,}\.html/i); return m ? m[0].replace(/^https?:\/\/[a-z.]*alibaba\.com/i, 'https://www.alibaba.com') : null; };
+  if (urunMu(link)) return link.split('?')[0].replace(/^https?:\/\/[a-z.]*alibaba\.com/i, 'https://www.alibaba.com');
+  let url = link;
+  for (let i = 0; i < 6; i++) {
+    try {
+      const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(8000), headers: { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148' } });
+      const loc = r.headers.get('location');
+      if (loc) { const sonraki = new URL(loc, url).toString(); const c = ayikla(decodeURIComponent(sonraki)); if (c) return c; url = sonraki; continue; }
+      const c = ayikla(decodeURIComponent(await r.text().catch(() => ''))); if (c) return c;
+      break;
+    } catch { break; }
+  }
+  const id = (decodeURIComponent(url).match(/(?:productId|offerId|id)=(\d{10,})/) || decodeURIComponent(url).match(/_(\d{10,})\.html/) || [])[1];
+  return id ? `https://www.alibaba.com/product-detail/_${id}.html` : link;
+}
+
+export async function alibabaUrun(girdi: string) {
+  if (!/alibaba\.com/i.test(girdi)) throw new Error('Alibaba linki değil.');
+  const link = await alibabaLinkCoz(girdi.trim());
   const x = await alibabaHam(link);
-  if (!x) throw new Error('Alibaba ürünü okunamadı (link doğru mu? bir süre sonra tekrar dene).');
+  if (!x) throw new Error(`Alibaba ürünü okunamadı. Denenen link: ${link.slice(0, 120)}. Tarayıcıda ürünü açıp adres çubuğundaki uzun linki yapıştırmayı dene.`);
   // Fiyat: en düşük adet kademesindeki birim fiyat (acentenin küçük siparişte ödeyeceği fiyata en yakın)
   const kademeler: any[] = ilk(x, ['priceTiers', 'ladderPrices', 'quantityPrices', 'prices', 'price.tiers']) || [];
   const kademeFiyat = Array.isArray(kademeler) && kademeler.length ? sayiAl(kademeler[0]?.price ?? kademeler[0]?.unitPrice ?? kademeler[0]?.value ?? kademeler[0]) : null;
