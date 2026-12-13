@@ -161,10 +161,14 @@ export async function koleksiyonaEkle(urunId: string, baslik: string) {
 async function onlineMagazadaYayinla(id: string) {
   // Online Store kanalını kanal handle'ından bul (eski 'name' alanı kaldırıldı)
   const p = await gql(`{ publications(first: 20) { nodes { id catalog { title } } } }`, {});
-  const pub = p.publications.nodes.find((x: any) => /online store/i.test(String(x.catalog?.title || ''))) || p.publications.nodes[0];
+  // Başlık dile göre değişir (Online Store / Onlineshop / Online-Shop); yanlış kanala yayınlamamak için ilk kanala düşme yok
+  const pub = (process.env.SHOPIFY_ONLINE_PUB ? { id: process.env.SHOPIFY_ONLINE_PUB } : null) || p.publications.nodes.find((x: any) => /online[\s-]?(store|shop)|onlineshop/i.test(String(x.catalog?.title || '')));
   if (!pub) throw new Error('Satış kanalı bulunamadı');
   const r = await gql(`mutation($id: ID!, $input: [PublicationInput!]!) { publishablePublish(id: $id, input: $input) { userErrors { message } } }`, { id, input: [{ publicationId: pub.id }] });
   if (r.publishablePublish.userErrors?.length) throw new Error(r.publishablePublish.userErrors[0].message);
+  // Doğrula: gerçekten online mağazada mı?
+  const k = await gql(`query($id: ID!, $p: ID!) { node(id: $id) { ... on Product { publishedOnPublication(publicationId: $p) } ... on Collection { publishedOnPublication(publicationId: $p) } } }`, { id, p: pub.id }).catch(() => null);
+  if (k?.node && k.node.publishedOnPublication === false) throw new Error('Online mağazada yayınlanamadı (kanal yetkisi?)');
 }
 
 // Ayarlar sayfası için: hangi mağazaya bağlıyız?
