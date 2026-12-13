@@ -20,7 +20,7 @@ async function gorselleriDenetle(urller: string[], baslik: string, pod: boolean,
 - Almanca metinde yazım hatası, anlamsız/bozuk harfler, yarım kelimeler varsa,
 - ürün belirgin şekilde bozuk, deforme ya da başlıktaki üründen farklı görünüyorsa,
 ${ref ? '- ürün REFERANS fotoğraftaki modelden FARKLI ise (başka gövde şekli, başka renk, başka parçalar, kesit/iç mekanizma gösterimi): müşteri başka ürün alacağını sanır, bu HATALIDIR,\n- referansta görünen AYIRT EDİCİ özellik (ör. tablaya gömülü priz paneli, cep, ekran, tuş, özel çerçeve şekli) görselde YOKSA ya da başka biçimdeyse (ör. gömülü priz yerine duvardan kablo): HATALIDIR,\n- ürün yanlış yerde/yanlış kullanımda gösteriliyorsa (ör. "Sofa arkası" ürünü sofanın yanında): HATALIDIR,\n' : ''}- Almanca yazı anlamsız, yarım cümle (virgülle bitiyor) ya da dil bilgisi bozuksa,
-- fiyat, sahte indirim, yıldız/puan, başka marka logosu, filigran varsa,
+- fiyat, sahte indirim, yıldız/puan, başka marka logosu, filigran (köşedeki küçük yazılar dahil, ör. "AI生成", "豆包", mağaza adı) varsa,
 ${pod ? '- giyim baskısı: iki farklı motif tek baskıda birleşmişse, baskı yazısı bozuk/yanlışsa, aynı ürünün farklı görsellerinde baskı birbirini tutmuyorsa,\n' : ''}- çok bulanık, kesik ya da amatör duruyorsa.
 Sadece JSON dizi döndür: [{"i":numara,"ok":true|false,"sorun":"ok=false ise Türkçe kısa sebep"}]` });
     try {
@@ -78,6 +78,20 @@ export async function kaliteKontrol(urunId: string, opts: { duzelt?: boolean; ki
       if (kotuOz.length && opts.duzelt) {
         const yeni = s.ozellikler.map((o: any, i: number) => kotuOz.includes(i) ? { ...o, gorsel: undefined } : o);
         try { await sa.sayfaVerisiGuncelle(urunId, yeni); duzeltilen.push(`🗑 ${kotuOz.length} hatalı özellik fotoğrafı sayfadan kaldırıldı`); } catch { sorunlar.push('Hatalı özellik fotoğrafları kaldırılamadı'); }
+      }
+    }
+    // Sayfa içi büyük görseller ("Kennst du das?" ve "So einfach geht's"): filigran / yanlış ürün varsa iyi bir galeri görseliyle değiştir
+    const buyuk = (['gorsel_yasam', 'gorsel_detay'] as const).filter(k => s[k]);
+    if (buyuk.length) {
+      const sn = await gorselleriDenetle(buyuk.map(k => s[k]), u.baslik, false, ref);
+      const kotu = sn.filter(n => n.ok === false).map(n => buyuk[n.i]).filter(Boolean);
+      if (kotu.length) {
+        const kullanilan = new Set(buyuk.map(k => s[k]));
+        const yedek = (u.medya || []).map((m: any) => m.url).filter((g: string) => !kullanilan.has(g) && !/hf-(problem|fayda|kiyas)/.test(g));
+        if (opts.duzelt && yedek.length) {
+          try { await sa.sayfaAlanlariGuncelle(urunId, Object.fromEntries(kotu.map((k, i) => [k, yedek[i % yedek.length]]))); duzeltilen.push(`🔁 ${kotu.length} hatalı sayfa görseli (filigran/yanlış ürün) değiştirildi`); }
+          catch { sorunlar.push('Hatalı sayfa görseli değiştirilemedi'); }
+        } else sorunlar.push(`${kotu.length} sayfa görseli hatalı (filigran/yanlış ürün)`);
       }
     }
   }
