@@ -208,7 +208,7 @@ export async function shopifyaGonder(anahtar: string, yayinla: boolean): Promise
     const sec = encodeURIComponent(process.env.CRON_SECRET || '');
     const url = (m.ozellikler || []).length && !(m.ozellikler || []).some((o: any) => o.gorsel)
       ? `${base}/api/ekle?secret=${sec}&anahtar=${encodeURIComponent(anahtar)}&mod=ozellik`
-      : `${base}/api/kontrol?secret=${sec}&id=${encodeURIComponent(s.id)}`;
+      : `${base}/api/gorsel?secret=${sec}&id=${encodeURIComponent(s.id)}`;
     try { await fetch(url, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
   }
   const ek = s.uyari.length ? ` (Not: ${s.uyari.join(' | ')})` : '';

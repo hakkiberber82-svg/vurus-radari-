@@ -96,6 +96,8 @@ export async function urunuGuzellestir(urunId: string): Promise<string> {
     } catch { /* seçenek çevirisi opsiyonel */ }
   }
   if (tamYenile && m.koleksiyon) await koleksiyonaEkle(urunId, m.koleksiyon).catch(() => null);
-  if (tamYenile) return `✨ DSers ürünü Almancaya çevrildi ve güzelleştirildi: yeni başlık "${yeniAd}", Almanca açıklama + satış sayfası, ${yeniFoto.length} reklam görseli, ${oz.filter(Boolean).length} özellik fotoğrafı${secenekCeviri ? `, ${secenekCeviri} seçenek Almancaya çevrildi` : ''}. Fiyata ve varyantlara dokunulmadı (DSers eşleştirmesi bozulmaz); fiyatı kontrol et.`;
-  return `✨ Sayfa güzelleştirildi: Almanca satış sayfası, ${yeniFoto.length} reklam görseli ve ${oz.filter(Boolean).length} özellik fotoğrafı eklendi${kisiye ? ', "Geschenke" kategorisine kondu' : ''}. Başlık, fiyat, seçenekler ve kişiselleştirme ayarlarına dokunulmadı.`;
+  // Tedarikçi görsellerindeki İngilizce yazılar + parça infografiği: arka planda otomatik
+  await (await import('./gorselCevir')).gorselleriArkaPlandaDuzelt(urunId);
+  if (tamYenile) return `✨ DSers ürünü Almancaya çevrildi ve güzelleştirildi: yeni başlık "${yeniAd}", Almanca açıklama + satış sayfası, ${yeniFoto.length} reklam görseli, ${oz.filter(Boolean).length} özellik fotoğrafı${secenekCeviri ? `, ${secenekCeviri} seçenek Almancaya çevrildi` : ''}. Fiyata ve varyantlara dokunulmadı (DSers eşleştirmesi bozulmaz); fiyatı kontrol et. Görsellerdeki yazılar arka planda Almancaya çevriliyor ve infografik ekleniyor (3–5 dk).`;
+  return `✨ Sayfa güzelleştirildi: Almanca satış sayfası, ${yeniFoto.length} reklam görseli ve ${oz.filter(Boolean).length} özellik fotoğrafı eklendi${kisiye ? ', "Geschenke" kategorisine kondu' : ''}. Başlık, fiyat, seçenekler ve kişiselleştirme ayarlarına dokunulmadı. Görsellerdeki yazılar arka planda Almancaya çevriliyor (3–5 dk).`;
 }

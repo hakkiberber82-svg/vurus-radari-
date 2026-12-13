@@ -6,7 +6,7 @@ export async function galeriAlmancaYap(urunId: string): Promise<string> {
   const medya = (await urunMedyalari(urunId)).filter(m => m.url);
   if (!medya.length) return 'Üründe görsel yok.';
   // Bizim ürettiğimiz Almanca görseller (hf-…, de-…) atlanır
-  const adaylar = medya.map((m, i) => ({ ...m, sira: i })).filter(m => !/\/(hf-|de-)[^/]*$/.test(m.url.split('?')[0]));
+  const adaylar = medya.map((m, i) => ({ ...m, sira: i })).filter(m => !/\/(hf-|de-|parca-)[^/]*$/.test(m.url.split('?')[0]));
   if (!adaylar.length) return 'Çevrilecek tedarikçi görseli yok.';
   const { yaziliGorseller, gorselAlmancaYap } = await import('./ai');
   const sonuc: { id: string; sira: number; yeni: string | null; sil: boolean }[] = [];
@@ -43,4 +43,29 @@ export async function galeriAlmancaYap(urunId: string): Promise<string> {
   } catch { /* sıra opsiyonel */ }
   const silinen = sonuc.filter(s => s.sil).length;
   return `🇩🇪 ${eklenecek.length} görselin yazısı Almancaya çevrildi${silinen ? `, ${silinen} görsel (çevrilemedi/kesit) galeriden çıkarıldı` : ''}. Görselleri kontrol et.`;
+}
+
+// 📐 Parça açıklamalı infografik: gerçek ilk fotoğraftan üretilir, galerinin 2. sırasına konur. Zaten varsa tekrar üretilmez.
+export async function parcaEkle(urunId: string, zorla = false): Promise<string> {
+  const medya = await urunMedyalari(urunId);
+  if (!zorla && medya.some(x => /\/parca-[^/]*$/.test(String(x.url || '').split('?')[0]))) return '📐 Infografik zaten var.';
+  const gercek = medya.filter(x => x.url && !/\/(hf-|de-|parca-)/.test(x.url));
+  if (!gercek.length) return 'Gerçek ürün fotoğrafı bulunamadı.';
+  const d: any = await gql(`query($id: ID!) { product(id: $id) { title } }`, { id: urunId });
+  const { parcaInfografik } = await import('./ai');
+  const url = await parcaInfografik(gercek[0].url, String(d.product?.title || ''), `guzel/${urunId.split('/').pop()}`);
+  if (!url) return 'Infografik üretilemedi.';
+  await gql(`mutation($p: ProductUpdateInput!, $m: [CreateMediaInput!]) { productUpdate(product: $p, media: $m) { userErrors { message } } }`, { p: { id: urunId }, m: [{ originalSource: url, mediaContentType: 'IMAGE' }] });
+  try {
+    await new Promise(r => setTimeout(r, 5000));
+    const son = await urunMedyalari(urunId); const yeni = son[son.length - 1];
+    if (yeni) await gql(`mutation($id: ID!, $moves: [MoveInput!]!) { productReorderMedia(id: $id, moves: $moves) { mediaUserErrors { message } } }`, { id: urunId, moves: [{ id: yeni.id, newPosition: '1' }] });
+  } catch { /* sıra opsiyonel */ }
+  return '📐 Parça açıklamalı infografik 2. sıraya eklendi.';
+}
+
+// Ürün eklenince/güzelleştirilince arka planda: yabancı yazılı görselleri çevir → infografik ekle → kalite kontrolü
+export async function gorselleriArkaPlandaDuzelt(urunId: string) {
+  const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
+  try { await fetch(`${base}/api/gorsel?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&id=${encodeURIComponent(urunId)}`, { method: 'POST', signal: AbortSignal.timeout(3000) }); } catch { /* arka planda sürer */ }
 }
