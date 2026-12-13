@@ -486,7 +486,7 @@ Sadece JSON dizi döndür, görsel sırasıyla: [{"kesit":false,"yazi":true,"cev
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: process.env.ANTHROPIC_HIZLI_MODEL || 'claude-haiku-5-5', max_tokens: 2000, messages: [{ role: 'user', content }] }),
+      body: JSON.stringify({ model: process.env.ANTHROPIC_ANALIZ_MODEL || 'claude-sonnet-5-5', max_tokens: 2000, messages: [{ role: 'user', content }] }),
       signal: AbortSignal.timeout(60_000),
     });
     const j = await r.json();

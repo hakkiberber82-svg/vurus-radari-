@@ -645,6 +645,9 @@ export async function urunlerimIslem(form: FormData) {
     } else if (islem === 'guzellestir') {
       const { urunuGuzellestir } = await import('@/lib/guzellestir');
       mesaj = await urunuGuzellestir(id);
+    } else if (islem === 'almanca') {
+      const { galeriAlmancaYap } = await import('@/lib/gorselCevir');
+      mesaj = await galeriAlmancaYap(id);
     } else if (islem === 'kontrol') {
       const { kaliteKontrol, kaliteOzet } = await import('@/lib/kalite');
       mesaj = kaliteOzet(await kaliteKontrol(id));
