@@ -57,6 +57,7 @@ export async function claudeJson<T>(sistem: string, istek: string, sema: object,
     throw new Error(`Claude API ${r.status}: ${t.slice(0, 300)}`);
   }
   const j = await r.json();
+  if (j.stop_reason === 'max_tokens' && maksToken < 12000) return claudeJson<T>(sistem, istek, sema, Math.min(16000, maksToken * 2), model, serbest);
   const arac = (j.content || []).find((c: any) => c.type === 'tool_use');
   if (arac?.input) return arac.input as T;
   try { return jsonAl<T>((j.content || []).map((c: any) => c.text || '').join('')); }
@@ -190,7 +191,12 @@ JSON:
  "reklam_kancalari":["TikTok/Reels için 5 Almanca ilk-3-saniye kancası"],
  "gorsel_sahneleri":["3 İngilizce sahne: 1) clean white studio packshot with soft shadow, 2) lifestyle scene in a modern German home showing the product in use, 3) close-up detail highlighting the main benefit"]}
 Özellikler 4-6, karşılaştırma 4-5 satır, SSS 4-5 soru.`;
-  const m = await claudeJson<UrunMetni>(sistem, istek.replace(/\n\nJSON:\n/, '\n\nSonucu cikti aracıyla, şu alanlarla döndür:\n'), URUN_SEMA, 5000);
+  const ist = istek.replace(/\n\nJSON:\n/, '\n\nSonucu cikti aracıyla, şu alanlarla döndür:\n');
+  const eksik = (x: any) => !x?.maddeler?.length || !x?.ozellikler?.length || !x?.adimlar?.length || !x?.sss?.length || !x?.problem;
+  // Uzun sayfa: yeterli token ver; bölümler eksik gelirse (kesilme/atlama) Sonnet ile bir kez daha yaz
+  let m = await claudeJson<UrunMetni>(sistem, ist, URUN_SEMA, 9000).catch(() => null as any);
+  if (eksik(m)) { const m2 = await claudeJson<UrunMetni>(sistem, ist, URUN_SEMA, 9000, process.env.ANTHROPIC_ANALIZ_MODEL || 'claude-sonnet-5-5').catch(() => null as any); if (m2 && (!m || !eksik(m2))) m = m2; }
+  if (!m) throw new Error('Sayfa metni üretilemedi; tekrar dene.');
   m.aciklama_html = sayfaHtml(m, []);
   return m;
 }
