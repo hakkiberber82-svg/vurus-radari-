@@ -648,6 +648,10 @@ export async function urunlerimIslem(form: FormData) {
     } else if (islem === 'parca') {
       const { parcaEkle } = await import('@/lib/gorselCevir');
       mesaj = (await parcaEkle(id, true)) + ' Mağazada kontrol et: parçalar gerçek ürünle aynı mı?';
+    } else if (islem === 'video') {
+      const { videoArkaPlan } = await import('@/lib/video');
+      await videoArkaPlan(id);
+      mesaj = '🎬 Video paketi üretiliyor (3–5 dk). "🎬 Videolar" bağlantısından takip et.';
     } else if (islem === 'almanca') {
       const { galeriAlmancaYap } = await import('@/lib/gorselCevir');
       mesaj = await galeriAlmancaYap(id);
