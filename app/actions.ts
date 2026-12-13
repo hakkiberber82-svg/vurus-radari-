@@ -645,6 +645,21 @@ export async function urunlerimIslem(form: FormData) {
     } else if (islem === 'guzellestir') {
       const { urunuGuzellestir } = await import('@/lib/guzellestir');
       mesaj = await urunuGuzellestir(id);
+    } else if (islem === 'parca') {
+      const { gql, urunMedyalari } = await import('@/lib/shopifyAdmin');
+      const d: any = await gql(`query($id: ID!) { product(id: $id) { title } }`, { id });
+      const medya = (await urunMedyalari(id)).filter(x => x.url && !/\/(hf-|de-|parca-)/.test(x.url));
+      if (!medya.length) mesaj = 'Gerçek ürün fotoğrafı bulunamadı.';
+      else {
+        const { parcaInfografik } = await import('@/lib/ai');
+        const url = await parcaInfografik(medya[0].url, String(d.product?.title || ''), `guzel/${id.split('/').pop()}`);
+        if (!url) mesaj = 'Infografik üretilemedi, tekrar dene.';
+        else {
+          await gql(`mutation($p: ProductUpdateInput!, $m: [CreateMediaInput!]) { productUpdate(product: $p, media: $m) { userErrors { message } } }`, { p: { id }, m: [{ originalSource: url, mediaContentType: 'IMAGE' }] });
+          try { await new Promise(r => setTimeout(r, 5000)); const son = await urunMedyalari(id); const yeni = son[son.length - 1]; if (yeni) await gql(`mutation($id: ID!, $moves: [MoveInput!]!) { productReorderMedia(id: $id, moves: $moves) { mediaUserErrors { message } } }`, { id, moves: [{ id: yeni.id, newPosition: '1' }] }); } catch { /* */ }
+          mesaj = '📐 Parça açıklamalı infografik galerinin 2. sırasına eklendi. Mağazada kontrol et: parçalar gerçek ürünle aynı mı?';
+        }
+      }
     } else if (islem === 'almanca') {
       const { galeriAlmancaYap } = await import('@/lib/gorselCevir');
       mesaj = await galeriAlmancaYap(id);

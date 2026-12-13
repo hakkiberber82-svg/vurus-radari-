@@ -138,7 +138,10 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   // Galeri: ÖNCE tedarikçinin gerçek fotoğrafları (müşteri gerçek ürünü görür), yapay zekâ görselleri en fazla 3.
   // Gerçek foto azsa (3'ten az) boş kalmasın diye yapay zekâ görselleri artar.
   const gercek = [...temizFoto.slice(0, 5), ...cevrilmis.slice(0, 3)];
-  const aiListe = [slayt.problem, info, slayt.kiyas, aiGorsel[0], slayt.adimlar, aiGorsel[1], ...konuGorselleri].filter(Boolean) as string[];
+  // Parça açıklamalı infografik (yuvarlak yakın çekimler + Almanca etiketler) – en güçlü satış görseli, ikinci sıraya
+  let parcaInfo: string | null = null;
+  try { const { parcaInfografik } = await import('./ai'); if (temizFoto[0]) parcaInfo = await parcaInfografik(temizFoto[0], String(u.problem_analiz?.urun_adi_de || m.baslik), `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`); } catch { /* opsiyonel */ }
+  const aiListe = [parcaInfo, slayt.problem, info, slayt.kiyas, aiGorsel[0], slayt.adimlar, aiGorsel[1], ...konuGorselleri].filter(Boolean) as string[];
   const ai = aiListe.slice(0, gercek.length >= 3 ? 3 : 7);
   const gorseller = (gercek.length ? [gercek[0], ai[0], ...gercek.slice(1, 3), ai[1], ...gercek.slice(3), ...ai.slice(2)] : [...temel, ...ai])
     .filter((x, i, l): x is string => !!x && l.indexOf(x) === i).slice(0, 12);

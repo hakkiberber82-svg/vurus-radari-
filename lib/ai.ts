@@ -623,3 +623,37 @@ export async function ayniUrunGorselSec(rakipUrl: string, adayUrller: string[], 
     return Array.isArray(d?.ayni) ? d.ayni.map(Number).filter((n: number) => n >= 0 && n < adayUrller.length) : null;
   } catch { return null; }
 }
+
+// 📐 Parça açıklamalı infografik ("Jede Bürste hat eine Funktion"): ürünün GÖRÜNEN parçaları yuvarlak yakın çekim baloncuklarla,
+// noktalı çizgilerle ürüne bağlanır, Almanca kısa etiketler. Parçalar önce gerçek fotoğraftan okunur (uydurma parça yok).
+export async function parcaInfografik(referansUrl: string, urunAdi: string, klasor: string): Promise<string | null> {
+  const k = process.env.ANTHROPIC_API_KEY; if (!k) return null;
+  let plan: { baslik: string; alt: string; parcalar: { ad: string; yer: string }[] } | null = null;
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', headers: { 'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: process.env.ANTHROPIC_ANALIZ_MODEL || 'claude-sonnet-5-5', max_tokens: 800, messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'url', url: referansUrl } },
+        { type: 'text', text: `Ürün: ${urunAdi}. Bu GERÇEK fotoğrafta açıkça görünen 3-4 ayırt edici parçayı belirle (görünmeyen/uydurma parça YOK). Alman online mağazası için parça açıklamalı infografik planı yap. Sadece JSON: {"baslik":"Almanca başlık, en fazla 5 kelime (ör. Jede Bürste hat eine Funktion)","alt":"Almanca tek kısa cümle, en fazla 12 kelime","parcalar":[{"ad":"Almanca 1-3 kelime etiket (ör. Obere Bürste)","yer":"İngilizce: parçanın fotoğraftaki yeri (ör. top center brush under the arch)"}]}. Sağlık/garanti iddiası yok.` },
+      ] }] }), signal: AbortSignal.timeout(60_000),
+    });
+    const j = await r.json(); const t = (j.content || []).map((c: any) => c.text || '').join('');
+    plan = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+  } catch { return null; }
+  if (!plan?.parcalar?.length) return null;
+  const ref = await fetch(referansUrl, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  if (!ref?.ok) return null;
+  const bayt = new Uint8Array(await ref.arrayBuffer());
+  const tip = bayt[0] === 0x89 && bayt[1] === 0x50 ? 'image/png' : bayt[8] === 0x57 && bayt[9] === 0x45 ? 'image/webp' : 'image/jpeg';
+  const parcalar = plan.parcalar.slice(0, 4);
+  const b64 = (await openaiGorsel('/images/edits', (model, sade) => {
+    const f = new FormData();
+    f.append('model', model);
+    f.append('image', new Blob([bayt as any], { type: tip }), tip.includes('png') ? 'ref.png' : tip.includes('webp') ? 'ref.webp' : 'ref.jpg');
+    f.append('prompt', `Professional e-commerce "feature callout" infographic for a German online shop, square. Show EXACTLY the product from the reference photo (identical shape, colors, parts and proportions; do not redesign, add or remove any part), large on the left/center in a bright, realistic home setting. On the right side, ${parcalar.length} round magnified close-up circles, each showing a zoomed detail of that exact part of the SAME product, connected to the part with a thin dotted line ending in a small dot: ${parcalar.map((p, i) => `circle ${i + 1}: ${p.yer}, label below it "${p.ad}"`).join('; ')}. Headline at the top in bold: "${plan!.baslik}"; one smaller line under it: "${plan!.alt}". All text in German, spelled exactly as given with correct umlauts, no other text, no logos, no brand names, no prices, no stars, no watermark. Clean modern typography, high legibility.`);
+    f.append('size', '1024x1024');
+    if (!sade) f.append('quality', process.env.OPENAI_IMAGE_QUALITY || 'medium');
+    return f;
+  }).catch(() => []))[0];
+  return b64 ? yukle(b64Bayt(b64), `${klasor}/parca-${Date.now()}.png`) : null;
+}
