@@ -80,7 +80,13 @@ export async function aliexpressUrun(link: string) {
 
 // 🏭 Alibaba ürünü (link ile). Toptan (MOQ) olduğu için siparişi dropshipping acentesi verir; biz sayfa + görsel üretiriz.
 const ALIBABA = 'piotrv1001~alibaba-product-details-scraper';
-const alibabaHam = async (link: string) => (await senkron(ALIBABA, { productUrls: [link], maxItems: 1 }, 0.03, 90))[0] || null;
+// Aktör productUrls'i {url} nesnesi olarak ister; ID biliniyorsa productIds daha sağlam.
+const alibabaHam = async (girdi: string) => {
+  const link = await alibabaLinkCoz(girdi.trim());
+  const id = (link.match(/(\d{10,})\.html/) || [])[1];
+  const sorgu = id ? { productIds: [id], maxItems: 1 } : { productUrls: [{ url: link }], maxItems: 1 };
+  return (await senkron(ALIBABA, sorgu, 0.03, 90))[0] || null;
+};
 const sayiAl = (v: any) => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[^0-9.,]/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null; };
 const gorselListe = (x: any) => {
   const g = ilk(x, ['images', 'imageUrls', 'productImages', 'gallery', 'media.images', 'image']) || [];
