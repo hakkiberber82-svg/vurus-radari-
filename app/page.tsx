@@ -76,7 +76,9 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   if (secim?.liste?.length) { const { data: su } = await d.from('urunler').select('*').in('anahtar', secim.liste.map((x: any) => x.anahtar)); for (const x of su || []) secimUrun.set(x.anahtar, x); }
   const secimTaze = secim && Date.now() - Date.parse(secim.tarih) < 36 * 3_600_000;
   const secimListe = secimTaze ? secim!.liste.map((s: any) => ({ u: secimUrun.get(s.anahtar), neden: `${s.kaynak} · ${s.puan}/100 · ${s.neden}`, s }))
-    .filter((x: any) => x.u && !ekli.has(x.u.anahtar) && !x.u.puan_detay?.gec) : null;
+    .filter((x: any) => x.u && !ekli.has(x.u.anahtar) && !x.u.puan_detay?.gec && x.s?.karar !== 'izle').slice(0, 3) : null;
+  // Analiz eskiyse (36 saat) arka planda yenile; yedek liste gösterme (elenmemiş ürün kafa karıştırır)
+  if (gunModu && !secimTaze) { const { finaliTazele } = await import('@/lib/final'); await finaliTazele(); }
   const yedekAdaylar = gunModu ? urunler
     .filter((u: any) => !ekli.has(u.anahtar) && !u.puan_detay?.gec && !u.kural_disi && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true
       && !ELE.test(metinAd(u)) && u.puan_detay?.trend?.yon !== 'falling' && (u.problem_puan ?? 0) >= 50 && !kanitAnaliz(u).sprey && Number(u.magaza_sayisi || 0) <= 6)
@@ -84,7 +86,8 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
     .filter((x: any) => x.neden)
     .sort((a: any, b: any) => skorGun(b.u) - skorGun(a.u))
     .slice(0, 5) : [];
-  const gunAdaylari = secimListe ?? yedekAdaylar;
+  const gunAdaylari = secimListe ?? [];
+  void yedekAdaylar;
   // 🆕 Son 24 saatte bulunan ürünler, kaynağa göre (ana ekranda "nerede bu ürünler?" sorusu kalmasın)
   const gun1 = new Date(Date.now() - 26 * 3_600_000).toISOString();
   const { data: yeniler } = gunModu ? await d.from('urunler').select('anahtar,ad,gorsel_url,asama,problem_analiz,problem_puan,puan,kural_disi,puan_detay').eq('ulke', ulke).gte('ilk_goruldu', gun1).order('puan', { ascending: false }).limit(200) : { data: [] as any[] };
@@ -194,66 +197,11 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
         </a>
       )}
       {gunModu && (
-        <section className="radar-pano" aria-label="Günün özeti">
-          <div className="rp-sol">
-            <div className="rp-ust">🛰 Vuruş Radarı · {new Date().toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'long', day: '2-digit', month: '2-digit' })}</div>
-            <div className="rp-baslik">{gunAdaylari.length ? <>Bugün <b>{gunAdaylari.length}</b> güçlü aday yakalandı</> : <>Bugün radar sessiz</>}</div>
-            <div className="rp-kpi">
-              <div><span>🛰</span><b>{t?.ozet?.reklam ? sayiYaz(t.ozet.reklam) : '–'}</b><small>reklam okundu</small></div>
-              <div><span>🎯</span><b>{urunler.length}</b><small>radarda ürün</small></div>
-              <div><span>🚀</span><b>{gunAdaylari.length}</b><small>günün adayı</small></div>
-              <div><span>🛍</span><b>{yayindaSay}</b><small>mağazada</small></div>
-              <a href="/urunlerim?f=taslak" className={onaySay ? 'dikkat' : ''}><span>📝</span><b>{onaySay}</b><small>onay bekliyor</small></a>
-            </div>
-            <div className="rp-kaynak" aria-label="Kaynaklara göre ürünler">
-              <div className="rp-bar">{kaynakSay.map(k => k.n > 0 && <i key={k.ad} style={{ width: `${(k.n / kaynakToplam) * 100}%`, background: k.renk }} />)}</div>
-              <div className="rp-lejant">{kaynakSay.map(k => <a key={k.ad} href={`/?ulke=${ulke}&asama=${k.a}`} style={{ color: 'inherit' }}><i style={{ background: k.renk }} />{k.ad} <b>{k.n}</b> ›</a>)}</div>
-              <small style={{ color: '#9FB6DA', display: 'block', marginTop: 4 }}>Bir kaynağa dokun: o kaynağın bütün ürünleri açılır.</small>
-            </div>
-          </div>
-          <svg className="rp-radar" viewBox="0 0 120 120" aria-hidden="true">
-            <defs><radialGradient id="rpz" cx="50%" cy="50%" r="50%"><stop offset="0%" stopColor="#1C3D73" /><stop offset="100%" stopColor="#0B1F42" /></radialGradient>
-              <linearGradient id="rps" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor="#FFCC00" stopOpacity="0" /><stop offset="100%" stopColor="#FFCC00" stopOpacity=".55" /></linearGradient></defs>
-            <circle cx="60" cy="60" r="58" fill="url(#rpz)" stroke="#2C5291" />
-            {[44, 30, 16].map(r => <circle key={r} cx="60" cy="60" r={r} fill="none" stroke="#2C5291" strokeWidth=".6" />)}
-            <path d="M60 2V118M2 60H118" stroke="#2C5291" strokeWidth=".5" />
-            <g className="rp-tarama"><path d="M60 60 L60 2 A58 58 0 0 1 110 31 Z" fill="url(#rps)" /></g>
-            {blipler.map((b: any, i: number) => <g key={i}><circle cx={b.x} cy={b.y} r="5" fill="#FFCC00" opacity=".25" className="rp-nabiz" style={{ animationDelay: `${i * .4}s` }} /><circle cx={b.x} cy={b.y} r="2.4" fill="#FFCC00" /></g>)}
-            <circle cx="60" cy="60" r="2" fill="#fff" />
-          </svg>
-        </section>
-      )}
-      {gunModu && (
         <section className="pn" aria-label="Günün 5 adayı" style={{ padding: '14px 16px' }}>
-          <h2 style={{ margin: '0 0 4px' }}>🏆 Radarın tavsiyesi: ilk {gunAdaylari.length || 5}</h2>
-          <p className="mu sm" style={{ margin: '0 0 12px' }}>Bütün kaynaklar (Meta, Instagram satın alma yorumları, PiPiADS, rakip mağaza satışları, CJ, ABD) tek ölçüyle puanlandı; Amazon'da ucuz, doymuş, markalı, yasaklı ve denenip tutmamış ürünler elendi. Karar senin: beğendiğini ekle, beğenmediğini geç.</p>
-          <p className="mu sm" style={{ margin: '0 0 8px' }}>{secimTaze ? `🧠 Son analiz: ${new Date(secim!.tarih).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (Meta + CJ + ABD + rakip mağazalar birlikte puanlandı)` : secimHata || 'Son analiz henüz yapılmadı; kurallı liste gösteriliyor.'}</p>
-          <details style={{ margin: '0 0 10px' }}>
-            <summary className="sm" style={{ cursor: 'pointer', fontWeight: 600 }}>🔎 Elle tarama başlat (analiz, Instagram, PiPiADS, Alibaba, CJ)</summary>
-            <div style={{ marginTop: 8 }}>
-          <form action={finalSimdi} style={{ margin: '0 0 8px' }}>
-            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
-            <GonderButon bekleme="Analiz ediliyor…|Tüm kaynakların ürünleri tek tek puanlanıyor (~1 dk). Sayfadan çıkma.">🧠 Şimdi hepsini analiz et</GonderButon>
-          </form>
-          <form action={igSimdi} style={{ margin: '0 0 8px' }}>
-            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
-            <GonderButon className="ghost" bekleme="Başlatılıyor…">📸 Instagram'da organik viral mağazaları ara</GonderButon>
-          </form>
-          <form action={pipiSimdi} style={{ margin: '0 0 8px' }}>
-            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
-            <GonderButon className="ghost" bekleme="Pipispy taranıyor…|Avrupa'da yükselen ürünler ve Almanya'daki aktif reklamlar okunuyor, puanlanıyor (1–3 dk). Sayfadan çıkma.">🎯 Pipispy'da (PiPiADS) ürün ara</GonderButon>
-          </form>
-          <form action={alibabaSimdi} style={{ margin: '0 0 8px' }}>
-            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
-            <GonderButon className="ghost" bekleme="Alibaba taranıyor…|Alibaba'da çok satan, videolu, ucuz ürünler okunuyor ve puanlanıyor (2–4 dk). Sayfadan çıkma.">🏭 Alibaba'da viral ürün ara</GonderButon>
-          </form>
-          <form action={cjSimdi} style={{ margin: '0 0 12px' }}>
-            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
-            <GonderButon className="ghost" bekleme="CJ taranıyor…|CJ kataloğu okunuyor ve ürünler puanlanıyor (1–2 dk). Sayfadan çıkma.">📦 CJ avcısı: şimdi CJ'de ara</GonderButon>
-          </form>
-            </div>
-          </details>
-          {!gunAdaylari.length && <p className="mu">Bugün iyi ürün yok. Zorla ürün eklemek yerine yarınki taramayı bekle.</p>}
+          <h2 style={{ margin: '0 0 4px' }}>🏆 Bugünün ürünleri</h2>
+          <p className="mu sm" style={{ margin: '0 0 10px' }}>Bütün kaynaklar (Meta reklamları, Instagram organik videoları, PiPiADS, rakip mağazalar, CJ, ABD) her gün taranır. Buraya sadece şu 4 kapıdan geçen ürünler gelir: <b>1)</b> marka ya da yasaklı değil, <b>2)</b> satış/talep kanıtı var (2+ mağaza, 14+ gün reklam ya da Instagram'da 5+ "almak istiyorum" yorumu), <b>3)</b> Amazon.de'de ucuzu yok, <b>4)</b> alış × 2,5 Amazon fiyatının altında.</p>
+          <p className="mu sm" style={{ margin: '0 0 8px' }}>{secimTaze ? `Son analiz: ${new Date(secim!.tarih).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : secimHata || '⏳ Analiz yenileniyor, birkaç dakika sonra sayfayı yenile.'}</p>
+          {secimTaze && !gunAdaylari.length && <p style={{ fontWeight: 600 }}>Bugün 4 kapıdan geçen ürün yok. Zorla ürün eklemek para kaybettirir; yarınki taramayı bekle. Bu arada Instagram'da gördüğün bir ürünü aşağıya yapıştırıp incelet.</p>}
           <div style={{ display: 'grid', gap: 10 }}>
             {gunAdaylari.map(({ u, neden, s }: any) => (
               <div key={u.anahtar} className="aday-kart">
@@ -262,7 +210,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
                 </a>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <a href={`/urun/${encodeURIComponent(u.anahtar)}`} style={{ fontWeight: 700, display: 'block' }}>{u.problem_analiz?.urun_adi_de || u.problem_analiz?.urun_adi || u.ad}</a>
-                  {s?.karar && <span className={`chip ${s.karar === 'ekle' ? 't-ok' : ''}`} style={{ display: 'inline-block', margin: '2px 0', fontWeight: 700 }}>{s.karar === 'ekle' ? '✅ Hemen ekle' : s.karar === 'test' ? '🧪 Organik video ile test et' : '👀 İzle, henüz erken'}</span>}
+                  {s?.karar && <span className={`chip ${s.karar === 'ekle' ? 't-ok' : ''}`} style={{ display: 'inline-block', margin: '2px 0', fontWeight: 700 }}>{s.karar === 'ekle' ? '✅ Ekle: kanıtı güçlü' : '🧪 Ekle ve önce organik videoyla test et'}</span>}
                   <small style={{ display: 'block' }}>{s?.kaynak ? `${s.kaynak} · ${s.neden}` : neden}</small>
                   {s?.kanitlar?.length ? <ul className="sm" style={{ margin: '4px 0', paddingLeft: 18 }}>{s.kanitlar.map((k: string, n: number) => <li key={n}>{k}</li>)}</ul> : null}
                   {s?.risk && <small style={{ display: 'block', color: '#b54708' }}>⚠️ {s.risk}</small>}
@@ -291,6 +239,39 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
           <div><input id="lnk" name="link" type="url" inputMode="url" placeholder="Instagram, TikTok, mağaza ya da tedarikçi linki" required />
           <GonderButon bekleme="İnceleniyor…|Video/sayfa okunuyor ve ürün çıkarılıyor (~1 dk).">İncele</GonderButon></div>
         </form>
+      )}
+      <details className="gelismis" open={!gunModu}>
+      <summary className="pn" style={{ cursor: 'pointer', fontWeight: 700, padding: '10px 16px' }}>⚙️ Gelişmiş (tüm sekmeler, taramalar, listeler)</summary>
+      <div style={{ display: 'grid', gap: 12, margin: '12px 0' }}>
+      {gunModu && (
+        <section className="radar-pano" aria-label="Günün özeti">
+          <div className="rp-sol">
+            <div className="rp-ust">🛰 Vuruş Radarı · {new Date().toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'long', day: '2-digit', month: '2-digit' })}</div>
+            <div className="rp-baslik">{gunAdaylari.length ? <>Bugün <b>{gunAdaylari.length}</b> güçlü aday yakalandı</> : <>Bugün radar sessiz</>}</div>
+            <div className="rp-kpi">
+              <div><span>🛰</span><b>{t?.ozet?.reklam ? sayiYaz(t.ozet.reklam) : '–'}</b><small>reklam okundu</small></div>
+              <div><span>🎯</span><b>{urunler.length}</b><small>radarda ürün</small></div>
+              <div><span>🚀</span><b>{gunAdaylari.length}</b><small>günün adayı</small></div>
+              <div><span>🛍</span><b>{yayindaSay}</b><small>mağazada</small></div>
+              <a href="/urunlerim?f=taslak" className={onaySay ? 'dikkat' : ''}><span>📝</span><b>{onaySay}</b><small>onay bekliyor</small></a>
+            </div>
+            <div className="rp-kaynak" aria-label="Kaynaklara göre ürünler">
+              <div className="rp-bar">{kaynakSay.map(k => k.n > 0 && <i key={k.ad} style={{ width: `${(k.n / kaynakToplam) * 100}%`, background: k.renk }} />)}</div>
+              <div className="rp-lejant">{kaynakSay.map(k => <a key={k.ad} href={`/?ulke=${ulke}&asama=${k.a}`} style={{ color: 'inherit' }}><i style={{ background: k.renk }} />{k.ad} <b>{k.n}</b> ›</a>)}</div>
+              <small style={{ color: '#9FB6DA', display: 'block', marginTop: 4 }}>Bir kaynağa dokun: o kaynağın bütün ürünleri açılır.</small>
+            </div>
+          </div>
+          <svg className="rp-radar" viewBox="0 0 120 120" aria-hidden="true">
+            <defs><radialGradient id="rpz" cx="50%" cy="50%" r="50%"><stop offset="0%" stopColor="#1C3D73" /><stop offset="100%" stopColor="#0B1F42" /></radialGradient>
+              <linearGradient id="rps" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor="#FFCC00" stopOpacity="0" /><stop offset="100%" stopColor="#FFCC00" stopOpacity=".55" /></linearGradient></defs>
+            <circle cx="60" cy="60" r="58" fill="url(#rpz)" stroke="#2C5291" />
+            {[44, 30, 16].map(r => <circle key={r} cx="60" cy="60" r={r} fill="none" stroke="#2C5291" strokeWidth=".6" />)}
+            <path d="M60 2V118M2 60H118" stroke="#2C5291" strokeWidth=".5" />
+            <g className="rp-tarama"><path d="M60 60 L60 2 A58 58 0 0 1 110 31 Z" fill="url(#rps)" /></g>
+            {blipler.map((b: any, i: number) => <g key={i}><circle cx={b.x} cy={b.y} r="5" fill="#FFCC00" opacity=".25" className="rp-nabiz" style={{ animationDelay: `${i * .4}s` }} /><circle cx={b.x} cy={b.y} r="2.4" fill="#FFCC00" /></g>)}
+            <circle cx="60" cy="60" r="2" fill="#fff" />
+          </svg>
+        </section>
       )}
       {gunModu && <SistemDurumu geri={`/?ulke=${ulke}`} />}
       {gunModu && yeniGruplar.length > 0 && (
@@ -357,8 +338,34 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
           )}
         </section>
       )}
-      <details className="gelismis" open={!gunModu}>
-      <summary className="pn" style={{ cursor: 'pointer', fontWeight: 700, padding: '10px 16px' }}>⚙️ Gelişmiş (tüm sekmeler, taramalar, listeler)</summary>
+      {gunModu && <section className="pn" style={{ padding: '10px 16px' }}>
+          <details style={{ margin: '0 0 10px' }}>
+            <summary className="sm" style={{ cursor: 'pointer', fontWeight: 600 }}>🔎 Elle tarama başlat</summary>
+            <div style={{ marginTop: 8 }}>
+          <form action={finalSimdi} style={{ margin: '0 0 8px' }}>
+            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
+            <GonderButon bekleme="Analiz ediliyor…|Tüm kaynakların ürünleri tek tek puanlanıyor (~1 dk). Sayfadan çıkma.">🧠 Şimdi hepsini analiz et</GonderButon>
+          </form>
+          <form action={igSimdi} style={{ margin: '0 0 8px' }}>
+            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
+            <GonderButon className="ghost" bekleme="Başlatılıyor…">📸 Instagram'da organik viral mağazaları ara</GonderButon>
+          </form>
+          <form action={pipiSimdi} style={{ margin: '0 0 8px' }}>
+            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
+            <GonderButon className="ghost" bekleme="Pipispy taranıyor…|Avrupa'da yükselen ürünler ve Almanya'daki aktif reklamlar okunuyor, puanlanıyor (1–3 dk). Sayfadan çıkma.">🎯 Pipispy'da (PiPiADS) ürün ara</GonderButon>
+          </form>
+          <form action={alibabaSimdi} style={{ margin: '0 0 8px' }}>
+            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
+            <GonderButon className="ghost" bekleme="Alibaba taranıyor…|Alibaba'da çok satan, videolu, ucuz ürünler okunuyor ve puanlanıyor (2–4 dk). Sayfadan çıkma.">🏭 Alibaba'da viral ürün ara</GonderButon>
+          </form>
+          <form action={cjSimdi} style={{ margin: '0 0 12px' }}>
+            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
+            <GonderButon className="ghost" bekleme="CJ taranıyor…|CJ kataloğu okunuyor ve ürünler puanlanıyor (1–2 dk). Sayfadan çıkma.">📦 CJ avcısı: şimdi CJ'de ara</GonderButon>
+          </form>
+            </div>
+          </details>
+      </section>}
+      </div>
       <section className="tablo" aria-label="Peronda bekleyen ürünler">
         <div className="tablo-bas">
           <h2>Kalkışa hazır</h2>

@@ -36,10 +36,24 @@ export async function finalAnaliz(): Promise<string> {
   // Ön eleme: Amazon'da ucuz olanlar çıkar; kaynak başına en iyi 12 (her kaynak temsil edilsin)
   const on = (u: any) => (u.problem_puan ?? 0) + (u.puan_detay?.vay?.puan ?? 0) + (kanitAnaliz(u).kanitli ? 40 : 0) + (['peron', 'isiniyor'].includes(u.asama) ? 25 : 0)
     + Math.min(25, (u.puan_detay?.cj?.hiz ?? 0) * 4) + (u.puan_detay?.rakip?.satis7 ?? 0) * 8 + (u.puan_detay?.trend?.yon === 'rising' ? 15 : 0);
+  // SERT KAPILAR (bunlardan geçmeyen tavsiye listesine hiç giremez):
+  // 1) Satış/talep kanıtı  2) Amazon.de kontrol edilmiş ve ucuz/orta değil  3) alış × 2,5 < Amazon ortancası
+  const kanitVar = (u: any) => kanitAnaliz(u).kanitli || Number(u.magaza_sayisi || 0) >= 2 || (u.puan_detay?.ig?.yorum?.tahmin ?? 0) >= 5
+    || (u.puan_detay?.pipi?.gun ?? 0) >= 14 || (u.puan_detay?.rakip?.satis7 ?? 0) >= 2 || (u.puan_detay?.cj?.hiz ?? 0) >= 2
+    || (u.puan_detay?.abd?.durum === 'aday' && ['bosluk', 'erken'].includes(u.puan_detay?.abd?.de?.sonuc));
+  const kanitli = aday.filter(kanitVar);
+  // Amazon'u hiç kontrol edilmemiş kanıtlı adaylar: kontrolü başlat (bitince analiz kendiliğinden tazelenir)
+  const bekleyen = kanitli.filter((u: any) => !pz.get(u.anahtar)).sort((a: any, b: any) => on(b) - on(a)).slice(0, 6);
+  if (bekleyen.length) {
+    const { pazarBaslat } = await import('./pazar');
+    await Promise.all(bekleyen.map((u: any) => pazarBaslat(u.anahtar, String(u.problem_analiz?.urun_adi_de || u.ad || ''), { final: true }).catch(() => null)));
+  }
+  const fiyatUygun = (u: any) => { const p: any = pz.get(u.anahtar); const alis = Number(u.alis || 0); return !(alis > 0 && p?.ortanca && alis * 2.5 > p.ortanca); };
+  const gecen = kanitli.filter((u: any) => { const p: any = pz.get(u.anahtar); return p?.durum === 'bitti' && !['ucuz', 'dikkat'].includes(p.karar) && fiyatUygun(u); });
   const gruplar = new Map<string, any[]>();
-  for (const u of aday.filter((u: any) => (pz.get(u.anahtar) as any)?.karar !== 'ucuz')) { const k = kaynakAdi(u); (gruplar.get(k) || gruplar.set(k, []).get(k)!).push(u); }
+  for (const u of gecen) { const k = kaynakAdi(u); (gruplar.get(k) || gruplar.set(k, []).get(k)!).push(u); }
   const secilen = [...gruplar.values()].flatMap(l => l.sort((a, b) => on(b) - on(a)).slice(0, 12));
-  if (!secilen.length) { await kaydet([]); return 'Son analiz: Amazon.de\'de ucuz olmayan aday yok.'; }
+  if (!secilen.length) { await kaydet([]); return `Son analiz: kapılardan geçen ürün yok (${kanitli.length} kanıtlı aday; ${bekleyen.length} tanesinin Amazon.de kontrolü başladı).`; }
   // Almanya'da denenip tutmamış ürün tipleri elenir
   const { tutmayanEslestir } = await import('./denenmis');
   const tutmayan = await tutmayanEslestir(secilen.map((u: any) => String(u.problem_analiz?.urun_adi_de || u.ad)));
@@ -70,16 +84,16 @@ export async function finalAnaliz(): Promise<string> {
   const { claudeJson } = await import('./ai');
   const r = await claudeJson<{ secim: { no: number; puan: number; neden: string; kanitlar?: string[]; risk?: string; karar?: 'ekle' | 'test' | 'izle' }[] }>(
     `Sen Almanya pazarında Shopify dropshipping için ürün seçen deneyimli bir medya alıcısısın. Aşağıdaki adaylar farklı kaynaklardan geldi.
-Her birini aynı ölçüyle 0-100 puanla ve EN İYİ en fazla 5 ürünü seç. Ölçüt ağırlıkları:
+Her birini aynı ölçüyle 0-100 puanla ve EN İYİ en fazla 3 ürünü seç. Bu adayların hepsi kanıt, Amazon.de ve fiyat kontrolünden geçti. Ölçüt ağırlıkları:
 1) SATIŞ KANITI (en önemli): Almanya'da satışı hızlanan, uzun süredir reklamı açık, çok mağazada satan (Meta kanıtlı) ya da rakip mağazada düzenli satış hareketi olan ürün. Test etmeye gerek kalmayacak kadar kanıtlı olan öne geçer.
 2) ALMANYA POTANSİYELİ: dünyada/ABD'de viral (CJ'de hızla listeleniyor, ABD'de tutuyor) ama Almanya'da henüz doymamış.
 2b) ORGANİK TALEP: Instagram'da SATIN ALMA NİYETLİ yorum ("link", "wo kaufen", "I want" ya da "Kommentiere X" çağrısına gelen kelime) güçlü talep kanıtıdır; özellikle reel tazeyse (≤14 gün). Beğeni ve izlenme tek başına talep değildir.
 3) WOW + PROBLEM: gerçek bir derdi çözüyor, videoda "vay be" dedirtiyor, Amazon'da her yerde ucuza yok.
 4) MARJ: Amazon.de fiyatı yüksek ya da yok; alış ucuz.
 5) RİSK: tıbbi/kozmetik/sezonu geçmiş ürünler düşük puan. Orijinal adında bir MARKA geçen ürün (ör. Snow Joe, Philips, Dyson, OXO) markalı üründür, biz satamayız: puan en fazla 20, seçme. Elektrikli ürün elenmez ama küçük eksi.
-Zayıf adayları seçme; 5'ten az iyi ürün varsa az seç. Alanlar Türkçe ve kısa: "neden" TEK cümle özet; "kanitlar" en fazla 3 somut kanıt (rakam içersin, ör. "Almanya'da 40 gündür 6 mağaza reklam veriyor", "Instagram'da ~900 kişi link istedi, 5 gün önce", "Amazon.de'de yok"); "risk" TEK kısa cümle en büyük risk (yoksa "belirgin risk yok"); "karar": ekle = kanıtı güçlü, hemen mağazaya; test = umut verici, organik video/küçük testle dene; izle = henüz erken.`,
+Zayıf adayları seçme; Gerçekten iyi değilse hiç seçme; 3'ten az iyi ürün varsa az seç. Alanlar Türkçe ve kısa: "neden" TEK cümle özet; "kanitlar" en fazla 3 somut kanıt (rakam içersin, ör. "Almanya'da 40 gündür 6 mağaza reklam veriyor", "Instagram'da ~900 kişi link istedi, 5 gün önce", "Amazon.de'de yok"); "risk" TEK kısa cümle en büyük risk (yoksa "belirgin risk yok"); "karar": ekle = kanıtı güçlü, hemen mağazaya; test = umut verici, organik video/küçük testle dene; izle = henüz erken.`,
     secilen.map(satir).join('\n'), { type: 'object', properties: { secim: { type: 'array', items: { type: 'object', properties: { no: { type: 'integer' }, puan: { type: 'integer' }, neden: { type: 'string' }, kanitlar: { type: 'array', items: { type: 'string' } }, risk: { type: 'string' }, karar: { type: 'string', enum: ['ekle', 'test', 'izle'] } }, required: ['no', 'puan', 'neden', 'kanitlar', 'risk', 'karar'] } } }, required: ['secim'] }, 4500, process.env.ANTHROPIC_ANALIZ_MODEL || 'claude-sonnet-5-5');
-  const liste: Secim[] = (r.secim || []).filter(s => secilen[s.no]).sort((a, b) => b.puan - a.puan).slice(0, 5)
+  const liste: Secim[] = (r.secim || []).filter(s => secilen[s.no]).filter(s => s.karar !== 'izle' && s.puan >= 60).sort((a, b) => b.puan - a.puan).slice(0, 3)
     .map(s => ({ anahtar: secilen[s.no].anahtar, puan: s.puan, neden: String(s.neden).slice(0, 220), kaynak: kaynakAdi(secilen[s.no]), kanitlar: (s.kanitlar || []).slice(0, 3).map(k => String(k).slice(0, 140)), risk: String(s.risk || '').slice(0, 140), karar: s.karar }));
   await kaydet(liste);
   return `🧠 Son analiz: ${aday.length} aday, ${secilen.length} tanesi derin incelendi, en iyi ${liste.length} seçildi: ${liste.map(x => `${x.kaynak} ${x.puan}`).join(', ')}.`;
@@ -91,7 +105,15 @@ async function kaydet(liste: Secim[]) {
 }
 
 // Yeni kaynak verisi geldiğinde (Instagram, PiPiADS) tavsiye listesini arka planda tazele (otomatik ekleme yok)
-export async function finaliTazele() {
+export async function finaliTazele(zorla = false) {
+  // Aynı yarım saatte birden fazla analiz başlatma (sayfa yenilemeleri ve art arda biten kontroller)
+  try {
+    const d = db();
+    const { data } = await d.from('ayarlar').select('deger').eq('anahtar', 'final_tetik').maybeSingle();
+    const son = Number(typeof data?.deger === 'string' ? data.deger : data?.deger ?? 0);
+    if (!zorla && Date.now() - son < 30 * 60_000) return;
+    await d.from('ayarlar').upsert({ anahtar: 'final_tetik', deger: JSON.stringify(Date.now()) }, { onConflict: 'anahtar' });
+  } catch { /* */ }
   const base = (process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')).replace(/\/$/, '');
   try { await fetch(`${base}/api/is?secret=${encodeURIComponent(process.env.CRON_SECRET || '')}&gorev=final`, { method: 'POST', signal: AbortSignal.timeout(2500) }); } catch { /* arka planda sürer */ }
 }

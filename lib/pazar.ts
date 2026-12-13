@@ -24,7 +24,7 @@ export const PAZAR_KARAR: Record<PazarSonuc['karar'], [string, string]> = {
 const ESIK_UCUZ = Number(process.env.PAZAR_UCUZ_EUR || 18);
 const ESIK_UYGUN = Number(process.env.PAZAR_UYGUN_EUR || 30);
 
-export async function pazarBaslat(anahtar: string, kelime: string, opt: { otomatik?: boolean; analizId?: number; abdZincir?: boolean } = {}): Promise<{ ok: boolean; mesaj: string }> {
+export async function pazarBaslat(anahtar: string, kelime: string, opt: { otomatik?: boolean; analizId?: number; abdZincir?: boolean; final?: boolean } = {}): Promise<{ ok: boolean; mesaj: string }> {
   const t = process.env.APIFY_TOKEN;
   const url = uygulamaUrl();
   if (!t || !url) return { ok: false, mesaj: 'APIFY_TOKEN veya APP_URL eksik.' };
@@ -95,6 +95,11 @@ export async function pazarIsle(taramaId: number, runId: string): Promise<string
   await d.from('taramalar').update({ durum: 'bitti', bitti: new Date().toISOString(), reklam_sayisi: ham.length, maliyet_usd: bilgi.usd ?? 0.03, ozet: { ...o, sonuc } }).eq('id', taramaId);
 
   const etiket = PAZAR_KARAR[sonuc.karar][0];
+  // Tavsiye listesi için başlatılan kontrollerin sonuncusu bitince analizi tazele
+  if (o.final) {
+    const { data: acik } = await d.from('taramalar').select('id,ozet').eq('platform', 'pazar').eq('durum', 'basladi').gte('basladi', new Date(Date.now() - 3_600_000).toISOString()).limit(50);
+    if (!(acik || []).some((x: any) => x.ozet?.final)) { const { finaliTazele } = await import('./final'); await finaliTazele(true); }
+  }
   if (o.abdZincir) {
     const { zincirDevam } = await import('./abd');
     const m = await zincirDevam(o.anahtar, sonuc.karar === 'ucuz', `${etiket}${sonuc.ortanca != null ? ` (ortanca ${sonuc.ortanca.toFixed(2).replace('.', ',')} €)` : ''}`);
