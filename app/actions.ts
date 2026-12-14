@@ -408,8 +408,20 @@ export async function linkIncele(form: FormData) {
     if (!r.ok || !r.anahtar) geri(r.mesaj);
     redirect(`/urun/${encodeURIComponent(r.anahtar!)}?mesaj=${encodeURIComponent(r.mesaj)}`);
   }
-  const handle = /\/products\/([^/?#]+)/.exec(u!.pathname)?.[1];
-  if (!handle) geri('Bu link bir ürün sayfası değil. Instagram reel/post linki ya da …/products/… içeren mağaza linki yapıştır.');
+  let handle = /\/products\/([^/?#]+)/.exec(u!.pathname)?.[1];
+  // Ana sayfa / koleksiyon linki (ör. tek ürün mağazası): mağazanın ana ürününü products.json'dan bul.
+  // Kargo koruması, garanti, sürpriz kutu gibi eklentiler elenir; en çok görseli olan (eşitse en pahalı) ürün seçilir.
+  if (!handle) {
+    try {
+      const r = await fetch(`https://${u!.hostname}/products.json?limit=50`, { signal: AbortSignal.timeout(12_000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const j: any = r.ok ? await r.json() : null;
+      const EK = /shipping|protection|versicherung|garantie|warranty|insurance|mystery|überraschung|gift ?card|geschenkkarte|tip|trinkgeld|priority|express/i;
+      const aday = (j?.products || []).filter((p: any) => !EK.test(`${p.title} ${p.product_type}`) && (p.images || []).length)
+        .sort((a: any, b: any) => (b.images.length - a.images.length) || (Number(b.variants?.[0]?.price || 0) - Number(a.variants?.[0]?.price || 0)))[0];
+      if (aday?.handle) handle = aday.handle;
+    } catch { /* */ }
+  }
+  if (!handle) geri('Bu link bir ürün sayfası değil ve mağazada ürün bulunamadı. Instagram reel/post linki ya da …/products/… içeren mağaza linki yapıştır.');
   const { urunDetayi } = await import('@/lib/shopify');
   const det = await urunDetayi(host, decodeURIComponent(handle!)).catch(() => null);
   if (!det?.baslik || !det.gorsel) geri('Bu linkten ürün bilgisi okunamadı (Shopify mağazası değil ya da erişim engelli).');
