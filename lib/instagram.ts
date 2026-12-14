@@ -19,7 +19,7 @@ export async function igBaslat(elle = false): Promise<{ ok: boolean; mesaj: stri
   const t = process.env.APIFY_TOKEN; const url = uygulamaUrl();
   if (!t || !url) return { ok: false, mesaj: 'APIFY_TOKEN veya APP_URL eksik.' };
   const d = db();
-  const { data: son } = await d.from('taramalar').select('id').eq('platform', 'ig').neq('durum', 'hata').gte('basladi', new Date(Date.now() - (elle ? 0.5 / 24 : 2.5) * GUN).toISOString()).limit(1);
+  const { data: son } = await d.from('taramalar').select('id').eq('platform', 'ig').neq('durum', 'hata').gte('basladi', new Date(Date.now() - (elle ? 0.5 / 24 : 1) * GUN).toISOString()).limit(1);
   if (son?.length) return { ok: false, mesaj: elle ? 'Son 30 dakikada zaten bir Instagram taraması yapıldı.' : 'Instagram taraması yakın zamanda yapıldı.' };
   const tahmin = ETIKETLER.length * ETIKET_BASINA * 0.0026 + 25 * 0.0026;
   const ay = new Date(); ay.setUTCDate(1); ay.setUTCHours(0, 0, 0, 0);
