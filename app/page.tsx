@@ -22,10 +22,15 @@ const bg = (u?: string | null) => (u ? { backgroundImage: `url("${u.replace(/"/g
 
 const skorGun = (u: any) => (u.puan_detay?.rakip?.satis7 ?? 0) * 8 + Math.min(20, (u.puan_detay?.cj?.hiz ?? 0) * 4) + (u.problem_puan ?? 0) + (u.puan_detay?.vay?.puan ?? 0) + (u.puan_detay?.trend?.yon === 'rising' ? 15 : 0) + (u.puan ?? 0) / 4;
 
-// PiPiADS web aramaları (kullanıcının aylık planı; API değil). Almanya, Almanca reklam, 14+ gün yayında, son görülene göre.
+// PiPiADS web aramaları (kullanıcının aylık planı; API değil).
+// DE: Almanya, Almanca reklam, 14+ gün yayında, son görülene göre.
+// US: ABD'de son 90 günde açılmış, 14–90 gündür yayında, en çok gösterime göre → Almanya'da henüz doymamış viral adaylar.
 const PIPI_ARAMALAR: [string, string][] = [['🐱 Kedi', 'Katze'], ['🐶 Köpek', 'Hund'], ['🍳 Mutfak', 'Küche'], ['🏠 Ev', 'Haushalt'], ['🚗 Araba', 'Auto'], ['🧹 Temizlik', 'Reinigung'], ['🔎 Hepsi', '']];
-const pipiLink = (k: string) => {
-  const q = new URLSearchParams({ is_participle: 'false', region: '["DE"]', ad_language: '["de"]', search_type: '1', data_type: '[1]', sort: '2', sort_type: 'desc', current_page: '1', put_day_min: '14' });
+const PIPI_ABD: [string, string][] = [['🐱 Cat', 'cat'], ['🐶 Dog', 'dog'], ['🍳 Kitchen', 'kitchen'], ['🏠 Home', 'home'], ['🚗 Car', 'car'], ['🧹 Cleaning', 'cleaning'], ['🔎 Hepsi', '']];
+const pipiLink = (k: string, ulke: 'DE' | 'US' = 'DE') => {
+  const q = new URLSearchParams({ is_participle: 'false', region: `["${ulke}"]`, search_type: '1', data_type: '[1]', sort_type: 'desc', current_page: '1', put_day_min: '14' });
+  if (ulke === 'DE') { q.set('ad_language', '["de"]'); q.set('sort', '2'); }
+  else { const simdi = Math.floor(Date.now() / 1000); q.set('sort', '4'); q.set('put_day_max', '90'); q.set('create_time_start', String(simdi - 90 * 86400)); q.set('create_time_end', String(simdi)); }
   if (k) q.set('extend_keywords', JSON.stringify([{ type: 1, keyword: k }]));
   return `https://www.pipiads.com/de/ad-search?${q.toString()}`;
 };
@@ -277,6 +282,10 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
             <b>🎯 PiPiADS'te elle tara</b> (Almanya, 14+ gündür yayında). Beğendiğin reklamın mağaza linkini yukarı yapıştır.
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
               {PIPI_ARAMALAR.map(([ad, k]) => <a key={ad} className="pipi-btn" target="_blank" rel="noopener noreferrer" href={pipiLink(k)}>{ad}</a>)}
+            </div>
+            <div style={{ marginTop: 10 }}><b>🇺🇸 ABD'de viral → Almanya'da yok</b> (son 90 günde açılmış, 14+ gündür yayında, en çok izlenen). Linki yapıştırınca radar Amazon.de ve Almanya reklamlarına bakar; Almanya'da doluysa 🔴 SATMA der.</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+              {PIPI_ABD.map(([ad, k]) => <a key={'us' + ad} className="pipi-btn" target="_blank" rel="noopener noreferrer" href={pipiLink(k, 'US')}>{ad}</a>)}
             </div>
           </div>
         </form>
