@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { gunlukKararSimdi, abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, igSimdi, linkIncele, alibabaSimdi, pipiSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
+import { gunlukKararSimdi, abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, igSimdi, linkIncele, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 import { ABD_SONUC, abdDurum, ELE, ELEKTRIK, podMu } from '@/lib/abd';
 import { trendEtiketi } from '@/lib/trend';
@@ -21,6 +21,14 @@ const gunOnce = (s?: string | null) => (s ? Math.max(0, Math.floor((Date.now() -
 const bg = (u?: string | null) => (u ? { backgroundImage: `url("${u.replace(/"/g, '%22')}")` } : undefined);
 
 const skorGun = (u: any) => (u.puan_detay?.rakip?.satis7 ?? 0) * 8 + Math.min(20, (u.puan_detay?.cj?.hiz ?? 0) * 4) + (u.problem_puan ?? 0) + (u.puan_detay?.vay?.puan ?? 0) + (u.puan_detay?.trend?.yon === 'rising' ? 15 : 0) + (u.puan ?? 0) / 4;
+
+// PiPiADS web aramaları (kullanıcının aylık planı; API değil). Almanya, Almanca reklam, 14+ gün yayında, son görülene göre.
+const PIPI_ARAMALAR: [string, string][] = [['🐱 Kedi', 'Katze'], ['🐶 Köpek', 'Hund'], ['🍳 Mutfak', 'Küche'], ['🏠 Ev', 'Haushalt'], ['🚗 Araba', 'Auto'], ['🧹 Temizlik', 'Reinigung'], ['🔎 Hepsi', '']];
+const pipiLink = (k: string) => {
+  const q = new URLSearchParams({ is_participle: 'false', region: '["DE"]', ad_language: '["de"]', search_type: '1', data_type: '[1]', sort: '2', sort_type: 'desc', current_page: '1', put_day_min: '14' });
+  if (k) q.set('extend_keywords', JSON.stringify([{ type: 1, keyword: k }]));
+  return `https://www.pipiads.com/de/ad-search?${q.toString()}`;
+};
 
 export default async function Radar({ searchParams }: { searchParams: Promise<{ ulke?: string; asama?: string; kural?: string; mesaj?: string }> }) {
   const sp = await searchParams;
@@ -265,6 +273,12 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
           <label htmlFor="lnk"><b>📎 Gördüğün ürünü incelet</b><small>Instagram reel/post, TikTok videosu, bir mağazanın ürün linki ya da tedarikçi linki (Alibaba, AliExpress, CJ) yapıştır: problem puanı, Amazon.de kontrolü ve tedarikçi gelir. Otomatik eklenmez.</small></label>
           <div><input id="lnk" name="link" type="url" inputMode="url" placeholder="Instagram, TikTok, mağaza ya da tedarikçi linki" required />
           <GonderButon bekleme="İnceleniyor…|Video/sayfa okunuyor ve ürün çıkarılıyor (~1 dk).">İncele</GonderButon></div>
+          <div className="sm" style={{ marginTop: 10 }}>
+            <b>🎯 PiPiADS'te elle tara</b> (Almanya, 14+ gündür yayında). Beğendiğin reklamın mağaza linkini yukarı yapıştır.
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+              {PIPI_ARAMALAR.map(([ad, k]) => <a key={ad} className="pipi-btn" target="_blank" rel="noopener noreferrer" href={pipiLink(k)}>{ad}</a>)}
+            </div>
+          </div>
         </form>
       )}
       <details className="gelismis" open={!gunModu}>
@@ -376,14 +390,6 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
           <form action={igSimdi} style={{ margin: '0 0 8px' }}>
             <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
             <GonderButon className="ghost" bekleme="Başlatılıyor…">📸 Instagram'da organik viral mağazaları ara</GonderButon>
-          </form>
-          <form action={pipiSimdi} style={{ margin: '0 0 8px' }}>
-            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
-            <GonderButon className="ghost" bekleme="Pipispy taranıyor…|Avrupa'da yükselen ürünler ve Almanya'daki aktif reklamlar okunuyor, puanlanıyor (1–3 dk). Sayfadan çıkma.">🎯 Pipispy'da (PiPiADS) ürün ara</GonderButon>
-          </form>
-          <form action={alibabaSimdi} style={{ margin: '0 0 8px' }}>
-            <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />
-            <GonderButon className="ghost" bekleme="Alibaba taranıyor…|Alibaba'da çok satan, videolu, ucuz ürünler okunuyor ve puanlanıyor (2–4 dk). Sayfadan çıkma.">🏭 Alibaba'da viral ürün ara</GonderButon>
           </form>
           <form action={cjSimdi} style={{ margin: '0 0 12px' }}>
             <input type="hidden" name="geri" value={`/?ulke=${ulke}`} />

@@ -115,6 +115,7 @@ input,select,textarea{background:#fff;border:1px solid var(--cizgi);color:var(--
 button{background:var(--tabela);color:#fff;border:0;border-radius:9px;padding:10px 16px;font:600 17px/1 var(--display);cursor:pointer}
 button:hover{background:var(--tabela2)}
 button.ghost{background:var(--pn2);color:var(--tx)}
+a.pipi-btn{display:inline-block;background:var(--pn2);color:var(--tx);border-radius:9px;padding:7px 11px;font:600 15px/1 var(--display);text-decoration:none}
 form.satir{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .uyari{background:#F8DCDC;color:#952525;border-radius:10px;padding:10px 12px;font-size:14px}
 .bilgi{background:#DCE8FA;color:#163E7A;border-radius:10px;padding:10px 12px;font-size:14px}
