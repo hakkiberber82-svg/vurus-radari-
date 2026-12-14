@@ -18,6 +18,10 @@ export async function POST(req: NextRequest) {
     // Son adım: kalite kontrolü (hatalı görselleri çıkarır, kritik sorunda taslağa alır)
     const { data: t0 } = await d0.from('ai_taslak').select('shopify_id').eq('anahtar', anahtar).maybeSingle();
     if (t0?.shopify_id) {
+      // Tedarikçi görsellerinde kalan İngilizce/Çince yazıları Almancaya çevir (bu adım atlanırsa mağazada İngilizce görsel kalıyordu)
+      const { galeriAlmancaYap } = await import('@/lib/gorselCevir');
+      const c = await galeriAlmancaYap(t0.shopify_id).catch((e: any) => 'Görsel çeviri hatası: ' + String(e?.message || e).slice(0, 150));
+      r.mesaj = `${r.mesaj} · ${c}`;
       const { kaliteKontrol, kaliteOzet } = await import('@/lib/kalite');
       const k = await kaliteKontrol(t0.shopify_id).catch(() => null);
       if (k) r.mesaj = `${r.mesaj} · ${kaliteOzet(k)}`;

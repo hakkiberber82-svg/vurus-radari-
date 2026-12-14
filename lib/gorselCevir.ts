@@ -40,8 +40,13 @@ export async function galeriAlmancaYap(urunId: string): Promise<string> {
   const sira: string[] = [];
   for (const m of medya) { if (yeniOf.has(m.id)) sira.push(yeniOf.get(m.id)!); else if (!silinecek.has(m.id)) sira.push(m.id); }
   for (const m of son) if (!sira.includes(m.id) && !silinecek.has(m.id) && !yeniler.some(y => y.id === m.id)) sira.push(m.id);
+  // Varyant (renk) fotoğrafları: galeri yeniden kurulunca bağlantı kopar; çevrilmiş karşılığına yeniden bağla
+  const vq: any = await gql(`query($id: ID!) { product(id: $id) { variants(first: 100) { nodes { id media(first: 1) { nodes { id } } } } } }`, { id: urunId }).catch(() => null);
+  const varyantlar: { id: string; medya?: string }[] = (vq?.product?.variants?.nodes || []).map((v: any) => ({ id: v.id, medya: v.media?.nodes?.[0]?.id }));
   const { galeriyiAyarla } = await import('./shopifyAdmin');
   if (sira.length) await galeriyiAyarla(urunId, sira);
+  const yeniBag = varyantlar.filter(v => v.medya && (yeniOf.has(v.medya) || sira.includes(v.medya))).map(v => ({ id: v.id, mediaId: yeniOf.get(v.medya!) || v.medya! }));
+  if (yeniBag.length) await gql(`mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { message } } }`, { p: urunId, v: yeniBag }).catch(() => null);
   const silinen = sonuc.filter(s => s.sil).length;
   return `🇩🇪 ${eklenecek.length} görselin yazısı Almancaya çevrildi${silinen ? `, ${silinen} görsel (çevrilemedi/kesit) galeriden çıkarıldı` : ''}. Görselleri kontrol et.`;
 }
