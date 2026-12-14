@@ -65,10 +65,12 @@ async function radaraKoy(x: Reel, u: { ad_de: string; ad_en: string; arama_de: s
   return anahtar;
 }
 
+// Elle verilen link: Amazon.de + Almanya reklam zinciri ve tedarikçi araması; sonunda net karar (Satar / Test et / Satma)
 async function kontrolleriBaslat(anahtar: string, aramaDe: string) {
-  const { pazarBaslat } = await import('./pazar');
+  void aramaDe;
+  const { kararBaslat } = await import('./karar');
   const { tedarikciAra } = await import('./tedarik');
-  await Promise.all([pazarBaslat(anahtar, aramaDe).catch(() => null), tedarikciAra(anahtar).catch(() => null)]);
+  await Promise.all([kararBaslat(anahtar, true).catch(() => null), tedarikciAra(anahtar).catch(() => null)]);
 }
 
 // 1) Elle link
@@ -111,7 +113,7 @@ export async function ttLinkIncele(link: string): Promise<{ ok: boolean; mesaj: 
     if (!tamMi(tam) && id) tam = `https://www.tiktok.com/@tiktok/video/${id}`;
     if (!tamMi(tam)) return { ok: false, mesaj: 'TikTok kısa linki açılamadı. TikTok uygulamasında "Teilen → Link kopieren" yerine videoyu tarayıcıda açıp adres çubuğundaki uzun linki (tiktok.com/@…/video/…) yapıştır.' };
   }
-  const r = await fetch(`${API}/acts/clockworks~tiktok-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(t)}&timeout=150&maxTotalChargeUsd=0.08`, {
+  const r = await fetch(`${API}/acts/clockworks~tiktok-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(t)}&timeout=150&maxTotalChargeUsd=0.5`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ postURLs: [tam], resultsPerPage: 1, commentsPerPost: 30, shouldDownloadVideos: false, shouldDownloadCovers: true }), signal: AbortSignal.timeout(180_000),
   }).catch(() => null);
@@ -132,7 +134,7 @@ export async function ttLinkIncele(link: string): Promise<{ ok: boolean; mesaj: 
   if (!urun) return { ok: false, mesaj: `Bu videoda satılabilir bir fiziksel ürün bulunamadı (ya da kozmetik/takviye/marka ürünü). Açıklama: "${yazi.slice(0, 120)}"` };
   const anahtar = await radaraKoy(x, urun, true);
   await kontrolleriBaslat(anahtar, urun.arama_de || urun.ad_de);
-  return { ok: true, anahtar, mesaj: `🎵 TikTok: "${urun.ad_de}" radara eklendi (${x.izlenme.toLocaleString('de-DE')} izlenme${x.yorum.ornek ? `, ~${x.yorum.tahmin} kişi almak istiyor` : ''}). Amazon.de kontrolü ve tedarikçi araması başladı (2–4 dk).` };
+  return { ok: true, anahtar, mesaj: `🎵 TikTok: "${urun.ad_de}" radara eklendi (${x.izlenme.toLocaleString('de-DE')} izlenme${x.yorum.ornek ? `, ~${x.yorum.tahmin} kişi almak istiyor` : ''}). Amazon.de, Almanya reklamları ve tedarikçi kontrol ediliyor; 3–6 dk içinde net karar en üstte görünür.` };
 }
 
 // 2) Otomatik anahtar kelime taraması (igBaslat içinden ikinci çalıştırma olarak başlatılır)
