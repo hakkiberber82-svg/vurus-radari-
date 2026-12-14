@@ -81,10 +81,12 @@ export async function yayinKapisi(anahtar: string, opts: { yayinla?: boolean } =
       const kn = await kanallar();
       await gql(`mutation($p: ProductUpdateInput!) { productUpdate(product: $p) { userErrors { message } } }`, { p: { id, status: 'ACTIVE' } });
       const input = [kn.online, kn.fb].filter(Boolean).map(x => ({ publicationId: x }));
-      if (input.length) await gql(`mutation($id: ID!, $input: [PublicationInput!]!) { publishablePublish(id: $id, input: $input) { userErrors { message } } }`, { id, input });
-      const v: any = kn.online ? await gql(`query($id: ID!, $p: ID!) { product(id: $id) { publishedOnPublication(publicationId: $p) } }`, { id, p: kn.online }) : null;
-      const yayinda = !!v?.product?.publishedOnPublication;
-      maddeler.push({ ad: 'Online Store + Facebook/Instagram\'da yayında', ok: yayinda, not: yayinda ? undefined : 'Online mağazada yayınlanamadı (kanal yetkisi?)' });
+      const pr: any = input.length ? await gql(`mutation($id: ID!, $input: [PublicationInput!]!) { publishablePublish(id: $id, input: $input) { userErrors { message } } }`, { id, input }) : null;
+      const pHata = (pr?.publishablePublish?.userErrors || []).map((x: any) => x.message).join('; ');
+      // Doğrulama: onlineStoreUrl doluysa ürün online mağazada görünür (publishedOnPublication başka kanallarda yanlış false dönüyordu)
+      const v: any = await gql(`query($id: ID!) { product(id: $id) { onlineStoreUrl } }`, { id });
+      const yayinda = !!v?.product?.onlineStoreUrl;
+      maddeler.push({ ad: 'Online Store + Facebook/Instagram\'da yayında', ok: yayinda, not: yayinda ? (pHata ? `Uyarı: ${pHata}` : undefined) : `Online mağazada yayınlanamadı${pHata ? `: ${pHata}` : ' (kanal yetkisi?)'}` });
       await d.from('ai_taslak').update({ durum: yayinda ? 'yayinda' : 'kontrolde' }).eq('anahtar', anahtar);
     } catch (e: any) { maddeler.push({ ad: 'Yayın', ok: false, not: String(e?.message || e).slice(0, 200) }); }
   } else if (yayinIstegi && p?.product?.status === 'ACTIVE') {

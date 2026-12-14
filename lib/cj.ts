@@ -58,6 +58,13 @@ export async function cjGet(yol: string, q: Record<string, string | number>): Pr
 const sayi = (v: any): number | null => { const m = /[\d.]+/.exec(String(v ?? '')); return m ? Number(m[0]) : null; };
 // listV2 cevabının içindeki ürün dizisini bul (sürüm farklarına dayanıklı)
 export const RENK: Record<string, string> = { black: 'Schwarz', white: 'Weiß', grey: 'Grau', gray: 'Grau', 'light gray': 'Hellgrau', 'light grey': 'Hellgrau', 'dark gray': 'Dunkelgrau', 'dark grey': 'Dunkelgrau', red: 'Rot', blue: 'Blau', 'sky blue': 'Himmelblau', 'light blue': 'Hellblau', 'dark blue': 'Dunkelblau', navy: 'Marineblau', 'navy blue': 'Marineblau', green: 'Grün', 'dark green': 'Dunkelgrün', 'light green': 'Hellgrün', yellow: 'Gelb', orange: 'Orange', pink: 'Rosa', 'light pink': 'Hellrosa', purple: 'Lila', violet: 'Violett', brown: 'Braun', beige: 'Beige', khaki: 'Khaki', gold: 'Gold', silver: 'Silber', transparent: 'Transparent', 'rose red': 'Rosenrot', 'wine red': 'Weinrot', coffee: 'Kaffeebraun', apricot: 'Apricot' };
+// Kargo toplamı: gümrük/vergi ücretleri dahil (yalnız logisticPrice'a bakınca "Ordinary E" gibi gümrüğü ayrıca alınan yöntemler ucuz görünüyordu)
+export const kargoToplam = (x: any): number | null => {
+  const n = (v: any) => { const k = Number(v); return isFinite(k) ? k : 0; };
+  if (x?.totalPostageFee != null && isFinite(Number(x.totalPostageFee))) return Number(x.totalPostageFee);
+  if (x?.logisticPrice == null || !isFinite(Number(x.logisticPrice))) return null;
+  return n(x.logisticPrice) + n(x.taxesFee) + n(x.clearanceOperationFee) + n(x.customsFee) + n(x.dutyFee);
+};
 export const renkDe = (x: string) => RENK[String(x).toLowerCase().trim()] || x;
 
 export function urunleriBul(x: any): any[] {
@@ -112,10 +119,10 @@ export async function cjKargo(pid: string, cikis = 'CN'): Promise<{ eur: number;
   if (!vid) return null;
   if (cikis === 'DE' && !(await cjDeStok(String(vid)))) return null;
   const sonuc = await cjPost('logistic/freightCalculate', { startCountryCode: cikis, endCountryCode: 'DE', products: [{ quantity: 1, vid }] });
-  const l = (Array.isArray(sonuc) ? sonuc : []).filter((x: any) => sayi(x.logisticPrice) != null && (cikis === 'DE' || !/^DE[-\s]/i.test(String(x.logisticName || ''))))
-    .sort((a: any, b: any) => (sayi(a.logisticPrice)! - sayi(b.logisticPrice)!))[0];
+  const l = (Array.isArray(sonuc) ? sonuc : []).filter((x: any) => kargoToplam(x) != null && (cikis === 'DE' || !/^DE[-\s]/i.test(String(x.logisticName || ''))))
+    .sort((a: any, b: any) => kargoToplam(a)! - kargoToplam(b)!)[0];
   if (!l) return null;
-  return { eur: Math.round(sayi(l.logisticPrice)! * USD_EUR * 100) / 100, gun: String(l.logisticAging || ''), ad: String(l.logisticName || '') };
+  return { eur: Math.round(kargoToplam(l)! * USD_EUR * 100) / 100, gun: String(l.logisticAging || ''), ad: String(l.logisticName || '') };
 }
 
 // Ayarlar sayfası: bağlantı testi (giriş + örnek arama)
@@ -248,17 +255,18 @@ export async function cjBagla(shopifyUrunId: string, tedarikLink: string): Promi
   // 4) Lojistik: Almanya'ya en ucuz yöntem (DE deposu varsa oradan)
   let cikis = 'CN', yontem = 'CJPacket Ordinary';
   const deVar = await cjDeStok(varyantList[0].cjVariantId);
+  let ornekAlanlar = '';
   for (const c of deVar ? ['DE', 'CN'] : ['CN']) {
     try {
       const f = await cjPost('logistic/freightCalculate', { startCountryCode: c, endCountryCode: 'DE', products: [{ quantity: 1, vid: varyantList[0].cjVariantId }] });
       // Çin çıkışında "DE-…" (Almanya deposu) yöntemleri ve fiyatsız satırlar elenir; en ucuz geçerli yöntem seçilir
-      const l = (Array.isArray(f) ? f : []).filter((x: any) => sayi(x.logisticPrice) != null && (c === 'DE' || !/^DE[-\s]/i.test(String(x.logisticName || ''))))
-        .sort((a: any, b: any) => (sayi(a.logisticPrice) ?? 99) - (sayi(b.logisticPrice) ?? 99))[0];
-      if (l?.logisticName) { cikis = c; yontem = String(l.logisticName); break; }
+      const l = (Array.isArray(f) ? f : []).filter((x: any) => kargoToplam(x) != null && (c === 'DE' || !/^DE[-\s]/i.test(String(x.logisticName || ''))))
+        .sort((a: any, b: any) => kargoToplam(a)! - kargoToplam(b)!)[0];
+      if (l?.logisticName) { cikis = c; yontem = `${String(l.logisticName)} ~${kargoToplam(l)!.toFixed(2)} $`; ornekAlanlar = Object.keys(l).join(','); break; }
     } catch { /* sonraki */ }
   }
   await cjPost('product/conn/connection', {
-    shopId: shop.id, defaultArea: 1, logistics: yontem, cjProductId: pid, platformProductId: urunNo,
+    shopId: shop.id, defaultArea: 1, logistics: yontem.replace(/ ~[\d.]+ \$$/, ''), cjProductId: pid, platformProductId: urunNo,
     sourceCountryCode: cikis, sourceCountry: cikis === 'DE' ? 'Germany' : 'China', targetCountryCode: 'DE', targetCountry: 'Germany',
     variantList: varyantList.map(({ cjVariantId, platformVariantId }) => ({ cjVariantId, platformVariantId })),
   });
