@@ -1,12 +1,13 @@
 import { db } from '@/lib/db';
 import { aktifUlkeler, ULKELER } from '@/lib/config';
 import { Cizgi, para, sayiYaz, tarih } from '@/components/Ufak';
-import { abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, igSimdi, linkIncele, alibabaSimdi, pipiSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
+import { gunlukKararSimdi, abdSimdi, ttsSimdi, amzSimdi, vaySimdi, rakipSimdi, trendSimdi, cjSimdi, finalSimdi, igSimdi, linkIncele, alibabaSimdi, pipiSimdi, favoriDegistir, otomatikSimdi, problemSimdi, tekTusEkle, topluEkle, gecAction } from './actions';
 import { GonderButon } from '@/components/GonderButon';
 import { ABD_SONUC, abdDurum, ELE, ELEKTRIK, podMu } from '@/lib/abd';
 import { trendEtiketi } from '@/lib/trend';
 import { kanitAnaliz } from '@/lib/kanit';
 import { gununSecimi } from '@/lib/final';
+import { gunlukKararListesi, KARAR_ETIKET } from '@/lib/karar';
 import { SistemDurumu } from './SistemDurumu';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 
@@ -71,6 +72,7 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
   };
   // 🧠 Son analizin seçimi (36 saatten yeni) varsa ana liste odur; yoksa kurallı yedek liste
   let secimHata = '';
+  const gk = gunModu ? await gunlukKararListesi().catch(() => null) : null;
   const secim = gunModu ? await gununSecimi().catch((e: any) => { secimHata = String(e?.message || e); return null; }) : null;
   const secimUrun = new Map<string, any>();
   if (secim?.liste?.length) { const { data: su } = await d.from('urunler').select('*').in('anahtar', secim.liste.map((x: any) => x.anahtar)); for (const x of su || []) secimUrun.set(x.anahtar, x); }
@@ -233,6 +235,31 @@ export default async function Radar({ searchParams }: { searchParams: Promise<{ 
         </section>
       )}
 
+      {gunModu && gk && gk.satirlar.length > 0 && (
+        <section className="pn" aria-label="Bu sabahın kararları" style={{ padding: '14px 16px' }}>
+          <h2 style={{ margin: '0 0 4px' }}>🎯 Bu sabahın kararları</h2>
+          <p className="mu sm" style={{ margin: '0 0 10px' }}>Radardaki en umut verici {gk.satirlar.length} ürün her sabah otomatik kontrol edilir (Amazon.de, Almanya reklamları, tedarikçi fiyatı). {new Date(gk.tarih).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</p>
+          <div style={{ display: 'grid', gap: 8 }}>
+            {gk.satirlar.map(r => (
+              <a key={r.anahtar} href={`/urun/${encodeURIComponent(r.anahtar)}`} className="aday-kart" style={{ color: 'inherit' }}>
+                <span className="aday-g" style={r.gorsel ? { backgroundImage: `url("${String(r.gorsel).replace(/"/g, '%22')}")` } : {}} />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <b style={{ display: 'block' }}>{r.ad}</b>
+                  {r.k?.durum === 'bitti' && r.k.karar ? <><span className={`tag ${KARAR_ETIKET[r.k.karar][1]}`}>{KARAR_ETIKET[r.k.karar][0]}</span> <small className="mu">{r.k.puan}/100</small><small style={{ display: 'block' }}>{r.k.ozet}</small></>
+                    : <small className="mu">{r.k?.durum === 'hata' ? '⚠️ Kontrol başarısız – ürüne girip yeniden dene' : '⏳ Kontrol ediliyor…'}</small>}
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+      {gunModu && (!gk || !gk.satirlar.length) && (
+        <form action={gunlukKararSimdi} className="pn" style={{ padding: '12px 16px' }}>
+          <b>🎯 Radardaki en iyi 5 ürün satar mı?</b>
+          <p className="mu sm" style={{ margin: '4px 0 8px' }}>Her sabah otomatik yapılır. Beklemek istemezsen şimdi başlat (~0,30 $).</p>
+          <GonderButon bekleme="Kontroller başlatılıyor…">🎯 Şimdi karar ver</GonderButon>
+        </form>
+      )}
       {gunModu && (
         <form action={linkIncele} className="pn link-kutu" aria-label="Link ile ürün incele">
           <label htmlFor="lnk"><b>📎 Gördüğün ürünü incelet</b><small>Instagram reel/post, TikTok videosu, bir mağazanın ürün linki ya da tedarikçi linki (Alibaba, AliExpress, CJ) yapıştır: problem puanı, Amazon.de kontrolü ve tedarikçi gelir. Otomatik eklenmez.</small></label>

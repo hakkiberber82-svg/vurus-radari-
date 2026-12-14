@@ -158,3 +158,44 @@ Kurallar: "SERT KURAL İHLALİ" satırı varsa karar kesinlikle "satma". Bilinme
     return h;
   }
 }
+
+// 🌅 Her sabah: radardaki en umut verici (henüz karar verilmemiş) adaylara otomatik karar.
+// Apify bütçesi sınırlı olduğu için günde en fazla GUNLUK_KARAR (varsayılan 5) ürün; aynı ürüne 14 gün içinde tekrar bakılmaz.
+export async function gunlukKararlar(): Promise<string> {
+  const d = db();
+  const adet = Math.max(1, Math.min(10, Number(process.env.GUNLUK_KARAR || 5)));
+  const { ELE, podMu } = await import('./abd');
+  const { data: hepsi } = await d.from('urunler').select('anahtar,ad,problem_puan,puan,problem_analiz,asama,guncellendi').eq('ulke', 'DE').is('kural_disi', null)
+    .in('asama', ['peron', 'isiniyor', 'kalkti', 'izleniyor', 'abd', 'rakip', 'cj', 'ig', 'alibaba', 'pipi']).gte('problem_puan', 60)
+    .gte('guncellendi', new Date(Date.now() - 21 * 86_400_000).toISOString()).order('problem_puan', { ascending: false }).limit(120);
+  const { data: ekliler } = await d.from('ai_taslak').select('anahtar').not('shopify_id', 'is', null);
+  const ekli = new Set((ekliler || []).map((x: any) => x.anahtar));
+  const metin = (u: any) => `${u.ad || ''} ${u.problem_analiz?.urun_adi_de || ''} ${u.problem_analiz?.urun_adi || ''}`;
+  const aday = (hepsi || []).filter((u: any) => !ekli.has(u.anahtar) && !podMu(u) && !ELE.test(metin(u)) && u.problem_analiz?.riskli !== true && u.problem_analiz?.siradan !== true);
+  const { data: eski } = await d.from('ayarlar').select('anahtar,deger').in('anahtar', aday.map((u: any) => anahtarAdi(u.anahtar)));
+  const yakin = new Set((eski || []).filter((x: any) => { const v = typeof x.deger === 'string' ? JSON.parse(x.deger) : x.deger; return v?.tarih && Date.now() - Date.parse(v.tarih) < 14 * 86_400_000; }).map((x: any) => x.anahtar));
+  const secilen = aday.filter((u: any) => !yakin.has(anahtarAdi(u.anahtar)))
+    .sort((a: any, b: any) => (b.problem_puan + (b.puan || 0) / 2) - (a.problem_puan + (a.puan || 0) / 2)).slice(0, adet);
+  for (const u of secilen) await kararBaslat(u.anahtar).catch(() => null);
+  const liste = secilen.map((u: any) => u.anahtar);
+  await d.from('ayarlar').upsert({ anahtar: 'gunluk_karar', deger: JSON.stringify({ tarih: new Date().toISOString(), liste }) }, { onConflict: 'anahtar' });
+  return `🎯 Günlük karar: ${liste.length} ürün kontrole gönderildi (${aday.length} uygun aday).`;
+}
+
+export async function gunlukKararListesi(): Promise<{ tarih: string; satirlar: { anahtar: string; ad: string; gorsel: string | null; k: Karar | null }[] } | null> {
+  const d = db();
+  const { data } = await d.from('ayarlar').select('deger').eq('anahtar', 'gunluk_karar').maybeSingle();
+  if (!data?.deger) return null;
+  const v = typeof data.deger === 'string' ? JSON.parse(data.deger) : data.deger;
+  const liste: string[] = v?.liste || [];
+  if (!liste.length) return { tarih: v.tarih, satirlar: [] };
+  const [{ data: us }, { data: ks }] = await Promise.all([
+    d.from('urunler').select('anahtar,ad,gorsel_url,problem_analiz').in('anahtar', liste),
+    d.from('ayarlar').select('anahtar,deger').in('anahtar', liste.map(anahtarAdi)),
+  ]);
+  const km = new Map((ks || []).map((x: any) => [x.anahtar, typeof x.deger === 'string' ? JSON.parse(x.deger) : x.deger]));
+  const sira = { sat: 0, test: 1, satma: 3 } as Record<string, number>;
+  const satirlar = liste.map(a => { const u: any = (us || []).find((x: any) => x.anahtar === a); return { anahtar: a, ad: String(u?.problem_analiz?.urun_adi_de || u?.ad || a), gorsel: u?.gorsel_url || null, k: (km.get(anahtarAdi(a)) as Karar) || null }; })
+    .sort((x, y) => (x.k?.karar ? sira[x.k.karar] : 2) - (y.k?.karar ? sira[y.k.karar] : 2));
+  return { tarih: v.tarih, satirlar };
+}

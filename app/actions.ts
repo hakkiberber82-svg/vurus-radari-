@@ -351,6 +351,12 @@ export async function pazarKontrol(form: FormData) {
   redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(m)}#amazon`);
 }
 
+export async function gunlukKararSimdi() {
+  let m: string;
+  try { const { gunlukKararlar } = await import('@/lib/karar'); m = await gunlukKararlar(); } catch (e: any) { m = String(e?.message || e); }
+  redirect('/?mesaj=' + encodeURIComponent(m + ' Sonuçlar 3–6 dk içinde "Bu sabahın kararları" bölümünde.'));
+}
+
 export async function kararVerAksiyon(form: FormData) {
   const anahtar = String(form.get('anahtar') || '');
   let m: string;
