@@ -413,6 +413,21 @@ export async function linkIncele(form: FormData) {
   // Kargo koruması, garanti, sürpriz kutu gibi eklentiler elenir; en çok görseli olan (eşitse en pahalı) ürün seçilir.
   const EK0 = /^(all|frontpage|home|main-menu|footer|default|index)$|shipping|protection|versicherung|garantie|warranty|insurance|mystery|überraschung|gift-?card|geschenkkarte|trinkgeld|priority|express/i;
   if (!handle) {
+    // 0) Mağaza adıyla eşleşen ürün: zoomiebird.com → "zoomie-bird" (tek ürün mağazaları adını ana üründen alır;
+    //    ana sayfada ana ürüne link olmayabilir, sepet eklentisine olur)
+    try {
+      const r = await fetch(`https://${u!.hostname}/products.json?limit=250`, { signal: AbortSignal.timeout(12_000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const j: any = r.ok ? await r.json() : null;
+      const alan = u!.hostname.replace(/^(www|shop|de|eu)\./, '').split('.')[0].replace(/[^a-z0-9]/gi, '').toLowerCase();
+      const norm = (x: string) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const eslesen = (j?.products || []).filter((p: any) => !EK0.test(`${p.handle} ${p.title}`))
+        .map((p: any) => ({ h: p.handle as string, n: norm(p.handle) }))
+        .filter((x: any) => x.n.length >= 4 && (alan.includes(x.n) || x.n.includes(alan)))
+        .sort((a: any, b: any) => b.n.length - a.n.length)[0];
+      if (eslesen) handle = eslesen.h;
+    } catch { /* */ }
+  }
+  if (!handle) {
     // 1) Ana sayfanın kendisi: tek ürün mağazalarında ana sayfa ürünü gösterir (og:url / canonical / en sık geçen ürün linki).
     //    Sepet eklentileri (projektör, garanti…) sayfada daha az geçer; en sık geçen ürün ana üründür.
     try {
@@ -424,7 +439,8 @@ export async function linkIncele(form: FormData) {
       // Ürün formu (sepete ekle) hangi ürünü gösteriyorsa o: "product":{"id":…,"handle":"…"} ya da ShopifyAnalytics meta
       // Sayfaya gömülü ürün JSON'larındaki "handle" alanları da sayılır (ana ürün linksiz gösterilse bile JSON'da birden çok kez geçer)
       for (const m of html.matchAll(/"handle"\s*:\s*"([a-z0-9][a-z0-9\-_]+)"/gi)) { const h = m[1].toLowerCase(); if (!EK0.test(h)) say.set(h, (say.get(h) || 0) + 2); }
-      const enSik = [...say.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+      const enSikK = [...say.entries()].sort((a, b) => b[1] - a[1])[0];
+      const enSik = enSikK && enSikK[1] >= 3 ? enSikK[0] : undefined; // tek bir yan ürün linki (upsell) yetmez
       const sec = [og, enSik].find(x => x && !EK0.test(x));
       if (sec) handle = sec;
     } catch { /* */ }
