@@ -47,11 +47,12 @@ export async function kararBaslat(anahtar: string, zorla = false): Promise<{ ok:
   const d = db();
   const { data: u } = await d.from('urunler').select('anahtar,puan_detay').eq('anahtar', anahtar).maybeSingle();
   if (!u) return { ok: false, mesaj: 'Ürün bulunamadı.' };
-  const { pazarSonuclari } = await import('./pazar');
+  const { pazarSonuclari, amazonDoymus } = await import('./pazar');
   const pz: any = (await pazarSonuclari([anahtar]).catch(() => new Map())).get(anahtar);
   const abd = u.puan_detay?.abd;
   const pazarTamam = pz?.durum === 'bitti';
-  const reklamTamam = !!abd?.de || abd?.durum === 'elendi' || pz?.sonuc?.karar === 'ucuz' || pz?.karar === 'ucuz';
+  const pzs0 = pz?.sonuc || pz;
+  const reklamTamam = !!abd?.de || abd?.durum === 'elendi' || (pzs0?.karar === 'ucuz' && amazonDoymus(pzs0));
   if (!zorla && pazarTamam && reklamTamam) { await kararHesapla(anahtar); return { ok: true, mesaj: 'Karar verildi.' }; }
   await kaydet(anahtar, { durum: 'bekliyor', tarih: new Date().toISOString(), mesaj: 'Amazon.de fiyatı ve Almanya Meta reklamları kontrol ediliyor…' });
   const { zincirBaslat } = await import('./abd');
@@ -98,8 +99,12 @@ export async function kararHesapla(anahtar: string): Promise<Karar> {
   const sert: string[] = [];
   if (ELE.test(metin)) sert.push('Yasaklı/riskli ürün grubu (tıbbi, silah benzeri vb.).');
   if (pa.riskli === true) sert.push(`Riskli ürün: ${pa.risk || pa.not || 'sağlık/güvenlik iddiası'}.`);
-  if (pzs?.karar === 'ucuz') sert.push(`Amazon.de'de ucuz: ortanca ${pzs.ortanca != null ? pzs.ortanca.toFixed(2).replace('.', ',') + ' €' : '?'} – müşteri reklamdan değil Amazon'dan alır.`);
-  if (alis && pzs?.ortanca && alis * 2.5 > pzs.ortanca) sert.push(`Kâr payı yok: alış ~${alis.toFixed(2)} €, Amazon ortancası ${pzs.ortanca.toFixed(2)} €.`);
+  const { amazonDoymus } = await import('./pazar');
+  const doymus = amazonDoymus(pzs);
+  // Amazon'da ucuz olmak tek başına ölüm değil; ucuz VE talep Amazon'da toplanmışsa (çok yorum/satış) sert kural
+  if (pzs?.karar === 'ucuz' && doymus) sert.push(`Amazon.de'de ucuz ve doymuş: ortanca ${pzs.ortanca != null ? pzs.ortanca.toFixed(2).replace('.', ',') + ' €' : '?'}, ${pzs.yorum ?? '?'} yorum, ${pzs.satisMetni || 'çok satış'} – müşteri reklamdan değil Amazon'dan alır.`);
+  // Kâr: alış Amazon ortancasının en fazla yarısı olmalı (set/hediye kurgusuyla Amazon'un biraz üstünde satılabilsin)
+  if (alis && pzs?.ortanca && alis * 2 > pzs.ortanca) sert.push(`Kâr payı yok: alış ~${alis.toFixed(2)} €, Amazon ortancası ${pzs.ortanca.toFixed(2)} € (alış en fazla yarısı olmalı).`);
   if (maliyet && satis && satis < maliyet * 2.2) sert.push(`Satış fiyatı (${satis.toFixed(2)} €) maliyetin (${maliyet.toFixed(2)} €) 2,2 katından az – reklam masrafını karşılamaz.`);
 
   // 2) Kanıt özeti
@@ -109,7 +114,7 @@ export async function kararHesapla(anahtar: string): Promise<Karar> {
     `Rakip: ${(u.magazalar || []).join(', ') || '-'}, rakip fiyatı ${rakipFiyat ? rakipFiyat.toFixed(2) + ' €' : '?'}, mağazaya eklenme ${u.eklendi ? String(u.eklendi).slice(0, 10) : '?'}`,
     `Bu ürünün Almanya'da (Meta) aktif reklamı: ${u.aktif_reklam ?? 0}, reklam veren mağaza: ${u.magaza_sayisi ?? 0}${u.ilk_reklam ? `, ilk reklam ${String(u.ilk_reklam).slice(0, 10)}` : ''}`,
     de ? `Almanya Meta reklam kütüphanesi taraması: ${ABD_SONUC[de.sonuc as 'erken']?.[0] || de.sonuc} – ${de.aktifSatici} aktif reklamcı, ${de.satici} reklamcı denemiş` : pd.abd?.durum === 'elendi' ? 'Almanya reklam analizi yapılmadı (Amazon ucuz çıktı)' : 'Almanya reklam analizi: yapılmadı',
-    pzs ? `Amazon.de: ${pzs.karar}, ${pzs.ilan ?? '?'} benzer ilan, ortanca ${pzs.ortanca ?? '?'} €, en düşük ${pzs.enDusuk ?? '?'} €${pzs.satisMetni ? `, ${pzs.satisMetni}` : ''}` : 'Amazon.de: kontrol edilmedi',
+    pzs ? `Amazon.de: ${pzs.karar}, ${pzs.ilan ?? '?'} benzer ilan, ortanca ${pzs.ortanca ?? '?'} €, en düşük ${pzs.enDusuk ?? '?'} €, toplam ${pzs.yorum ?? '?'} yorum, ayda ~${pzs.aylikSatis ?? '?'} satış${pzs.satisMetni ? ` (en iyi: ${pzs.satisMetni})` : ''} → ${doymus ? 'DOYMUŞ: talep Amazon\'da toplanmış' : 'UYANMAMIŞ TALEP: Amazon\'da var ama az yorum/az satış, kimse iyi tanıtmamış'}` : 'Amazon.de: kontrol edilmedi',
     alis ? `Tedarik: alış ~${alis.toFixed(2)} €${u.alis ? ' (kullanıcının girdiği)' : ' (AliExpress/CJ tahmini, kargo hariç)'}${ted?.[0]?.baslik ? ` – ${String(ted[0].baslik).slice(0, 80)}` : ''}` : 'Tedarik fiyatı: bilinmiyor',
     k.sinyaller.length ? `Diğer kanıtlar: ${k.sinyaller.join('; ')}${k.kanitli ? ' (KANITLI)' : ''}` : '',
     pd.ig ? `Instagram: ${pd.ig.izlenme} izlenme${pd.ig.yorum?.tahmin ? `, ~${pd.ig.yorum.tahmin} satın alma niyetli yorum` : ''}` : '',
@@ -129,11 +134,12 @@ export async function kararHesapla(anahtar: string): Promise<Karar> {
     const { claudeJson } = await import('./ai');
     const r = await claudeJson<{ karar: 'sat' | 'test' | 'satma'; puan: number; ozet: string; nedenler: string[]; riskler: string[]; fiyat: number | null }>(
       `Sen Almanya'da Shopify dropshipping yapan deneyimli bir medya alıcısısın. Kullanıcı bir ürün linki verdi ve NET bir karar istiyor: bu ürün Almanya'da Meta reklamıyla satar mı?
+Hedef: "Almanya'da var ama kimse iyi reklamını yapmıyor" ürünleri yakalamak. Almanya'da kazananlar çoğu zaman yeni ürün değil; var olan bir ürünü iyi video/anlatım/set ile satıyor. Müşteri o ürünü Amazon'da aramıyor çünkü böyle bir çözüm olduğunu bilmiyor; reklamı görünce alıyor.
 Karar seçenekleri:
-- "sat": Almanya'da ya da benzer pazarda satış kanıtı var (çok mağaza/uzun süredir açık reklam, satın alma niyetli yorumlar, rakipte satış hareketi) VE Amazon.de'de ucuza yok VE kâr payı var.
-- "test": Satış kanıtı zayıf ya da yok ama problem gerçek, videoda iyi gösterilir, Amazon.de'de ucuza yok ve kâr payı iyi. Küçük bütçeyle (50–100 €) test edilmeye değer.
-- "satma": Amazon.de'de ucuz, kâr payı yok, riskli/markalı/tıbbi, Almanya'da reklamcı çok (doymuş) ya da problem zayıf/sıradan.
-Kurallar: "SERT KURAL İHLALİ" satırı varsa karar kesinlikle "satma". Bilinmeyen veriyi var sayma; eksik veri varsa bunu riske yaz. Rakibin mağazası tek başına satış kanıtı değildir (reklamı 0 ise kimse satmıyor olabilir). Orijinal adında marka geçiyorsa "satma".
+- "sat": Satış kanıtı var (Almanya'da ya da başka ülkede uzun süredir açık reklamlar, satın alma niyetli yorumlar, rakipte satış hareketi) VE Almanya'da reklam boşluğu var (0–2 aktif reklamcı) VE Amazon.de'de talep uyanmamış (az yorum/az satış) VE kâr payı var.
+- "test": Problem gerçek ve videoda iyi gösteriliyor, Almanya'da reklam boşluğu var, Amazon.de'de ya yok ya da var ama talep uyanmamış, kâr payı var; kanıt zayıf olsa da 50–100 € ile test etmeye değer.
+- "satma": Amazon.de'de ucuz VE doymuş (talep zaten orada), kâr payı yok, riskli/markalı/tıbbi, Almanya'da çok aktif reklamcı (doymuş) ya da problem zayıf/sıradan.
+Kurallar: "SERT KURAL İHLALİ" satırı varsa karar kesinlikle "satma". Amazon.de'de bulunmak TEK BAŞINA satma sebebi değildir: "UYANMAMIŞ TALEP" yazıyorsa bu bir fırsattır, olumlu say. Almanya'da birkaç reklamcının deneyip bırakması tek başına satma sebebi değildir (kötü video/teklif olabilir), ama riske yaz. Bilinmeyen veriyi var sayma; eksik veri varsa riske yaz. Rakibin mağazası tek başına satış kanıtı değildir. Orijinal adında marka geçiyorsa ürünün markasız muadili değerlendirilir; markayı riske yaz, sadece markasız muadil yoksa "satma".
 "puan" 0-100 (satma <45, test 45-69, sat ≥70). "ozet": kullanıcıya TEK cümle, Türkçe, net ("Bu ürünü test et, çünkü…"). "nedenler": en fazla 3 kısa madde, rakam içersin. "riskler": en fazla 2 kısa madde. "fiyat": önerilen satış fiyatı € (bilinmiyorsa null; maliyetin en az 2,5 katı, .99 ile biten).`,
       satirlar,
       { type: 'object', properties: { karar: { type: 'string', enum: ['sat', 'test', 'satma'] }, puan: { type: 'integer' }, ozet: { type: 'string' }, nedenler: { type: 'array', items: { type: 'string' } }, riskler: { type: 'array', items: { type: 'string' } }, fiyat: { type: ['number', 'null'] } }, required: ['karar', 'puan', 'ozet', 'nedenler', 'riskler', 'fiyat'] },

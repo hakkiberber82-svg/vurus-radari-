@@ -23,6 +23,9 @@ export const PAZAR_KARAR: Record<PazarSonuc['karar'], [string, string]> = {
 // Eşikler (ortanca Amazon fiyatı, €): altı "ucuz", arası "dikkat"
 const ESIK_UCUZ = Number(process.env.PAZAR_UCUZ_EUR || 18);
 const ESIK_UYGUN = Number(process.env.PAZAR_UYGUN_EUR || 30);
+// Amazon.de'de ürün var diye fırsat ölmez: sadece talep zaten Amazon'da toplanmışsa (çok yorum ya da çok satış) "doymuş" sayılır.
+// Az yorumlu, az satışlı ürün = Almanya'da var ama kimse iyi tanıtmamış → reklamla uyandırılabilir talep.
+export const amazonDoymus = (s: { yorum?: number | null; aylikSatis?: number | null } | null | undefined) => !!s && ((Number(s.yorum) || 0) >= 2000 || (Number(s.aylikSatis) || 0) >= 500);
 
 export async function pazarBaslat(anahtar: string, kelime: string, opt: { otomatik?: boolean; analizId?: number; abdZincir?: boolean; final?: boolean } = {}): Promise<{ ok: boolean; mesaj: string }> {
   const t = process.env.APIFY_TOKEN;
@@ -102,7 +105,7 @@ export async function pazarIsle(taramaId: number, runId: string): Promise<string
   }
   if (o.abdZincir) {
     const { zincirDevam } = await import('./abd');
-    const m = await zincirDevam(o.anahtar, sonuc.karar === 'ucuz', `${etiket}${sonuc.ortanca != null ? ` (ortanca ${sonuc.ortanca.toFixed(2).replace('.', ',')} €)` : ''}`);
+    const m = await zincirDevam(o.anahtar, sonuc.karar === 'ucuz' && amazonDoymus(sonuc), `${etiket}${sonuc.ortanca != null ? ` (ortanca ${sonuc.ortanca.toFixed(2).replace('.', ',')} €)` : ''}`);
     return `${o.urun}: ${etiket} – ${m}`;
   }
   const ozetMetin = `${etiket}${sonuc.ortanca != null ? ` · ${sonuc.ilan} ilan, ortanca ${sonuc.ortanca.toFixed(2).replace('.', ',')} €` : ''}${sonuc.satisMetni ? ` · ${sonuc.satisMetni}` : ''}`;
