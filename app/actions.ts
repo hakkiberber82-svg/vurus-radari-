@@ -411,7 +411,7 @@ export async function linkIncele(form: FormData) {
   let handle = /\/products\/([^/?#]+)/.exec(u!.pathname)?.[1];
   // Ana sayfa / koleksiyon linki (ör. tek ürün mağazası): mağazanın ana ürününü products.json'dan bul.
   // Kargo koruması, garanti, sürpriz kutu gibi eklentiler elenir; en çok görseli olan (eşitse en pahalı) ürün seçilir.
-  const EK0 = /shipping|protection|versicherung|garantie|warranty|insurance|mystery|überraschung|gift-?card|geschenkkarte|trinkgeld|priority|express/i;
+  const EK0 = /^(all|frontpage|home|main-menu|footer|default|index)$|shipping|protection|versicherung|garantie|warranty|insurance|mystery|überraschung|gift-?card|geschenkkarte|trinkgeld|priority|express/i;
   if (!handle) {
     // 1) Ana sayfanın kendisi: tek ürün mağazalarında ana sayfa ürünü gösterir (og:url / canonical / en sık geçen ürün linki).
     //    Sepet eklentileri (projektör, garanti…) sayfada daha az geçer; en sık geçen ürün ana üründür.
