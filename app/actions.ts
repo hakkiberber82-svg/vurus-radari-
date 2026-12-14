@@ -532,6 +532,8 @@ export async function tedarikciSec(form: FormData) {
     const { data: hepsi } = await d.from('tedarikci').select('id,sira').eq('urun_anahtari', anahtar);
     for (const x of hepsi || []) if (String(x.id) !== id) await d.from('tedarikci').update({ sira: Math.max(1, Number(x.sira || 0) + 1) }).eq('id', x.id);
     await d.from('tedarikci').update({ sira: 0, baslik: String(t.baslik || '').includes('elle seçildi') ? t.baslik : `${t.baslik} · elle seçildi` }).eq('id', id);
+    { const { data: tf } = await d.from('tedarikci').select('fiyat_eur').eq('id', id).maybeSingle(); const { data: uu } = await d.from('urunler').select('alis_elle').eq('anahtar', anahtar).maybeSingle();
+      if (tf?.fiyat_eur != null && !uu?.alis_elle) await d.from('urunler').update({ alis: Number(tf.fiyat_eur) }).eq('anahtar', anahtar); }
   }
   // Onaylanan tedarikçi mağazadaki ürünle aynıysa kontrol listesini hemen yeniden çalıştır (tamamsa yayına girer)
   if (t && !ekMesaj) {
@@ -561,6 +563,8 @@ export async function cjLinkEkle(form: FormData) {
     }
     await d.from('tedarikci').delete().eq('urun_anahtari', anahtar).eq('link', satir.link);
     await d.from('tedarikci').insert(satir);
+    // Alış fiyatı yeni tedarikçiden (elle girilmediyse); kâr ve kontrol listesi bununla hesaplanır
+    if (satir.fiyat_eur != null) { const { data: uu } = await d.from('urunler').select('alis_elle').eq('anahtar', anahtar).maybeSingle(); if (!uu?.alis_elle) await d.from('urunler').update({ alis: Number(satir.fiyat_eur) }).eq('anahtar', anahtar); }
     mesaj = `✅ Tedarikçi eklendi ve seçildi (${satir.kaynak}): ${satir.fiyat_eur != null ? Number(satir.fiyat_eur).toFixed(2).replace('.', ',') + ' €' : 'fiyat ?'}${satir.kaynak === 'cj-DE' ? ' · Almanya deposu' : satir.kaynak === 'alibaba' ? ' · siparişi acente verir' : ''}. Sayfa ve görseller bu ürünün fotoğrafından üretilir.`;
   } catch (e: any) { mesaj = '❌ ' + String(e?.message || e).slice(0, 200); }
   redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(mesaj)}`);
