@@ -351,6 +351,13 @@ export async function pazarKontrol(form: FormData) {
   redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(m)}#amazon`);
 }
 
+export async function kararVerAksiyon(form: FormData) {
+  const anahtar = String(form.get('anahtar') || '');
+  let m: string;
+  try { const { kararBaslat } = await import('@/lib/karar'); m = (await kararBaslat(anahtar, form.get('yeniden') === '1')).mesaj; } catch (e: any) { m = String(e?.message || e); }
+  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(m)}`);
+}
+
 export async function zincirKontrol(form: FormData) {
   const anahtar = String(form.get('anahtar') || '');
   let m: string;
@@ -409,9 +416,10 @@ export async function linkIncele(form: FormData) {
     son_islem: '📎 Linkten radara eklendi: Amazon.de kontrolü ve tedarikçi araması başladı.', ...(pr ? problemAlanlari(pr) : {}) }, { onConflict: 'anahtar' });
   const { aramaKelimeleri } = await import('@/lib/aramaKelime');
   const kel = await aramaKelimeleri(anahtar).then(x => x.de).catch(() => det!.baslik);
-  const { pazarBaslat } = await import('@/lib/pazar');
-  await Promise.all([pazarBaslat(anahtar, kel || String(det!.baslik)).catch(() => null), tedarikciAra(anahtar).catch(() => null)]);
-  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(`📎 "${det!.baslik}" radara eklendi. Amazon.de kontrolü ve tedarikçi araması başladı (2–4 dk).`)}`);
+  const { kararBaslat } = await import('@/lib/karar');
+  void kel;
+  await Promise.all([kararBaslat(anahtar, true).catch(() => null), tedarikciAra(anahtar).catch(() => null)]);
+  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(`📎 "${det!.baslik}" radara eklendi. Amazon.de, Almanya reklamları ve tedarikçi kontrol ediliyor; 3–6 dk içinde net karar (Satar / Test et / Satma) en üstte görünür.`)}`);
 }
 
 export async function linktenEkle(form: FormData) {

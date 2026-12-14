@@ -175,9 +175,10 @@ export async function abdKarar(anahtar: string, s: AnalizSonuc, kelime = ''): Pr
   const sonuc: 'bosluk' | 'erken' | 'gec' = s.karar === 'bos' || s.aktifReklamveren === 0 ? 'bosluk' : s.aktifReklamveren <= 3 && s.karar !== 'doymus' ? 'erken' : 'gec';
   const abd: AbdBilgi = { ...eski, durum: 'bitti', de: { karar: s.karar, satici: s.reklamveren, aktifSatici: s.aktifReklamveren, sonuc } };
   await d.from('urunler').update({
-    puan_detay: { abd }, son_islem: `${ABD_SONUC[sonuc][0]} (${s.aktifReklamveren} aktif satıcı, ${s.reklamveren} satıcı denemiş).`,
+    puan_detay: { ...(u?.puan_detay || {}), abd }, son_islem: `${ABD_SONUC[sonuc][0]} (${s.aktifReklamveren} aktif satıcı, ${s.reklamveren} satıcı denemiş).`,
     guncellendi: new Date().toISOString(),
   }).eq('anahtar', anahtar);
+  await (await import('./karar')).kararTetikle(anahtar);
   // Doymamışsa Amazon.de fiyatına da bak (asıl tuzak: reklam yok ama Amazon'da 12 €'ya satılıyor)
   if (sonuc !== 'gec' && kelime) { try { const { pazarBaslat, pazarSonuclari } = await import('./pazar'); if (!(await pazarSonuclari([anahtar])).has(anahtar)) await pazarBaslat(anahtar, kelime); } catch { /* opsiyonel */ } }
   return ABD_SONUC[sonuc][0];
@@ -231,7 +232,7 @@ export async function zincirBaslat(anahtar: string): Promise<{ ok: boolean; mesa
   const { pazarBaslat } = await import('./pazar');
   const k = await aramaKelimeleri(anahtar);
   const r = await pazarBaslat(anahtar, k.de, { abdZincir: true } as any);
-  await d.from('urunler').update({ puan_detay: { abd: { ...abd, durum: r.ok ? 'pazar' : 'hata' } }, son_islem: r.ok ? '🛒 Amazon.de fiyatı kontrol ediliyor; uygunsa Almanya reklam analizi yapılacak…' : r.mesaj.slice(0, 300) }).eq('anahtar', anahtar);
+  await d.from('urunler').update({ puan_detay: { ...(u?.puan_detay || {}), abd: { ...abd, durum: r.ok ? 'pazar' : 'hata' } }, son_islem: r.ok ? '🛒 Amazon.de fiyatı kontrol ediliyor; uygunsa Almanya reklam analizi yapılacak…' : r.mesaj.slice(0, 300) }).eq('anahtar', anahtar);
   return r;
 }
 
@@ -241,12 +242,14 @@ export async function zincirDevam(anahtar: string, ucuz: boolean, etiket: string
   const { data: u } = await d.from('urunler').select('ad,puan_detay').eq('anahtar', anahtar).maybeSingle();
   const abd = (u?.puan_detay?.abd || {}) as AbdBilgi;
   if (ucuz) {
-    await d.from('urunler').update({ puan_detay: { abd: { ...abd, durum: 'elendi' } }, son_islem: `⏭️ ${etiket}. Almanya reklam analizi yapılmadı.` }).eq('anahtar', anahtar);
+    await d.from('urunler').update({ puan_detay: { ...(u?.puan_detay || {}), abd: { ...abd, durum: 'elendi' } }, son_islem: `⏭️ ${etiket}. Almanya reklam analizi yapılmadı.` }).eq('anahtar', anahtar);
+    await (await import('./karar')).kararTetikle(anahtar);
     return 'elendi (Amazon ucuz)';
   }
   const { analizBaslat } = await import('./analiz');
   const r = await analizBaslat(String(u?.ad || anahtar), 'DE', { abd: anahtar, kelimeBasina: 30, maksKelime: 2 });
-  await d.from('urunler').update({ puan_detay: { abd: { ...abd, durum: r.ok ? 'analiz' : 'hata' } }, son_islem: r.ok ? `${etiket} · 🇩🇪 Almanya reklam analizi yapılıyor…` : r.mesaj.slice(0, 300) }).eq('anahtar', anahtar);
+  await d.from('urunler').update({ puan_detay: { ...(u?.puan_detay || {}), abd: { ...abd, durum: r.ok ? 'analiz' : 'hata' } }, son_islem: r.ok ? `${etiket} · 🇩🇪 Almanya reklam analizi yapılıyor…` : r.mesaj.slice(0, 300) }).eq('anahtar', anahtar);
+  if (!r.ok) await (await import('./karar')).kararTetikle(anahtar);
   return r.ok ? 'Almanya analizine gönderildi' : r.mesaj;
 }
 

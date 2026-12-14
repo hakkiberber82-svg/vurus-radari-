@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { ASAMA, PuanCubugu, kutuphaneAra, para, sayiYaz, tarih } from '@/components/Ufak';
-import { aiTaslakUret, cjBaglaAksiyon, cjLinkEkle, karKaydet, notKaydet, pazarKontrol, zincirKontrol, shopifyGonder, tedarikBul, tekTusEkle, tedarikciSec } from '../../actions';
+import { kararVerAksiyon, aiTaslakUret, cjBaglaAksiyon, cjLinkEkle, karKaydet, notKaydet, pazarKontrol, zincirKontrol, shopifyGonder, tedarikBul, tekTusEkle, tedarikciSec } from '../../actions';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 import { ABD_SONUC } from '@/lib/abd';
 
@@ -44,13 +44,42 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
   const { aramaKelimeleri } = await import('@/lib/aramaKelime');
   const ak = await aramaKelimeleri(anahtar).catch(() => ({ en: (u.ad || '').split(' ').slice(0, 4).join(' '), de: (u.ad || '').split(' ').slice(0, 4).join(' '), tanim: '' }));
   const aramaKelimesi = ak.de;
+  const { kararOku, kararZamanAsimi, KARAR_ETIKET } = await import('@/lib/karar');
+  const krr = await kararZamanAsimi(anahtar, await kararOku(anahtar).catch(() => null)).catch(() => null);
 
   return (
     <>
       <p className="sm"><a href="/">← Radar</a></p>
+      <div className="pn" id="karar" style={{ borderWidth: 2 }}>
+        {krr?.durum === 'bitti' && krr.karar ? (
+          <>
+            <span className={`tag ${KARAR_ETIKET[krr.karar][1]}`} style={{ fontSize: 18, padding: '6px 12px' }}>{KARAR_ETIKET[krr.karar][0]}</span>
+            <span className="mu" style={{ marginLeft: 8 }}>{krr.puan}/100</span>
+            <p style={{ fontSize: 17, fontWeight: 600, margin: '10px 0 6px' }}>{krr.ozet}</p>
+            {!!krr.nedenler?.length && <ul style={{ margin: '4px 0 8px 18px' }}>{krr.nedenler.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+            {!!krr.riskler?.length && <p className="sm"><b>⚠️ Risk:</b> {krr.riskler.join(' · ')}</p>}
+            {krr.fiyat ? <p className="sm"><b>💶 Önerilen satış fiyatı:</b> {para(krr.fiyat)}{krr.maliyet ? ` · tahmini maliyet ${para(krr.maliyet)}` : ''}{krr.kar != null ? ` · reklamdan önce ~${para(krr.kar)} kâr` : ''}</p> : null}
+            {!!krr.eksik?.length && <p className="sm mu">Eksik veri: {krr.eksik.join(', ')} – karar bu yüzden daha az kesin.</p>}
+            <form action={kararVerAksiyon} style={{ marginTop: 8 }}><input type="hidden" name="anahtar" value={anahtar} /><input type="hidden" name="yeniden" value="1" /><GonderButon className="ghost" bekleme="Kontroller başlatılıyor…">🔄 Yeniden değerlendir</GonderButon></form>
+          </>
+        ) : krr?.durum === 'bekliyor' ? (
+          <>
+            <meta httpEquiv="refresh" content="20" />
+            <p style={{ margin: 0, fontWeight: 600 }}><i className="donen" /> 🔎 Satar mı? Kontrol ediliyor…</p>
+            <p className="sm mu">{krr.mesaj} Sayfa 20 saniyede bir yenilenir; en geç {9} dakika içinde karar burada görünür.</p>
+          </>
+        ) : (
+          <>
+            <p style={{ margin: '0 0 6px', fontWeight: 600 }}>🔎 Bu ürün satar mı?</p>
+            {krr?.durum === 'hata' && <p className="uyari">Son karar denemesi başarısız: {krr.mesaj}</p>}
+            <p className="sm mu">Amazon.de fiyatı, Almanya Meta reklamları, tedarikçi fiyatı ve rakip verileri kontrol edilir; sonuç net: 🟢 Satar · 🟡 Test et · 🔴 Satma.</p>
+            <form action={kararVerAksiyon}><input type="hidden" name="anahtar" value={anahtar} /><GonderButon bekleme="Kontroller başlatılıyor…">🎯 Karar ver (~0,07 $)</GonderButon></form>
+          </>
+        )}
+      </div>
       <div className="pn">
         <span className={`tag ${cls}`}>{ad}</span>{u.kural_disi && <span className="tag t-bad">Kural dışı: {u.kural_disi}</span>}{u.satis_hizi && u.satis_hizi !== 'bilinmiyor' ? <span className={`tag ${u.satis_hizi === 'hizlaniyor' ? 't-ok' : u.satis_hizi === 'yavasliyor' ? 't-bad' : ''}`}>{u.satis_hizi === 'hizlaniyor' ? '🚀 Satış hızlanıyor' : u.satis_hizi === 'yavasliyor' ? '📉 Yavaşlıyor' : '➖ Sabit'}</span> : null}
-        <h1 style={{ marginTop: 6 }}>{u.problem_analiz?.urun_adi || u.ad} <span className="mu">· {u.puan} puan</span></h1>
+        <h1 style={{ marginTop: 6 }}>{u.problem_analiz?.urun_adi || u.ad} {Number(u.puan) > 0 && <span className="mu">· {u.puan} puan</span>}</h1>
         {u.problem_analiz?.urun_adi && <p className="sm mu" style={{ marginTop: -6 }}>Rakip başlığı: {u.ad}</p>}
         <PuanCubugu d={u.puan_detay} />
         <dl className="dl" style={{ marginTop: 10 }}>
