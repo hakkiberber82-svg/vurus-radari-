@@ -57,6 +57,9 @@ export async function cjGet(yol: string, q: Record<string, string | number>): Pr
 
 const sayi = (v: any): number | null => { const m = /[\d.]+/.exec(String(v ?? '')); return m ? Number(m[0]) : null; };
 // listV2 cevabının içindeki ürün dizisini bul (sürüm farklarına dayanıklı)
+export const RENK: Record<string, string> = { black: 'Schwarz', white: 'Weiß', grey: 'Grau', gray: 'Grau', 'light gray': 'Hellgrau', 'light grey': 'Hellgrau', 'dark gray': 'Dunkelgrau', 'dark grey': 'Dunkelgrau', red: 'Rot', blue: 'Blau', 'sky blue': 'Himmelblau', 'light blue': 'Hellblau', 'dark blue': 'Dunkelblau', navy: 'Marineblau', 'navy blue': 'Marineblau', green: 'Grün', 'dark green': 'Dunkelgrün', 'light green': 'Hellgrün', yellow: 'Gelb', orange: 'Orange', pink: 'Rosa', 'light pink': 'Hellrosa', purple: 'Lila', violet: 'Violett', brown: 'Braun', beige: 'Beige', khaki: 'Khaki', gold: 'Gold', silver: 'Silber', transparent: 'Transparent', 'rose red': 'Rosenrot', 'wine red': 'Weinrot', coffee: 'Kaffeebraun', apricot: 'Apricot' };
+export const renkDe = (x: string) => RENK[String(x).toLowerCase().trim()] || x;
+
 export function urunleriBul(x: any): any[] {
   if (Array.isArray(x)) return x.some(o => o && (o.id || o.pid) && (o.nameEn || o.productNameEn)) ? x : x.flatMap(urunleriBul);
   if (x && typeof x === 'object') return Object.values(x).flatMap(urunleriBul);
@@ -92,13 +95,24 @@ export async function cjAra(anahtar: string, kelime: string, adet = 5): Promise<
   });
 }
 
+
+// Ürünün Almanya deposunda gerçekten stoğu var mı? (freightCalculate DE çıkışlı sonucu stok olmasa da döndürüyor → pahalı "DE-DHL Paket" seçiliyordu)
+export async function cjDeStok(vid: string): Promise<boolean> {
+  try {
+    const r = await cjGet('product/stock/queryByVid', { vid });
+    const l = Array.isArray(r) ? r : r?.list || [];
+    return l.some((x: any) => /^DE$/i.test(String(x.countryCode || '')) && Number(x.totalInventoryNum ?? x.storageNum ?? x.inventoryNum ?? 0) > 0);
+  } catch { return false; }
+}
+
 // Almanya'ya kargo: ürünün ilk varyantı için en ucuz yöntem
 export async function cjKargo(pid: string, cikis = 'CN'): Promise<{ eur: number; gun: string; ad: string } | null> {
   const det = await cjGet('product/query', { pid });
   const vid = det?.variants?.[0]?.vid;
   if (!vid) return null;
+  if (cikis === 'DE' && !(await cjDeStok(String(vid)))) return null;
   const sonuc = await cjPost('logistic/freightCalculate', { startCountryCode: cikis, endCountryCode: 'DE', products: [{ quantity: 1, vid }] });
-  const l = (Array.isArray(sonuc) ? sonuc : []).filter((x: any) => sayi(x.logisticPrice) != null)
+  const l = (Array.isArray(sonuc) ? sonuc : []).filter((x: any) => sayi(x.logisticPrice) != null && (cikis === 'DE' || !/^DE[-\s]/i.test(String(x.logisticName || ''))))
     .sort((a: any, b: any) => (sayi(a.logisticPrice)! - sayi(b.logisticPrice)!))[0];
   if (!l) return null;
   return { eur: Math.round(sayi(l.logisticPrice)! * USD_EUR * 100) / 100, gun: String(l.logisticAging || ''), ad: String(l.logisticName || '') };
@@ -185,10 +199,14 @@ export async function cjSecenekler(link: string, fiyat: number) {
   const adlar = String(p.productKeyEn || '').split('-').map((x: string) => x.trim()).filter(Boolean);
   const parcala = (v: any) => String(v.variantKey || v.variantNameEn || '').split('-').map((x: string) => x.trim()).filter(Boolean);
   const n = Math.max(1, Math.min(3, adlar.length || parcala(vs[0]).length || 1));
-  const DE: Record<string, string> = { color: 'Farbe', colour: 'Farbe', size: 'Größe', style: 'Stil', type: 'Typ', specification: 'Ausführung', model: 'Modell' };
+  const DE: Record<string, string> = { color: 'Farbe', colour: 'Farbe', size: 'Größe', style: 'Stil', type: 'Typ', specification: 'Ausführung', specifications: 'Ausführung', model: 'Modell' };
   const secAd = Array.from({ length: n }, (_, i) => DE[String(adlar[i] || '').toLowerCase()] || adlar[i] || (n === 1 ? 'Variante' : `Option ${i + 1}`));
   const satir = vs.map((v: any) => { const p2 = parcala(v); const deg = p2.length > n ? [...p2.slice(0, n - 1), p2.slice(n - 1).join('-')] : p2; return deg.length === n ? deg : null; }).filter(Boolean) as string[][];
   if (satir.length < 2) return null;
+  // Renk adları Almanca (RENK, dosya başında) (müşteri "Light Pink" yerine "Hellrosa" görür); renk içeren seçeneğin adı "Farbe" olur
+  const satirDe = satir.map(r => r.map(x => RENK[x.toLowerCase().trim()] || x));
+  secAd.forEach((ad, i) => { if (satir.some(r => RENK[String(r[i]).toLowerCase().trim()])) secAd[i] = 'Farbe'; });
+  satir.splice(0, satir.length, ...satirDe);
   return {
     options: secAd.map((ad, i) => ({ ad, degerler: [...new Set(satir.map(r => r[i]))] })),
     varyantlar: [...new Map(satir.map(r => [r.join('|'), { degerler: r, fiyat }])).values()].slice(0, 100),
@@ -221,17 +239,21 @@ export async function cjBagla(shopifyUrunId: string, tedarikLink: string): Promi
   const varyantList = sv.map(v => {
     const deger = Object.values(v.secenekler).filter(x => !/default title/i.test(x)).map(norm);
     const enIyi = cv.map((c: any) => {
-      const parca = String(c.variantKey || c.variantNameEn || '').split('-').map(norm);
+      const ham = String(c.variantKey || c.variantNameEn || '').split('-');
+      const parca = [...ham.map(norm), ...ham.map(x => norm(renkDe(x)))];
       return { c, skor: deger.filter(d => parca.includes(d)).length - (deger.length && !deger.some(d => parca.includes(d)) ? 1 : 0) };
     }).sort((a: any, b: any) => b.skor - a.skor)[0];
     return { cjVariantId: String((deger.length ? enIyi.c : cv[0]).vid), platformVariantId: v.sayi, tam: !deger.length || enIyi.skor >= deger.length };
   });
   // 4) Lojistik: Almanya'ya en ucuz yöntem (DE deposu varsa oradan)
   let cikis = 'CN', yontem = 'CJPacket Ordinary';
-  for (const c of ['DE', 'CN']) {
+  const deVar = await cjDeStok(varyantList[0].cjVariantId);
+  for (const c of deVar ? ['DE', 'CN'] : ['CN']) {
     try {
       const f = await cjPost('logistic/freightCalculate', { startCountryCode: c, endCountryCode: 'DE', products: [{ quantity: 1, vid: varyantList[0].cjVariantId }] });
-      const l = (Array.isArray(f) ? f : []).sort((a: any, b: any) => (sayi(a.logisticPrice) ?? 99) - (sayi(b.logisticPrice) ?? 99))[0];
+      // Çin çıkışında "DE-…" (Almanya deposu) yöntemleri ve fiyatsız satırlar elenir; en ucuz geçerli yöntem seçilir
+      const l = (Array.isArray(f) ? f : []).filter((x: any) => sayi(x.logisticPrice) != null && (c === 'DE' || !/^DE[-\s]/i.test(String(x.logisticName || ''))))
+        .sort((a: any, b: any) => (sayi(a.logisticPrice) ?? 99) - (sayi(b.logisticPrice) ?? 99))[0];
       if (l?.logisticName) { cikis = c; yontem = String(l.logisticName); break; }
     } catch { /* sonraki */ }
   }

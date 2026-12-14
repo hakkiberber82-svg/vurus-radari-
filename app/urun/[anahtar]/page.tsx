@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { ASAMA, PuanCubugu, kutuphaneAra, para, sayiYaz, tarih } from '@/components/Ufak';
-import { kararVerAksiyon, aiTaslakUret, cjBaglaAksiyon, cjLinkEkle, karKaydet, notKaydet, pazarKontrol, zincirKontrol, shopifyGonder, tedarikBul, tekTusEkle, tedarikciSec } from '../../actions';
+import { kapiCalistir, kararVerAksiyon, aiTaslakUret, cjBaglaAksiyon, cjLinkEkle, karKaydet, notKaydet, pazarKontrol, zincirKontrol, shopifyGonder, tedarikBul, tekTusEkle, tedarikciSec } from '../../actions';
 import { PAZAR_KARAR, pazarSonuclari } from '@/lib/pazar';
 import { ABD_SONUC } from '@/lib/abd';
 
@@ -28,6 +28,10 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
     d.from('taramalar').select('durum,basladi,hata').eq('platform', 'tedarik').eq('ozet->>anahtar', anahtar).order('basladi', { ascending: false }).limit(1),
   ]);
   const sonArama = aramalar?.[0];
+  const { kapiOku, tedarikOnayli } = await import('@/lib/kapi');
+  const [kapi, { data: ekleKayit }] = await Promise.all([kapiOku(anahtar).catch(() => null), d.from('ayarlar').select('deger').eq('anahtar', `ekle:${anahtar}`).maybeSingle()]);
+  const ekleBasladi = ekleKayit?.deger ? Date.parse(String(ekleKayit.deger)) : 0;
+  const tedarikOk = tedarikOnayli(tedarik?.[0]);
   const araniyor = sonArama?.durum === 'basladi' && Date.now() - Date.parse(sonArama.basladi) < 15 * 60_000;
   const satis = Number(u.satis_fiyat || u.fiyat || 0);
   const kargo = u.kargo ?? 4.5;
@@ -147,7 +151,8 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
                   <span className="sm mu">{t.satis ? `${sayiYaz(t.satis)} satış` : ''}{t.puan ? ` · ${t.puan}★` : ''}</span>
                 </span>
               </a>
-              {i === 0 ? <small style={{ textAlign: 'center', fontWeight: 700 }}>⭐ Seçili tedarikçi</small>
+              {i === 0 ? (tedarikOk ? <small style={{ textAlign: 'center', fontWeight: 700 }}>⭐ Seçili ve onaylı tedarikçi</small>
+                : <form action={tedarikciSec}><input type="hidden" name="anahtar" value={anahtar} /><input type="hidden" name="id" value={t.id} /><button style={{ width: '100%' }}>⭐ Doğru ürün, onayla</button></form>)
                 : <form action={tedarikciSec}><input type="hidden" name="anahtar" value={anahtar} /><input type="hidden" name="id" value={t.id} /><button className="ghost" style={{ width: '100%' }}>✅ Doğru ürün bu, seç</button></form>}
               </div>
             ))}
@@ -176,11 +181,18 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
 
       <div className="pn" id="ai">
         <h2 style={{ marginTop: 0 }} id="ekle">Mağazama ekle</h2>
-        <p className="sm mu">Tek tuş: tedarikçiyi bulur, Claude Fable ile satış odaklı Almanca ürün sayfası yazar, tedarikçi fotoğrafından 3 yeni görsel üretir, ürünü doğru koleksiyona koyup mağazanda yayınlar. Rakibin fotoğrafı ve metni kullanılmaz.</p>
+        <p className="sm mu">Tek tuş: tedarikçiyi bulur, Claude Fable ile satış odaklı Almanca ürün sayfası yazar, tedarikçi fotoğrafından 3 yeni görsel üretir, ürünü doğru koleksiyona koyar. Yayın kontrol listesi (tedarikçi onayı, fiyat, Almanca görseller, CJ bağlantısı) tamamsa mağazada yayınlar, değilse taslakta bekletir. Rakibin fotoğrafı ve metni kullanılmaz.</p>
         {(() => {
           const si = String(u.son_islem || '');
           const adim = araniyor || si.startsWith('⏳ İşlem sürüyor') ? 1 : si.startsWith('🧪') ? 2 : 0;
           if (!adim) return null;
+          // 8 dakikadan uzun süren işlem büyük ihtimalle süre sınırına takılıp kesildi
+          if (ekleBasladi && Date.now() - ekleBasladi > 8 * 60_000) return (
+            <div className="uyari" style={{ margin: '10px 0' }}>
+              <b>⚠️ İşlem takıldı.</b> {Math.round((Date.now() - ekleBasladi) / 60_000)} dakikadır bitmedi; büyük ihtimalle süre sınırına takılıp yarıda kesildi.
+              <form action={tekTusEkle} style={{ marginTop: 8 }}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><GonderButon bekleme="Yeniden başlatılıyor…">🔄 Yeniden dene</GonderButon></form>
+            </div>
+          );
           const ad = ['Tedarikçi bulunuyor (AliExpress fotoğraf + kelime araması)', 'Araştırma: tedarikçi sayfası + Amazon.com yorumları', 'Almanca sayfa, görseller ve Shopify'];
           return (
             <div className="adimlar" aria-live="polite">
@@ -210,6 +222,22 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
           <p className="uyari sm">⚠️ {PAZAR_KARAR.ucuz[0]}: Amazon'da ortanca {para(pz.ortanca)}. Bu ürünü eklemeni önermiyorum.</p>
         ) : (
           <p className="sm">🛒 {PAZAR_KARAR[pz.karar as 'yok'][0]}{pz.ortanca != null ? ` · ortanca ${para(pz.ortanca)}` : ''}</p>
+        )}
+        {taslak?.shopify_id && (
+          <div style={{ background: kapi?.ok ? '#ECFDF3' : '#FFF8E6', border: `1px solid ${kapi?.ok ? '#12b76a' : '#f5c451'}`, borderRadius: 12, padding: '10px 14px', margin: '10px 0' }}>
+            <b>🚦 Yayın kontrol listesi</b> <span className="sm mu">{kapi ? `(${new Date(kapi.tarih).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })})` : '(henüz çalışmadı)'}</span>
+            {!tedarikOk && tedarik?.[0] && (
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '8px 0' }}>
+                {tedarik[0].gorsel && <img src={tedarik[0].gorsel} alt="" style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8 }} />}
+                <div className="sm" style={{ flex: 1 }}>Bu tedarikçi ürünü, satmak istediğin ürünle <b>aynı mı</b>? <a href={tedarik[0].link} target="_blank" rel="noopener noreferrer">Tedarikçi sayfası</a>
+                  <form action={tedarikciSec} style={{ marginTop: 6 }}><input type="hidden" name="anahtar" value={anahtar} /><input type="hidden" name="id" value={tedarik[0].id} /><button>✅ Evet, doğru ürün</button></form>
+                  <span className="mu">Değilse yukarıdaki "Tedarikçi linkini ekle" kutusuna doğru CJ/AliExpress linkini yapıştır.</span>
+                </div>
+              </div>
+            )}
+            {kapi && <ul className="sm" style={{ margin: '6px 0', paddingLeft: 18 }}>{kapi.maddeler.map((m: any) => <li key={m.ad}>{m.ok ? '✅' : '❌'} {m.ad}{m.not ? <span className="mu"> – {m.not}</span> : null}</li>)}</ul>}
+            <form action={kapiCalistir}><input type="hidden" name="anahtar" value={anahtar} /><input type="hidden" name="kalite" value="1" /><GonderButon className="ghost" bekleme="Kontrol ediliyor…|Görseller, fiyat, tedarikçi ve CJ bağlantısı kontrol ediliyor (~1 dk).">🚦 Kontrol et ve tamamsa yayınla</GonderButon></form>
+          </div>
         )}
         <div className="satir" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
           <form action={tekTusEkle}><input type="hidden" name="anahtar" value={u.anahtar} /><input type="hidden" name="yayinla" value="1" /><GonderButon style={{ background: 'var(--ok)', fontSize: 19, padding: '12px 18px' }} bekleme="Mağazana ekleniyor…|Tedarikçi, Almanca sayfa, 3 görsel ve Shopify adımları çalışıyor. 1–3 dakika sürer; bu sayfayı kapatma.">🚀 Tek tuşla mağazama ekle</GonderButon></form>

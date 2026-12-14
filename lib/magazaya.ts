@@ -156,7 +156,11 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   // Amazon.de ortancası varsa onun ~%8 altı (ama alışın en az 1,6 katı); yoksa maliyet çarpanı; o da yoksa yapay zekâ önerisi
   const hesap = ortanca && ortanca >= 12 ? Math.max(ortanca * 0.92, alis ? alis * 1.6 : 0)
     : maliyetFiyat || (m.onerilen_fiyat ? Number(m.onerilen_fiyat) : 0) || (u.fiyat ? Number(u.fiyat) : 0);
-  const fiyat = Number(u.satis_fiyat) || (hesap ? dokuzDokuz(hesap >= 30 ? Math.round(hesap / 5) * 5 : Math.round(hesap)) : 0);
+  // Kargo dahil maliyetin en az 2,2 katı (eskiden sadece ürün fiyatına bakılıyordu → 17,99 € gibi zararına fiyatlar)
+  const { kargoTahmin, KAPI_CARPAN } = await import('./kapi');
+  const tabanFiyat = alis ? (alis + kargoTahmin(ref, u.kargo != null ? Number(u.kargo) : null)) * (KAPI_CARPAN + 0.1) : 0;
+  const hesap2 = Math.max(hesap || 0, tabanFiyat);
+  const fiyat = Number(u.satis_fiyat) || (hesap2 ? dokuzDokuz(hesap2 >= 30 ? Math.ceil(hesap2 / 5) * 5 : Math.ceil(hesap2)) : 0);
   (m as any).ref_foto = temizFoto[0] || tedarikFoto[0] || ref.gorsel || null;
   (m as any).tarif = tarif;
   await d.from('ai_taslak').upsert({ anahtar, metin: m, gorseller, guncelleme: new Date().toISOString() }, { onConflict: 'anahtar' });
@@ -193,12 +197,14 @@ export async function shopifyaGonder(anahtar: string, yayinla: boolean): Promise
   const secenekler = cjSec || (!t.shopify_id && u.ornek_link && !/cjdropshipping|aliexpress/i.test(u.ornek_link) ? await urunSecenekleri(u.ornek_link).catch(() => null) : null);
   const s = await taslakOlustur({ secenekler,
     baslik: m.baslik, aciklamaHtml: kisa, sayfa, mevcutId: t.shopify_id || null, fiyat, etiketler: m.etiketler || [], urunTipi: m.urun_tipi,
-    seoBaslik: m.seo_baslik, seoAciklama: m.seo_aciklama, gorseller: t.gorseller || [], yayinla, koleksiyon: m.koleksiyon || null,
+    seoBaslik: m.seo_baslik, seoAciklama: m.seo_aciklama, gorseller: t.gorseller || [], yayinla: false, koleksiyon: m.koleksiyon || null,
   });
-  await d.from('ai_taslak').update({ shopify_id: s.id, shopify_url: s.adminUrl, durum: yayinla ? 'yayinda' : 'taslak' }).eq('anahtar', anahtar);
+  // Yayın isteniyorsa ürün önce taslak olarak kurulur; yayın kapısı (kapi.ts) kontrol listesi tamamsa yayına alır
+  await d.from('ai_taslak').update({ shopify_id: s.id, shopify_url: s.adminUrl, durum: yayinla ? 'kontrolde' : 'taslak' }).eq('anahtar', anahtar);
   // Yeni ürün + CJ tedarikçi: Shopify ürününü CJ'ye otomatik bağla (siparişler CJ'ye düşsün)
   if (!t.shopify_id && cjLink) {
     const b = await import('./cj').then(x => x.cjBagla(s.id, cjLink)).catch((e: any) => `⚠️ CJ bağlantısı yapılamadı: ${String(e?.message || e).slice(0, 150)} – detay sayfasından "CJ'ye bağla"yı dene.`);
+    await d.from('ayarlar').upsert({ anahtar: `cjbag:${s.id}`, deger: b }, { onConflict: 'anahtar' });
     s.uyari.push(b);
   }
   // Özellik fotoğrafları henüz yoksa ayrı arka plan çağrısında üretilsin (süre sınırına takılmasın)
@@ -212,7 +218,7 @@ export async function shopifyaGonder(anahtar: string, yayinla: boolean): Promise
     try { await fetch(url, { method: 'POST', signal: AbortSignal.timeout(4000) }); } catch { /* arka planda sürer */ }
   }
   const ek = s.uyari.length ? ` (Not: ${s.uyari.join(' | ')})` : '';
-  return { ok: true, url: s.adminUrl, mesaj: (secenekler ? `[${secenekler.varyantlar.length} varyant] ` : '') + (t.shopify_id ? 'Mağazadaki ürün güncellendi' : yayinla ? 'Ürün mağazanda yayında' : 'Ürün Shopify\'a taslak olarak eklendi') + ` – ${fiyat.toFixed(2).replace('.', ',')} €, koleksiyon: ${m.koleksiyon || '–'}.${ek}` };
+  return { ok: true, url: s.adminUrl, mesaj: (secenekler ? `[${secenekler.varyantlar.length} varyant] ` : '') + (t.shopify_id ? 'Mağazadaki ürün güncellendi' : yayinla ? '🚦 Ürün Shopify\'da hazırlandı; görseller çevrilip kontrol listesi çalışıyor (1–3 dk), tamamsa yayına girer' : 'Ürün Shopify\'a taslak olarak eklendi') + ` – ${fiyat.toFixed(2).replace('.', ',')} €, koleksiyon: ${m.koleksiyon || '–'}.${ek}` };
 }
 
 // Tüm akış. Tedarikçi yoksa false döner (çağıran tedarikçi aramasını başlatır).

@@ -170,6 +170,7 @@ export async function tekTusEkle(form: FormData) {
   let mesaj: string;
   try {
     await d.from('urunler').update({ son_islem: null }).eq('anahtar', anahtar);
+    await d.from('ayarlar').upsert({ anahtar: `ekle:${anahtar}`, deger: new Date().toISOString() }, { onConflict: 'anahtar' });
     { const { data: uu } = await d.from('urunler').select('ad,problem_analiz').eq('anahtar', anahtar).maybeSingle();
       const { ELE } = await import('@/lib/abd');
       if (ELE.test(String(uu?.ad || '')) || uu?.problem_analiz?.riskli === true) throw new Error("⛔ Bu ürün eklenemez: tıbbi cihaz / takviye / kozmetik / marka ürünü. Almanya'da ek izin ya da marka hakkı gerekir."); }
@@ -522,13 +523,23 @@ export async function tedarikciSec(form: FormData) {
   const anahtar = String(form.get('anahtar')); const id = String(form.get('id'));
   const d = db();
   const { data: t } = await d.from('tedarikci').select('id,baslik').eq('id', id).eq('urun_anahtari', anahtar).maybeSingle();
+  let ekMesaj = '';
   if (t) {
+    const { data: ilk } = await d.from('tedarikci').select('id').eq('urun_anahtari', anahtar).order('sira').limit(1);
+    const ayni = String(ilk?.[0]?.id) === id;
+    const { data: tsl } = await d.from('ai_taslak').select('shopify_id').eq('anahtar', anahtar).maybeSingle();
+    if (tsl?.shopify_id) ekMesaj = ayni ? '' : ' ⚠️ Mağazadaki ürün eski tedarikçiyle hazırlanmıştı: sayfa ve görsellerin yenilenmesi için "Tek tuşla mağazama ekle"ye tekrar bas.';
     const { data: hepsi } = await d.from('tedarikci').select('id,sira').eq('urun_anahtari', anahtar);
     for (const x of hepsi || []) if (String(x.id) !== id) await d.from('tedarikci').update({ sira: Math.max(1, Number(x.sira || 0) + 1) }).eq('id', x.id);
     await d.from('tedarikci').update({ sira: 0, baslik: String(t.baslik || '').includes('elle seçildi') ? t.baslik : `${t.baslik} · elle seçildi` }).eq('id', id);
   }
+  // Onaylanan tedarikçi mağazadaki ürünle aynıysa kontrol listesini hemen yeniden çalıştır (tamamsa yayına girer)
+  if (t && !ekMesaj) {
+    const { data: tsl } = await d.from('ai_taslak').select('shopify_id').eq('anahtar', anahtar).maybeSingle();
+    if (tsl?.shopify_id) { const k = await (await import('@/lib/kapi')).yayinKapisi(anahtar).catch(() => null); if (k) ekMesaj = k.ok ? ' ✅ Kontrol listesi tamam, ürün yayında.' : ` 🚦 Hâlâ eksik: ${k.maddeler.filter(m => !m.ok).map(m => m.ad).join(', ')}.`; }
+  }
   revalidatePath(`/urun/${encodeURIComponent(anahtar)}`);
-  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent('✅ Tedarikçi seçildi. Sayfa ve görseller artık bu ürünün fotoğrafından üretilir.')}`);
+  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent('✅ Tedarikçi onaylandı.' + ekMesaj)}`);
 }
 
 export async function cjLinkEkle(form: FormData) {
@@ -614,7 +625,12 @@ export async function cjBaglaAksiyon(form: FormData) {
     ]);
     if (!t?.shopify_id) mesaj = 'Önce ürünü mağazaya ekle.';
     else if (!cjT?.[0]?.link) mesaj = 'Bu ürünün CJ tedarikçisi yok. Önce "CJ linkini ekle" ile CJ ürününü bağla.';
-    else { const { cjBagla } = await import('@/lib/cj'); mesaj = await cjBagla(String(t.shopify_id), String(cjT[0].link)); }
+    else {
+      const { cjBagla } = await import('@/lib/cj'); mesaj = await cjBagla(String(t.shopify_id), String(cjT[0].link));
+      await d.from('ayarlar').upsert({ anahtar: `cjbag:${t.shopify_id}`, deger: mesaj }, { onConflict: 'anahtar' });
+      const k = await (await import('@/lib/kapi')).yayinKapisi(anahtar).catch(() => null);
+      if (k) mesaj += k.ok ? ' ✅ Kontrol listesi tamam.' : ` 🚦 Eksik: ${k.maddeler.filter(m => !m.ok).map(m => m.ad).join(', ')}.`;
+    }
   } catch (e: any) { mesaj = '❌ ' + String(e?.message || e).slice(0, 200); }
   redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(mesaj)}`);
 }
@@ -795,4 +811,23 @@ export async function onerilenMagazalariEkle(form: FormData) {
   const { magazaEkle } = await import('@/lib/magazaTakip');
   const l = await magazaEkle(sec);
   redirect('/ayarlar?mesaj=' + encodeURIComponent(`🏪 ${sec.length} mağaza eklendi. Toplam ${l.length} mağaza izleniyor.`));
+}
+
+// 🚦 Kontrol listesini yeniden çalıştır (gerekirse önce kalite kontrolü); tamamsa ürünü yayına alır
+export async function kapiCalistir(form: FormData) {
+  const anahtar = String(form.get('anahtar') || '');
+  let mesaj = '';
+  try {
+    const d = db();
+    const { data: t } = await d.from('ai_taslak').select('shopify_id,durum').eq('anahtar', anahtar).maybeSingle();
+    if (!t?.shopify_id) mesaj = 'Ürün henüz mağazaya eklenmedi.';
+    else {
+      if (form.get('kalite') === '1') { const { kaliteKontrol } = await import('@/lib/kalite'); await kaliteKontrol(String(t.shopify_id)); }
+      const { yayinKapisi } = await import('@/lib/kapi');
+      const k = await yayinKapisi(anahtar, { yayinla: true });
+      mesaj = k.ok ? '✅ Kontrol listesi tamam: ürün mağazada yayında.' : `🚦 Ürün taslakta. Eksik: ${k.maddeler.filter(m => !m.ok).map(m => `${m.ad}${m.not ? ` (${m.not})` : ''}`).join(' · ')}`;
+    }
+  } catch (e: any) { mesaj = '❌ ' + String(e?.message || e).slice(0, 200); }
+  revalidatePath(`/urun/${encodeURIComponent(anahtar)}`);
+  redirect(`/urun/${encodeURIComponent(anahtar)}?mesaj=${encodeURIComponent(mesaj.slice(0, 600))}#ekle`);
 }

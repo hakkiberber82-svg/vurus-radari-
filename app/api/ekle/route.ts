@@ -25,6 +25,10 @@ export async function POST(req: NextRequest) {
       const { kaliteKontrol, kaliteOzet } = await import('@/lib/kalite');
       const k = await kaliteKontrol(t0.shopify_id).catch(() => null);
       if (k) r.mesaj = `${r.mesaj} · ${kaliteOzet(k)}`;
+      // Yayın kapısı: kontrol listesi tamamsa yayına alır, değilse taslakta tutar (son_islem'i kendisi yazar)
+      const { yayinKapisi } = await import('@/lib/kapi');
+      const kp = await yayinKapisi(anahtar).catch(() => null);
+      if (kp) return NextResponse.json({ ...r, kapi: kp });
     }
     const { data: u0 } = await d0.from('urunler').select('son_islem').eq('anahtar', anahtar).maybeSingle();
     await d0.from('urunler').update({ son_islem: `${String(u0?.son_islem || '').slice(0, 380)} · ${r.mesaj}`.slice(0, 500) }).eq('anahtar', anahtar);
