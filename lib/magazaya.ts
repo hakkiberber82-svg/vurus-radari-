@@ -11,6 +11,10 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
   const eksik = aiEksik();
   if (eksik) return { ok: false, mesaj: eksik };
   const d = db();
+  // Süre bütçesi: Vercel 300 sn'de keser. Opsiyonel görseller süre aşılacaksa atlanır, ürün yine de oluşur.
+  const t0 = Date.now(); const gecen = () => (Date.now() - t0) / 1000;
+  const zamanla = <T,>(p: Promise<T>, sn: number): Promise<T | null> => Promise.race([p.catch(() => null), new Promise<null>(r => setTimeout(() => r(null), Math.max(1, sn) * 1000))]);
+  const kalan = (hedef: number) => Math.max(0, hedef - gecen());
   const { data: u } = await d.from('urunler').select('*').eq('anahtar', anahtar).maybeSingle();
   if (!u) return { ok: false, mesaj: 'Ürün bulunamadı.' };
   // Yasal kapı: tıbbi cihaz, takviye, kozmetik, marka ürünü vb. mağazaya hiç eklenmez
@@ -112,35 +116,38 @@ export async function taslakUret(anahtar: string): Promise<{ ok: boolean; mesaj:
     const slaytKlasor = `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`;
     // Önce Higgsfield ile gerçek fotoğraflı reklam görselleri; eksik kalanlar şablon slaytıyla tamamlanır
     let hfS: typeof slayt = {};
-    try { const { hfReklamSlaytlari } = await import('./hfSlaytlar'); hfS = await hfReklamSlaytlari(slaytMetin, slaytFoto, String(tarif || ''), yukle, slaytKlasor); } catch { /* yedek: şablon */ }
-    const sablon = await urunSlaytlari(slaytMetin, slaytFoto, yukle, slaytKlasor);
+    try { const { hfReklamSlaytlari } = await import('./hfSlaytlar'); if (kalan(150) > 20) hfS = (await zamanla(hfReklamSlaytlari(slaytMetin, slaytFoto, String(tarif || ''), yukle, slaytKlasor), kalan(150))) || {}; } catch { /* yedek: şablon */ }
+    const sablon = (await zamanla(urunSlaytlari(slaytMetin, slaytFoto, yukle, slaytKlasor), Math.max(15, kalan(170)))) || {};
     slayt = { ...sablon, ...hfS };
   } catch { /* slaytlar opsiyonel */ }
   const info = slayt.fayda || null;
   void etiketler;
   // Rakibin galerisinde hangi dertler/özellikler görselle anlatılıyorsa, aynı mesajları ÖZGÜN Almanca görsellerle ver
   // (rakip yoksa sayfanın kendi problem/özellik metninden). Görsel ve metin kopyalanmaz.
-  let konuGorselleri: string[] = [];
-  if (cevrilmis.length < 2) try {
+  // Üç opsiyonel görsel işi PARALEL ve süre sınırlı (eskiden sırayla çalışıp 300 sn'yi aşıyordu)
+  const klasorG = `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`;
+  const anaFoto = temizFoto[0] || tedarikFoto[0] || ref.gorsel;
+  const sinir = kalan(230);
+  const konuIs = (async (): Promise<string[]> => {
+    if (cevrilmis.length >= 2) return [];
     const { rakipGaleri } = await import('./shopify');
     const { rakipGorselKonulari, konuGorseli } = await import('./ai');
     const galeri = u.ornek_link && !/cjdropshipping|aliexpress/i.test(u.ornek_link) ? await rakipGaleri(u.ornek_link).catch(() => []) : [];
     let konular = galeri.length ? await rakipGorselKonulari(galeri, String(u.problem_analiz?.urun_adi_de || m.baslik)) : [];
     if (!konular.length && m.problem) konular = [{ tur: 'problem', baslik: kisaltt(m.alt_baslik || 'Kennst du das?', 40), etiketler: (m.karsilastirma || []).map((k: any) => kisaltt(String(k.klasik || '').replace(/^✘\s*/, ''), 24)).slice(0, 3), sahne: String(m.problem).slice(0, 300) }];
-    const klasor = `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`;
-    konuGorselleri = (await Promise.all(konular.slice(0, 3).map(k => konuGorseli(k, temizFoto[0] || tedarikFoto[0] || ref.gorsel, klasor, tarif).catch(() => null)))).filter((x): x is string => !!x);
-  } catch { /* opsiyonel */ }
-  // Yaşam sahneleri TEMİZ (yazısız, kesitsiz, gerçek) tedarikçi fotoğrafından üretilir → ürün her görselde aynı model kalır
-  const aiGorsel = await urunGorselleriUret(temizFoto[0] || tedarikFoto[0] || ref.gorsel, tedarikFoto.length ? sahneler.slice(1, 3) : sahneler, `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`, tarif);
+    return (await Promise.all(konular.slice(0, 3).map(k => konuGorseli(k, anaFoto, klasorG, tarif).catch(() => null)))).filter((x): x is string => !!x);
+  })();
+  const sahneIs = urunGorselleriUret(anaFoto, tedarikFoto.length ? sahneler.slice(1, 3) : sahneler, klasorG, tarif);
+  const parcaIs = (async () => { const { parcaInfografik } = await import('./ai'); return temizFoto[0] ? parcaInfografik(temizFoto[0], String(u.problem_analiz?.urun_adi_de || m.baslik), klasorG) : null; })();
+  const [konuR, sahneR, parcaR] = sinir > 15
+    ? await Promise.all([zamanla(konuIs, sinir), zamanla(sahneIs, sinir), zamanla(parcaIs, sinir)])
+    : [null, null, null];
+  if (sinir <= 15 || konuR == null || sahneR == null || parcaR == null) console.warn(`Görsel süre bütçesi: ${Math.round(gecen())} sn, bazı opsiyonel görseller atlandı`);
+  const konuGorselleri: string[] = konuR || [];
+  const aiGorsel: string[] = (sahneR as string[] | null) || [];
+  const parcaInfo: string | null = (parcaR as string | null) || null;
   const temel = temizFoto.length ? [temizFoto[0], ...aiGorsel, ...temizFoto.slice(1, 6)] : aiGorsel;
-  // Sıra: ana foto → problem görseli → infografik → özellik görselleri → yaşam sahneleri → diğer
-  // Tedarikçinin Almancaya çevrilmiş infografikleri varsa onlar problem/özellik görsellerinin yerine geçer (gerçek ürün, daha güvenilir)
-  // Galeri: ÖNCE tedarikçinin gerçek fotoğrafları (müşteri gerçek ürünü görür), yapay zekâ görselleri en fazla 3.
-  // Gerçek foto azsa (3'ten az) boş kalmasın diye yapay zekâ görselleri artar.
   const gercek = [...temizFoto.slice(0, 5), ...cevrilmis.slice(0, 3)];
-  // Parça açıklamalı infografik (yuvarlak yakın çekimler + Almanca etiketler) – en güçlü satış görseli, ikinci sıraya
-  let parcaInfo: string | null = null;
-  try { const { parcaInfografik } = await import('./ai'); if (temizFoto[0]) parcaInfo = await parcaInfografik(temizFoto[0], String(u.problem_analiz?.urun_adi_de || m.baslik), `urun/${anahtar.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}`); } catch { /* opsiyonel */ }
   const aiListe = [parcaInfo, slayt.problem, info, slayt.kiyas, aiGorsel[0], slayt.adimlar, aiGorsel[1], ...konuGorselleri].filter(Boolean) as string[];
   const ai = aiListe.slice(0, gercek.length >= 3 ? 3 : 7);
   const gorseller = (gercek.length ? [gercek[0], ai[0], ...gercek.slice(1, 3), ai[1], ...gercek.slice(3), ...ai.slice(2)] : [...temel, ...ai])
