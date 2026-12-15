@@ -105,6 +105,7 @@ export default async function UrunSayfasi({ params, searchParams }: { params: Pr
           <a href={kutuphaneAra(u.ulke, aramaKelimesi)} target="_blank" rel="noopener noreferrer">📚 Reklam kütüphanesi</a>
           <a href={`https://www.tiktok.com/search/video?q=${encodeURIComponent(ak.en)}`} target="_blank" rel="noopener noreferrer">🎵 TikTok videoları</a>
           <a href={`https://www.aliexpress.com/wholesale?SearchText=${encodeURIComponent(ak.en)}`} target="_blank" rel="noopener noreferrer">🛍️ AliExpress</a>
+          <a href={`https://de.aliexpress.com/w/wholesale-${encodeURIComponent(String(ak.en || '').trim().replace(/\s+/g, '-'))}.html?shipFromCountry=DE`} target="_blank" rel="noopener noreferrer" title="Sadece Almanya deposundan gönderen satıcılar (2–5 gün teslimat)">🇩🇪 AliExpress DE-Lager</a>
           <a href={`https://www.amazon.de/s?k=${encodeURIComponent(aramaKelimesi)}`} target="_blank" rel="noopener noreferrer">🛒 Amazon.de</a>
           <a href={`https://www.amazon.com/s?k=${encodeURIComponent(ak.en)}`} target="_blank" rel="noopener noreferrer">🇺🇸 Amazon.com</a>
         </div>
