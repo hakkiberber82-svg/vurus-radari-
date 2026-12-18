@@ -255,4 +255,10 @@ export async function zincirDevam(anahtar: string, ucuz: boolean, etiket: string
 
 // POD'a uygun ürünler (kişiselleştirilmiş, baskılı): radarda problem çözen ürünlerden ayrılır, POD tarafına gider
 export const POD = /(personali[sz](iert|ed)|personalised|custom(ized)?|individuell|wunschname|wunschtext|mit (dein|ihr|eure)\w* (name|namen|foto|bild|text)|namen?s?(tasse|kette|schild|kissen)|(tasse|becher|mug)s?\b|kaffeetasse|poster|leinwand|canvas|wandbild|kunstdruck|fotodruck|bilderrahmen|t-?shirt|hoodie|kapuzenpullover|sweatshirt|pullover|tank ?top|kissenbezug|fotokissen|fotodecke|kuscheldecke mit|fußmatte|fussmatte|türschild|tuerschild|aufkleber|sticker|handyh(ü|ue)lle|phone ?case|tote ?bag|jutebeutel|socken mit|stammbaum|sternenkarte|star ?map|haustierportr(ä|ae)t|pet portrait|family shirt|partnerlook)/i;
-export const podMu = (u: any) => POD.test(`${u?.ad || ''} ${u?.problem_analiz?.urun_adi_de || ''} ${u?.problem_analiz?.urun_adi || ''}`);
+// Kişiye özel TAKI/HEDİYE (fotoğraflı bileklik, kolye, madalyon, gravürlü anahtarlık…) POD baskı değildir:
+// POD radarı sadece tişört/hoodie/kupa/poster tarıyor; bunlar ana radarda kalmalı (Aralık 2026: Thermo-Fotoarmband kaçırıldı).
+export const TAKI_HEDIYE = /(armband|armbänder|bracelet|halskette|kette\b|necklace|anh(ä|ae)nger|pendant|medaillon|locket|ring\b|ohrring|schl(ü|ue)sselanh(ä|ae)nger|keychain|projektion|gravur|engraved|thermo|lampe|nachtlicht|night ?light|3d ?kristall|crystal|puzzle|spieluhr|music ?box)/i;
+export const podMu = (u: any) => {
+  const t = `${u?.ad || ''} ${u?.problem_analiz?.urun_adi_de || ''} ${u?.problem_analiz?.urun_adi || ''}`;
+  return POD.test(t) && !TAKI_HEDIYE.test(t);
+};
