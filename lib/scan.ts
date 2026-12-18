@@ -287,7 +287,7 @@ export async function tiktokBaslat(ulke: string): Promise<{ ok: boolean; mesaj: 
   const tahmin = tkMaks * 0.05; // gerçek ölçüm: kelime başına ~0,03-0,05 $
   if (harcama + tahmin > BUTCE.aylikLimitUsd) return { ok: false, mesaj: `Aylık bütçe doldu (${harcama.toFixed(2)} $). TikTok taraması yapılmadı.` };
   const d = db();
-  const { data: kl } = await d.from('kelimeler').select('kelime').in('ulke', listeUlkeleri(ulke)).neq('tur', 'pod').eq('aktif', true).order('tur', { ascending: false }).limit(tkMaks);
+  const { data: kl } = await d.from('kelimeler').select('kelime').in('ulke', listeUlkeleri(ulke)).neq('tur', 'pod').eq('aktif', true).order('tur', { ascending: false }).order('id', { ascending: false }).limit(tkMaks);
   const kelimeler = [...new Set<string>((kl || []).map((k: any) => String(k.kelime)))];
   if (!kelimeler.length) return { ok: false, mesaj: 'TikTok için kelime yok.' };
   // Ücretsiz Apify planı aynı anda en fazla 5 çalıştırmaya izin veriyor:
